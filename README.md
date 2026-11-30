@@ -348,6 +348,8 @@ Manage the active season, check import health, and publish rounds from a dedicat
 
 ## Run the demo
 
+The [portfolio deployment](deploy/demo/) runs the fictional season and a read-only public API. The local rehearsal below also supports account creation and persistent predictions.
+
 With Docker and Compose running, use these commands from the repository root:
 
 ```sh
