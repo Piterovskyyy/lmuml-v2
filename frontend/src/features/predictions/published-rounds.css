@@ -147,6 +147,15 @@
   color: var(--warning);
 }
 
-.published-prediction-form .prediction-match-details {
+.prediction-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
   margin-inline-start: auto;
+}
+
+@media (max-width: 380px) {
+  .published-prediction-form .prediction-feedback {
+    flex-basis: auto;
+  }
 }

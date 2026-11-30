@@ -1,6 +1,6 @@
 import { ClipboardList } from "lucide-react";
+import { ConfirmAction } from "@/components/ui/confirm-action";
 import { RoundStatus, type RoundWorkspace } from "../api/admin-rounds";
-import { ConfirmAction } from "./ConfirmAction";
 
 export type RoundAction =
   | { kind: "publish" | "discard"; id: string }

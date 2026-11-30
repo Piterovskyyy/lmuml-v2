@@ -196,6 +196,15 @@
   flex-shrink: 0;
   font-size: 0.8125rem;
 }
+.prediction-round-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+.prediction-round-actions > .ui-button {
+  min-height: 2.75rem;
+}
 .prediction-card {
   border: 1px solid var(--border);
   border-radius: 0.875rem;
@@ -209,6 +218,9 @@
 .prediction-card-content {
   display: grid;
   padding: 1.25rem 1.25rem 0;
+}
+.prediction-card-content > .prediction-outcome-bar {
+  padding-block: 0.8rem 1rem;
 }
 .prediction-meta {
   display: flex;

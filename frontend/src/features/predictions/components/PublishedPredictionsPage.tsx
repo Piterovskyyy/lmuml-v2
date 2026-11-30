@@ -1,6 +1,7 @@
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Clock, ListOrdered, RefreshCw, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { usePredictionSession } from "../api/use-prediction-session";
 import { usePublishedRounds } from "../api/use-published-rounds";
 import { PlayerRoundPredictions } from "./PlayerRoundPredictions";
@@ -21,6 +22,11 @@ export function PublishedPredictionsPage({
   const round = rounds.find(({ id }) => id === selectedId) ?? rounds[0];
   const { state: sessionState, player, refresh } = usePredictionSession(active && Boolean(round));
   const canShowPredictions = active && sessionState.status === "ready" && Boolean(player);
+  const kickoffs = useMemo(
+    () => round?.matches.flatMap(({ kickoffAt }) => (kickoffAt ? [kickoffAt] : [])),
+    [round],
+  );
+  useMatchdayRefresh(kickoffs, reload, { active, enabled: Boolean(round) });
 
   return (
     <main

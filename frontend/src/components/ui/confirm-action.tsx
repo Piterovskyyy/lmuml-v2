@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,6 +18,7 @@ export function ConfirmAction({
   busy,
   destructive = false,
   onConfirm,
+  focusAfterConfirm,
 }: {
   label: string;
   title?: string;
@@ -24,7 +26,10 @@ export function ConfirmAction({
   busy: boolean;
   destructive?: boolean;
   onConfirm: () => void;
+  focusAfterConfirm?: () => HTMLElement | null;
 }) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const confirmed = useRef(false);
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -32,14 +37,28 @@ export function ConfirmAction({
           {label}
         </Button>
       </DialogTrigger>
-      <DialogContent showCloseButton={false}>
+      <DialogContent
+        showCloseButton={false}
+        onOpenAutoFocus={(event) => {
+          if (!cancel.current) return;
+          event.preventDefault();
+          cancel.current.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          const nextFocus = confirmed.current ? focusAfterConfirm?.() : null;
+          confirmed.current = false;
+          if (!nextFocus) return;
+          event.preventDefault();
+          nextFocus.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <DialogClose asChild>
-            <Button type="button" variant="outline">
+            <Button ref={cancel} type="button" variant="outline">
               Anuluj
             </Button>
           </DialogClose>
@@ -48,7 +67,10 @@ export function ConfirmAction({
               type="button"
               variant={destructive ? "destructive" : "default"}
               disabled={busy}
-              onClick={onConfirm}
+              onClick={() => {
+                confirmed.current = true;
+                onConfirm();
+              }}
             >
               {label}
             </Button>
