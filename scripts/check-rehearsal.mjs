@@ -10,6 +10,9 @@ const updatesPath = "/api/v1/season-updates";
 const playerPath = "/api/v1/player";
 const roundId = "50000000-0000-0000-0000-000000000001";
 const matchId = "30000000-0000-0000-0000-000000000001";
+const predictionsPath = `/betting-rounds/${roundId}/predictions`;
+const prediction = { matchId, homeGoals: 2, awayGoals: 1 };
+const playerDisplayName = "Test wdrożenia";
 
 async function request(
   origin,
@@ -111,12 +114,7 @@ async function checkForeignOrigin(origin) {
   assert.equal(status, 403, "WebSocket powinien odrzucić obcy Origin");
 }
 
-async function checkPlayer(origin) {
-  const email = `rehearsal-${randomUUID()}@example.test`;
-  const password = randomUUID();
-  const displayName = "Test wdrożenia";
-  const predictionsPath = `/betting-rounds/${roundId}/predictions`;
-  const prediction = { matchId, homeGoals: 2, awayGoals: 1 };
+async function openPlayerSession(origin) {
   let cookie;
 
   // A new anonymous session supplies the token, and login rotates the session cookie.
@@ -147,32 +145,58 @@ async function checkPlayer(origin) {
     anonymous.csrfToken && cookie,
     "Brak anonimowej sesji lub tokenu CSRF",
   );
-  await playerRequest("/register", {
-    method: "POST",
-    expectedStatus: 201,
-    headers: {
-      "X-CSRF-TOKEN": anonymous.csrfToken,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ email, displayName, password, privacyNoticeRead: true }),
-  });
+  return { playerRequest, csrfToken: anonymous.csrfToken };
+}
+
+async function authenticatePlayer(playerRequest, { email, password }, csrfToken) {
   await playerRequest("/login", {
     method: "POST",
     expectedStatus: 204,
-    headers: { "X-CSRF-TOKEN": anonymous.csrfToken },
+    headers: { "X-CSRF-TOKEN": csrfToken },
     body: new URLSearchParams({ username: email, password }),
   });
   const authenticated = await playerRequest("/session").then((response) =>
     response.json(),
   );
   assert.equal(authenticated.authenticated, true);
-  assert.equal(authenticated.player?.displayName, displayName);
+  assert.equal(authenticated.player?.displayName, playerDisplayName);
   assert.ok(authenticated.csrfToken, "Brak tokenu CSRF po logowaniu");
+  return authenticated.csrfToken;
+}
+
+async function logoutPlayer(playerRequest, csrfToken) {
+  await playerRequest("/logout", {
+    method: "POST",
+    expectedStatus: 204,
+    headers: { "X-CSRF-TOKEN": csrfToken },
+  });
+}
+
+export async function saveRehearsalPrediction(origin) {
+  const credentials = {
+    email: `rehearsal-${randomUUID()}@example.test`,
+    password: randomUUID(),
+  };
+  const { playerRequest, csrfToken } = await openPlayerSession(origin);
+  await playerRequest("/register", {
+    method: "POST",
+    expectedStatus: 201,
+    headers: {
+      "X-CSRF-TOKEN": csrfToken,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ ...credentials, displayName: playerDisplayName, privacyNoticeRead: true }),
+  });
+  const authenticatedToken = await authenticatePlayer(
+    playerRequest,
+    credentials,
+    csrfToken,
+  );
 
   const save = await playerRequest(predictionsPath, {
     method: "POST",
     headers: {
-      "X-CSRF-TOKEN": authenticated.csrfToken,
+      "X-CSRF-TOKEN": authenticatedToken,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ predictions: [prediction] }),
@@ -187,14 +211,34 @@ async function checkPlayer(origin) {
   assert.equal(stored?.homeGoals, prediction.homeGoals);
   assert.equal(stored?.awayGoals, prediction.awayGoals);
 
-  await playerRequest("/logout", {
-    method: "POST",
-    expectedStatus: 204,
-    headers: { "X-CSRF-TOKEN": authenticated.csrfToken },
-  });
-  console.log(
-    "Konto testowe, logowanie, ciasteczko Secure i zapis typu 2:1 potwierdzone przez HTTPS.",
+  await logoutPlayer(playerRequest, authenticatedToken);
+  return credentials;
+}
+
+export async function readRehearsalProgress(origin, credentials) {
+  const { playerRequest, csrfToken } = await openPlayerSession(origin);
+  const authenticatedToken = await authenticatePlayer(
+    playerRequest,
+    credentials,
+    csrfToken,
   );
+  const { predictions } = await playerRequest(predictionsPath).then((response) =>
+    response.json(),
+  );
+  assert.deepEqual(
+    predictions.find((candidate) => candidate.matchId === matchId),
+    { ...prediction, points: 10 },
+    "Brak rozliczonego typu 2:1 wartego 10 punktów",
+  );
+  const ranking = await playerRequest(`/seasons/${seasonCode}/ranking`).then(
+    (response) => response.json(),
+  );
+  const entry = ranking.entries.find((candidate) => candidate.isCurrentPlayer);
+  assert.equal(entry?.points, 10, "Brak 10 punktów gracza w rankingu");
+  assert.equal(entry.exactScores, 1);
+  assert.equal(entry.settledPredictions, 1);
+  await logoutPlayer(playerRequest, authenticatedToken);
+  return { predictions, ranking };
 }
 
 async function run() {
@@ -252,14 +296,21 @@ async function run() {
     `Sprawdzono HTTPS, zbudowany frontend, katalog meczów (${catalogue.matches.length}), ponowne połączenie WSS i odrzucenie obcego originu.`,
   );
 
-  if (args.includes("--with-player")) await checkPlayer(base.origin);
+  if (args.includes("--with-player")) {
+    await saveRehearsalPrediction(base.origin);
+    console.log(
+      "Konto testowe, logowanie, ciasteczko Secure i zapis typu 2:1 potwierdzone przez HTTPS.",
+    );
+  }
 }
 
-try {
-  await run();
-} catch (error) {
-  console.error(
-    `Próba wdrożenia nie powiodła się. ${error.message}${error.cause?.code ? ` (${error.cause.code})` : ""}`,
-  );
-  process.exitCode = 1;
+if (import.meta.main) {
+  try {
+    await run();
+  } catch (error) {
+    console.error(
+      `Próba wdrożenia nie powiodła się. ${error.message}${error.cause?.code ? ` (${error.cause.code})` : ""}`,
+    );
+    process.exitCode = 1;
+  }
 }
