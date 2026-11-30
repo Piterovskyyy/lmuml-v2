@@ -69,7 +69,9 @@ class PlayerSecurityConfiguration {
                 .addFilterAfter(new PlayerSessionVersionFilter(players, staleSessionLogout,
                         new CsrfLogoutHandler(csrfTokens)), CsrfFilter.class)
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(HttpMethod.GET, PLAYER_PATH + "/session").permitAll()
+                        .requestMatchers(HttpMethod.GET, PLAYER_PATH + "/session",
+                                PLAYER_PATH + "/seasons/*/ranking",
+                                PLAYER_PATH + "/betting-rounds/*/players-predictions").permitAll()
                         .requestMatchers(HttpMethod.POST, PLAYER_PATH + "/login", PLAYER_PATH + "/register",
                                 PLAYER_PATH + "/password-reset/request", PLAYER_PATH + "/password-reset/confirm").permitAll()
                         .anyRequest().hasRole("PLAYER"))

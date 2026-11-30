@@ -8,7 +8,9 @@ Typujemy wynik po regulaminowych 90 minutach wraz z doliczonym czasem. Dogrywka 
 
 Każdy mecz zamyka typowanie indywidualnie o zapisanym terminie rozpoczęcia, według zegara backendu. Dla znanego i dopuszczonego terminu warunek czasowy to `serverNow < kickoffAt`; dokładnie w terminie i później zapis jest odrzucany. Zegar telefonu i stan przycisku nie są podstawą decyzji backendu. Ta decyzja nie przesądza jeszcze technicznego momentu pomiaru czasu w obsłudze żądania i transakcji.
 
-Przed zamknięciem meczu gracz może zapisać pierwszy typ i zmieniać wcześniej zapisany wynik. Każdy zaakceptowany zapis zastępuje bieżący typ tego gracza na dany mecz. Po zamknięciu obowiązuje ostatni zaakceptowany wynik.
+Przed zamknięciem meczu gracz może zapisać pierwszy typ, zmienić go albo wycofać. Każdy zaakceptowany zapis zastępuje bieżący typ tego gracza. Wycofanie usuwa typ i pozwala ponownie go wpisać do rozpoczęcia meczu. Po zamknięciu do rozliczenia trafia typ obecny w bazie.
+
+Gracz może cofnąć niezapisane zmiany rundy albo osobno potwierdzić zbiorcze wycofanie zapisanych typów. Przy wycofaniu backend sprawdza termin każdego meczu w chwili operacji.
 
 ## Zapis kolejki
 
@@ -20,7 +22,7 @@ Zapis wymaga statusu `NS` oraz terminu w przyszłości. Przy przełożeniu istni
 
 Punktacja zachowuje regułę dotychczasowej gry. Dokładny typ daje 10 punktów. Baza wynosi 10 punktów za trafienie zwycięzcy lub remisu i 5 punktów za nietrafienie. Od bazy odejmujemy bezwzględną różnicę bramek każdej drużyny. Wynik punktowy może być ujemny. Przy wyniku meczu 2:1 typ 1:0 daje 8 punktów, a typ 1:1 daje 4 punkty.
 
-Backend rozlicza zapisane typy dla statusów `FT`, `AET` i `PEN`, gdy dostępne są obie liczby bramek po regulaminowym czasie gry. Pole `points` w odczycie typu ma wartość `null`, dopóki typ nie podlega rozliczeniu. Brak typu oznacza brak punktów. Lista „Moje typy” oblicza punkty przy odczycie, więc po odświeżeniu uwzględnia korektę wyniku w katalogu. Punktacja korzysta z istniejącego wyniku meczu i zapisanego typu w jednym odczycie z bazy.
+Backend rozlicza zapisane typy dla statusów `FT`, `AET` i `PEN`, gdy minął znany termin rozpoczęcia według zegara bazy i dostępne są obie liczby bramek po regulaminowym czasie gry. Pole `points` w odczycie typu ma wartość `null`, dopóki typ nie podlega rozliczeniu. Brak typu oznacza brak punktów. Lista „Moje typy” oblicza punkty przy odczycie, więc po odświeżeniu uwzględnia korektę wyniku w katalogu. Punktacja korzysta z istniejącego wyniku meczu i zapisanego typu w jednym odczycie z bazy.
 
 ## Ranking kolejki i sezonu
 
@@ -34,13 +36,15 @@ Ranking uwzględnia rozliczone typy w wybranej opublikowanej kolejce albo we wsz
 
 W każdym kryterium wyższy wynik daje lepsze miejsce. Gracze z identycznymi wartościami obu kryteriów w danej klasyfikacji zajmują wspólne miejsce, np. 1., 1., 3. Dokładny wynik jest również trafionym typem 1/X/2.
 
-Pełny ranking jest dostępny po zalogowaniu i pokazuje nazwy graczy oraz sumy. Publiczny Start pokazuje do pięciu graczy z czołówki klasyfikacji punktowej sezonu, wraz z miejscem, nazwą gracza i punktami. Backend używa wspólnej reguły punktacji i kolejności, więc korekta wyniku wpływa na oba widoki.
+Pełny ranking jest publiczny i pokazuje nazwy graczy oraz sumy. Zalogowany gracz widzi przy swoim wyniku oznaczenie „Ty”. Publiczny Start pokazuje do pięciu graczy z czołówki klasyfikacji punktowej sezonu, wraz z miejscem, nazwą gracza i punktami. Backend używa wspólnej reguły punktacji i kolejności, więc korekta wyniku wpływa na oba widoki.
 
 Ranking sezonu pokazuje obok sumy wkład ostatniej rundy z rozliczonym meczem, np. `270 (+30)`. Jest to opublikowana runda o najwyższym numerze, w której co najmniej jedno spotkanie ma status i kompletny wynik pozwalający naliczyć punkty. Wkład obejmuje rozliczone typy gracza z tej rundy i może wynosić zero lub być ujemny. W trakcie rundy rośnie wraz z rozliczaniem kolejnych meczów. Osobny ranking rundy pokazuje punkty z wybranego zakresu.
 
+Podczas gry ranking pokazuje osobny podgląd punktów z trwających spotkań. Karty typów oznaczają je jako punkty na żywo. W regulaminowym czasie podgląd używa bieżącego wyniku, a podczas dogrywki i karnych wyniku po regulaminowym czasie, jeśli dostawca podał go w całości. Punkty po końcowym rozliczeniu zmieniają miejsca i sumy klasyfikacji.
+
 ## Podgląd typów graczy
 
-Zalogowany gracz może wybrać opublikowaną rundę, wyszukać uczestnika po nazwie i zobaczyć jego ujawnione typy oraz punkty za poszczególne mecze. Lista uczestników obejmuje osoby, które zapisały co najmniej jeden typ w tej rundzie.
+Gość i zalogowany gracz mogą wybrać opublikowaną rundę, wyszukać uczestnika po nazwie i zobaczyć jego ujawnione typy oraz punkty za poszczególne mecze. Gość widzi uczestników z co najmniej jednym ujawnionym typem. Po zalogowaniu lista obejmuje uczestników, którzy zapisali typy w tej rundzie.
 
 Ujawnienie jest osobne dla każdego spotkania. Backend zwraca typ po osiągnięciu znanego terminu rozpoczęcia według czasu PostgreSQL. Wymaga przy tym potwierdzonego statusu meczu. Przełożenie, odwołanie, prowizoryczny termin i nieznany status pozostawiają typ ukryty. Status `NS` ze znanym terminem w przeszłości pozwala ujawnić typ także podczas opóźnienia aktualizacji dostawcy. Wynik punktowy korzysta z tej samej reguły `PredictionScoring` co własne typy i ranking.
 
@@ -56,7 +60,6 @@ Dwa mecze w jednej kolejce mogą zaczynać się o 18:45 i 21:00. Zamknięcie pie
 
 - Nieznany lub prowizoryczny termin blokuje zapis typu.
 - Mecze przerwane, odwołane i rozstrzygnięcia administracyjne wymagają osobnych reguł rozliczenia. Nie wybieramy automatycznie zastępczego wyniku, kiedy brakuje kompletnego wyniku regulaminowego.
-- Ewentualny ranking na żywo wymaga osobnego ustalenia.
 - Sam import terminarza nie wymaga rozstrzygnięcia wszystkich powyższych przypadków: zapisuje stan i osobne wyniki, bez tworzenia typów i punktów.
 
 [Dane i ograniczenia próbki](../research/2026-10-31-api-football.md#pierwsza-próbka-z-konta-free--2-listopada-2026-r), [propozycja modelu](../planning/football-data-model.md).

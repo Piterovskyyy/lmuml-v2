@@ -21,6 +21,22 @@ final class PredictionScoring {
         return settlement(predictedHome, predictedAway, actualHome, actualAway).points();
     }
 
+    static Optional<Long> provisionalPoints(int predictedHome, int predictedAway, String status,
+            Integer liveHome, Integer liveAway, Integer regulationHome, Integer regulationAway) {
+        return switch (status) {
+            case "1H", "HT", "2H", "LIVE" -> pointsIfKnown(predictedHome, predictedAway, liveHome, liveAway);
+            case "ET", "BT", "P" -> pointsIfKnown(predictedHome, predictedAway, regulationHome, regulationAway);
+            case null, default -> Optional.empty();
+        };
+    }
+
+    private static Optional<Long> pointsIfKnown(int predictedHome, int predictedAway,
+            Integer actualHome, Integer actualAway) {
+        return actualHome == null || actualAway == null
+                ? Optional.empty()
+                : Optional.of(points(predictedHome, predictedAway, actualHome, actualAway));
+    }
+
     private static Settlement settlement(int predictedHome, int predictedAway, int actualHome, int actualAway) {
         boolean correctOutcome = Integer.compare(predictedHome, predictedAway)
                 == Integer.compare(actualHome, actualAway);

@@ -41,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -59,6 +60,8 @@ class PlayerAccountsIT {
     private static final String PASSWORD_RESET = PLAYER + "/password-reset";
     private static final String PLAYER_ROUNDS = PLAYER + "/betting-rounds/";
     private static final String RANKING = PLAYER + "/seasons/ranking-2026/ranking";
+    private static final String ADMIN_RANKING = "/api/admin/seasons/ranking-2026/ranking";
+    private static final String ADMIN_PASSWORD = "test-only-ranking-admin-password";
     private static final String PUBLISHED_ROUND = "50000000-0000-0000-0000-000000000001";
     private static final String DRAFT_ROUND = "50000000-0000-0000-0000-000000000002";
     private static final UUID FIRST_MATCH = UUID.fromString("30000000-0000-0000-0000-000000000001");
@@ -93,6 +96,8 @@ class PlayerAccountsIT {
         properties.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         properties.add("spring.datasource.username", () -> "lmuml_app_test");
         properties.add("spring.datasource.password", () -> "test-only-app-password");
+        var adminHash = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(ADMIN_PASSWORD);
+        properties.add("lmuml.admin.password-hash", () -> adminHash);
     }
 
     @Test
@@ -281,6 +286,12 @@ class PlayerAccountsIT {
         String anonymousCsrf = session(mvc, firstBrowser).path("csrfToken").asString();
         mvc.perform(writePredictions(firstBrowser, PUBLISHED_ROUND, firstScore).header("X-CSRF-TOKEN", anonymousCsrf))
                 .andExpect(status().isUnauthorized());
+        String withdrawalPath = predictionPath(PUBLISHED_ROUND) + "/" + SECOND_MATCH;
+        mvc.perform(delete(withdrawalPath).session(firstBrowser).header("X-CSRF-TOKEN", anonymousCsrf))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, SECOND_MATCH)
+                        .header("X-CSRF-TOKEN", anonymousCsrf))
+                .andExpect(status().isUnauthorized());
         String firstCsrf = createPlayerSession(mvc, firstBrowser, "predictions-first@example.test");
         String otherCsrf = createPlayerSession(mvc, otherBrowser, "predictions-other@example.test");
 
@@ -333,6 +344,38 @@ class PlayerAccountsIT {
         assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(null), updatedSecond.withPoints(null));
 
+        mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, SECOND_MATCH)).andExpect(status().isForbidden());
+        mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, SECOND_MATCH, SECOND_MATCH)
+                        .header("X-CSRF-TOKEN", firstCsrf)).andExpect(status().isBadRequest());
+        mvc.perform(batchWithdrawal(firstBrowser, DRAFT_ROUND, DRAFT_MATCH)
+                        .header("X-CSRF-TOKEN", firstCsrf)).andExpect(status().isNotFound());
+        var batchResponse = mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND,
+                        FIRST_MATCH, SECOND_MATCH, DRAFT_MATCH).header("X-CSRF-TOKEN", firstCsrf))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var batch = JSON.readTree(batchResponse.getContentAsByteArray());
+        assertThat(batch.path("results")).isEqualTo(JSON.valueToTree(List.of(
+                Map.of("matchId", FIRST_MATCH, "status", "LOCKED"),
+                Map.of("matchId", SECOND_MATCH, "status", "WITHDRAWN"),
+                Map.of("matchId", DRAFT_MATCH, "status", "NOT_IN_ROUND"))));
+        assertThat(OffsetDateTime.parse(batch.path("serverNow").asString())).isNotNull();
+        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"), updatedFirst.withPoints(null));
+        assertEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(null));
+        assertEntries(savePredictions(mvc, firstBrowser, firstCsrf, updatedSecond).path("saved"), updatedSecond);
+
+        mvc.perform(delete(withdrawalPath).session(firstBrowser)).andExpect(status().isForbidden());
+        mvc.perform(delete(predictionPath(DRAFT_ROUND) + "/" + DRAFT_MATCH)
+                        .session(firstBrowser).header("X-CSRF-TOKEN", firstCsrf))
+                .andExpect(status().isNotFound());
+        assertWithdrawal(mvc, firstBrowser, firstCsrf, FIRST_MATCH, "LOCKED");
+        assertWithdrawal(mvc, firstBrowser, firstCsrf, UNCONFIRMED_MATCH, "LOCKED");
+        assertWithdrawal(mvc, firstBrowser, firstCsrf, UNKNOWN_KICKOFF_MATCH, "LOCKED");
+        assertWithdrawal(mvc, firstBrowser, firstCsrf, DRAFT_MATCH, "NOT_IN_ROUND");
+        assertWithdrawal(mvc, firstBrowser, firstCsrf, SECOND_MATCH, "WITHDRAWN");
+        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"), updatedFirst.withPoints(null));
+        assertEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(null));
+        assertWithdrawal(mvc, firstBrowser, firstCsrf, SECOND_MATCH, "WITHDRAWN");
+        assertEntries(savePredictions(mvc, firstBrowser, firstCsrf, updatedSecond).path("saved"), updatedSecond);
+
         var results = new JdbcTemplate(ownerSource);
         results.update("""
                 UPDATE lmuml.matches SET provider_status = 'FT', fulltime_home = 2, fulltime_away = 2 WHERE id = ?
@@ -344,6 +387,11 @@ class PlayerAccountsIT {
                 """, SECOND_MATCH);
         assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(10), updatedSecond.withPoints(null));
+
+        results.update("UPDATE lmuml.matches SET kickoff_at = statement_timestamp() - INTERVAL '1 hour' WHERE id = ?",
+                SECOND_MATCH);
+        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
+                updatedFirst.withPoints(10), new ScoredPrediction(SECOND_MATCH, 3, 0, null, 10));
 
         results.update("UPDATE lmuml.matches SET provider_status = 'AET' WHERE id = ?", SECOND_MATCH);
         assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
@@ -372,7 +420,7 @@ class PlayerAccountsIT {
         var mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
         var browser = new MockHttpSession(context.getServletContext());
-        mvc.perform(get(RANKING).session(browser)).andExpect(status().isUnauthorized());
+        mvc.perform(get(RANKING).session(browser)).andExpect(status().isNotFound());
         String csrf = session(mvc, browser).path("csrfToken").asString();
         mvc.perform(post(REGISTER).session(browser).header("X-CSRF-TOKEN", csrf)
                         .contentType(MediaType.APPLICATION_JSON).content(registration(email, "Ada", PASSWORD)))
@@ -393,6 +441,18 @@ class PlayerAccountsIT {
                 WHERE s.code = 'ranking-2026'
                 """);
         var season = readRanking(mvc, get(RANKING).session(browser));
+        var publicRanking = readRanking(mvc, get(RANKING));
+        assertThat(publicRanking.path("entries")).hasSameSizeAs(season.path("entries"));
+        assertThat(publicRanking.path("entries")).allSatisfy(entry -> {
+            assertThat(entry.path("isCurrentPlayer").asBoolean()).isFalse();
+            assertThat(entry.path("displayName").asString()).isNotEqualTo("Feliks");
+        });
+        var expectedLive = JSON.<JsonNode>valueToTree(List.of(
+                Map.of("displayName", "Feliks", "points", 4, "predictions", 1, "isCurrentPlayer", false)));
+        assertThat(publicRanking.path("liveEntries")).isEqualTo(expectedLive);
+        assertThat(season.path("liveEntries")).isEqualTo(expectedLive);
+        assertThat(readRanking(mvc, get(RANKING).param("roundId", secondRound)).path("liveEntries"))
+                .isEqualTo(JSON.createArrayNode());
         assertThat(season.path("seasonName").asString()).isEqualTo("Ranking 2026");
         assertThat(season.path("fixturesCapturedAt").asString()).isEqualTo("2026-11-25T19:00:00Z");
         assertThat(season.path("roundId").isNull()).isTrue();
@@ -446,6 +506,8 @@ class PlayerAccountsIT {
         mvc.perform(get(RANKING).session(browser).param("sort", "invalid")).andExpect(status().isBadRequest());
         mvc.perform(get(PLAYER + "/seasons/missing-season/ranking").session(browser)).andExpect(status().isNotFound());
 
+        assertCumulativeRanking(mvc, browser, season, firstRound, secondRound, draftRound, otherSeasonRound);
+
         database.update("""
                 UPDATE lmuml.matches SET fulltime_home = 0, fulltime_away = 0 WHERE api_football_id = 49301
                 """);
@@ -459,6 +521,53 @@ class PlayerAccountsIT {
                 new RankingEntry(7, "Daria", -3, 0, 0, 1, false, 0L));
         assertRankingDeltaRound(database, mvc, browser, firstRound, secondRound, draftRound);
         assertRankingRefreshKickoffs(database, mvc, browser, firstRound, secondRound);
+    }
+
+    private static void assertCumulativeRanking(MockMvc mvc, MockHttpSession player, JsonNode season,
+            String firstRound, String secondRound, String draftRound, String otherSeasonRound) throws Exception {
+        var throughFirst = readRanking(mvc, get(RANKING).session(player).param("throughRoundId", firstRound));
+        assertThat(throughFirst.path("roundId").isNull()).isTrue();
+        assertThat(throughFirst.path("throughRoundId").asString()).isEqualTo(firstRound);
+        assertThat(throughFirst.path("latestScoredRound").path("id").asString()).isEqualTo(firstRound);
+        assertThat(throughFirst.path("entries")).anySatisfy(entry -> {
+            assertThat(entry.path("displayName").asString()).isEqualTo("Ada");
+            assertThat(entry.path("points").asLong()).isEqualTo(10);
+            assertThat(entry.path("settledPredictions").asInt()).isEqualTo(1);
+            assertThat(entry.path("latestRoundPoints").asLong()).isEqualTo(10);
+            assertThat(entry.path("isCurrentPlayer").asBoolean()).isTrue();
+        });
+        var throughSecond = readRanking(mvc, get(RANKING).session(player).param("throughRoundId", secondRound));
+        assertThat(throughSecond.path("entries")).isEqualTo(season.path("entries"));
+        assertThat(throughSecond.path("latestScoredRound")).isEqualTo(season.path("latestScoredRound"));
+
+        for (String unavailableRound : List.of(draftRound, otherSeasonRound, UUID.randomUUID().toString())) {
+            mvc.perform(get(RANKING).session(player).param("throughRoundId", unavailableRound))
+                    .andExpect(status().isNotFound());
+        }
+        mvc.perform(get(RANKING).session(player).param("roundId", firstRound).param("throughRoundId", secondRound))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(RANKING).session(player).param("throughRoundId", "invalid"))
+                .andExpect(status().isBadRequest());
+
+        var admin = new MockHttpSession();
+        mvc.perform(get(ADMIN_RANKING)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ADMIN_RANKING).session(player)).andExpect(status().isUnauthorized());
+        var adminSession = readRanking(mvc, get("/api/admin/session").session(admin));
+        String csrf = adminSession.path("csrfToken").asString();
+        mvc.perform(post("/api/admin/login").session(admin).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .header("X-CSRF-TOKEN", csrf).param("username", "admin").param("password", ADMIN_PASSWORD))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(RANKING).session(admin)).andExpect(status().isOk());
+
+        var adminRanking = readRanking(mvc, get(ADMIN_RANKING).session(admin).param("throughRoundId", firstRound));
+        assertThat(adminRanking.path("throughRoundId")).isEqualTo(throughFirst.path("throughRoundId"));
+        assertThat(adminRanking.path("entries")).hasSameSizeAs(throughFirst.path("entries"));
+        assertThat(adminRanking.path("entries")).allSatisfy(entry ->
+                assertThat(entry.path("isCurrentPlayer").asBoolean()).isFalse());
+        assertThat(adminRanking.path("entries")).anySatisfy(entry -> {
+            assertThat(entry.path("displayName").asString()).isEqualTo("Ada");
+            assertThat(entry.path("points").asLong()).isEqualTo(10);
+        });
     }
 
     private static void assertPredictionStatistics(MockMvc mvc, MockHttpSession browser, JdbcTemplate database,
@@ -507,20 +616,36 @@ class PlayerAccountsIT {
                 "totals", Map.of("points", 0, "settledPredictions", 0, "exactScores", 0, "correctOutcomes", 0),
                 "rounds", List.of())));
 
-        // Inconsistent provider data can claim a match is finished before its scheduled kickoff.
+        // A provider-reported final score can precede kickoff or arrive without a kickoff.
+        var matchId = database.queryForObject("SELECT id FROM lmuml.matches WHERE api_football_id = 49302", UUID.class);
         var kickoff = database.queryForObject("SELECT kickoff_at FROM lmuml.matches WHERE api_football_id = 49302",
                 OffsetDateTime.class);
-        database.update("UPDATE lmuml.matches SET kickoff_at = statement_timestamp() + INTERVAL '1 day' WHERE api_football_id = 49302");
         try {
-            var stillPrivate = readRanking(mvc, get(personalPath).session(browser));
-            assertThat(stillPrivate.path("totals").path("settledPredictions").asInt()).isEqualTo(1);
-            var aggregate = readRanking(mvc, get(publicPath));
-            assertThat(aggregate.path("settledPredictions").asInt()).isEqualTo(7);
-            assertThat(aggregate.path("rounds")).hasSize(1);
-            assertThat(aggregate.path("leaders").get(0)).isEqualTo(JSON.<JsonNode>valueToTree(
-                    Map.of("position", 1, "displayName", "Ada", "points", 10)));
+            for (var unreachedKickoff : new OffsetDateTime[] {kickoff.plusDays(2), null}) {
+                database.update("UPDATE lmuml.matches SET kickoff_at = ? WHERE id = ?", unreachedKickoff, matchId);
+
+                var personal = readRanking(mvc, get(personalPath).session(browser)).path("totals");
+                assertThat(personal.path("settledPredictions").asInt()).isEqualTo(1);
+                assertThat(personal.path("points").asInt()).isEqualTo(10);
+                var aggregate = readRanking(mvc, get(publicPath));
+                assertThat(aggregate.path("settledPredictions").asInt()).isEqualTo(7);
+                assertThat(aggregate.path("rounds")).hasSize(1);
+                assertThat(aggregate.path("leaders").get(0)).isEqualTo(JSON.<JsonNode>valueToTree(
+                        Map.of("position", 1, "displayName", "Ada", "points", 10)));
+
+                var ranking = readRanking(mvc, get(RANKING));
+                assertThat(ranking.path("latestScoredRound").path("id").asString()).isEqualTo(firstRound);
+                assertThat(ranking.path("entries")).anySatisfy(entry -> {
+                    assertThat(entry.path("displayName").asString()).isEqualTo("Ada");
+                    assertThat(entry.path("points").asInt()).isEqualTo(10);
+                    assertThat(entry.path("settledPredictions").asInt()).isEqualTo(1);
+                });
+                assertEntries(readRanking(mvc, get(RANKING).param("roundId", secondRound)).path("entries"));
+                assertEntries(readPredictions(mvc, browser, secondRound).path("predictions"),
+                        new ScoredPrediction(matchId, 1, 0, null));
+            }
         } finally {
-            database.update("UPDATE lmuml.matches SET kickoff_at = ? WHERE api_football_id = 49302", kickoff);
+            database.update("UPDATE lmuml.matches SET kickoff_at = ? WHERE id = ?", kickoff, matchId);
         }
     }
 
@@ -584,6 +709,8 @@ class PlayerAccountsIT {
                 .isEqualTo(JSON.<JsonNode>valueToTree(List.of(recentIso)));
         assertThat(readRanking(mvc, get(RANKING).session(browser).param("roundId", secondRound)).path("refreshKickoffs"))
                 .isEqualTo(JSON.<JsonNode>valueToTree(List.of(futureIso)));
+        assertThat(readRanking(mvc, get(RANKING).session(browser).param("throughRoundId", firstRound))
+                .path("refreshKickoffs")).isEqualTo(JSON.<JsonNode>valueToTree(List.of(recentIso)));
 
         database.update("UPDATE lmuml.matches SET kickoff_at = ? WHERE api_football_id IN (49301, 49302, 49303)",
                 now.minusDays(2));
@@ -597,7 +724,7 @@ class PlayerAccountsIT {
     }
 
     @Test
-    void revealsOtherPlayersPredictionsOnlyForStartedMatchesInPublishedRound() throws Exception {
+    void revealsOtherPlayersPredictionsAndOutcomeCountsOnlyForStartedMatchesInPublishedRound() throws Exception {
         String roundId = "b5000000-0000-0000-0000-000000000001";
         String draftRoundId = "b5000000-0000-0000-0000-000000000002";
         String emptyRoundId = "b5000000-0000-0000-0000-000000000003";
@@ -605,7 +732,7 @@ class PlayerAccountsIT {
         var mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
         var browser = new MockHttpSession(context.getServletContext());
-        mvc.perform(get(path).session(browser)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(browser)).andExpect(status().isNotFound());
         createPlayerSession(mvc, browser, "community-viewer@example.test");
 
         var ownerSource = connection("lmuml_migrator_test", "test-only-migrator-password");
@@ -618,14 +745,22 @@ class PlayerAccountsIT {
         var revealedStatuses = List.of("NS", "1H", "HT", "2H", "ET", "BT", "P", "LIVE", "SUSP", "INT",
                 "FT", "AET", "PEN", "ABD", "AWD", "WO");
         var expectedPredictions = new ArrayList<ScoredPrediction>();
+        var expectedOutcomes = new ArrayList<OutcomeCounts>();
         for (int index = 0; index < revealedStatuses.size(); index++) {
             String providerStatus = revealedStatuses.get(index);
             var matchId = communityMatch(index + 1);
             insertCommunityMatch(database, matchId, index + 1, providerStatus, past, "league:1", 1);
             insertCommunityPrediction(database, viewerId, matchId, 2, 1);
             Integer points = List.of("FT", "AET", "PEN").contains(providerStatus) ? 10 : null;
-            expectedPredictions.add(new ScoredPrediction(matchId, 2, 1, points));
+            Integer livePoints = switch (providerStatus) {
+                case "1H" -> 4;
+                case "ET", "BT", "P" -> 10;
+                default -> null;
+            };
+            expectedPredictions.add(new ScoredPrediction(matchId, 2, 1, points, livePoints));
+            expectedOutcomes.add(new OutcomeCounts(matchId, 1, 0, 0));
         }
+        database.update("UPDATE lmuml.matches SET home_goals = 1, away_goals = 1 WHERE id = ?", communityMatch(2));
         // The provider's final/penalty totals must not replace the result after regulation time.
         database.update("""
                 UPDATE lmuml.matches
@@ -645,16 +780,32 @@ class PlayerAccountsIT {
         insertCommunityMatch(database, communityMatch(23), 23, "FT", future, "league:1", 1);
         insertCommunityMatch(database, communityMatch(24), 24, "FT", past, "league:1", null);
         insertCommunityMatch(database, communityMatch(25), 25, "FT", past, "league:4", 1);
+        insertCommunityMatch(database, communityMatch(26), 26, "FT", past, "league:1", 1);
         for (int match = 21; match <= 25; match++) {
             insertCommunityPrediction(database, viewerId, communityMatch(match), 97, 98);
         }
         expectedPredictions.add(new ScoredPrediction(communityMatch(24), 97, 98, null));
+        expectedOutcomes.add(new OutcomeCounts(communityMatch(24), 0, 0, 1));
         var negativePlayer = UUID.fromString("b6000000-0000-0000-0000-000000000001");
         var zeroPlayer = UUID.fromString("b6000000-0000-0000-0000-000000000002");
         var hiddenPlayer = UUID.fromString("b6000000-0000-0000-0000-000000000003");
         insertCommunityPrediction(database, negativePlayer, communityMatch(11), 20, 20);
         insertCommunityPrediction(database, zeroPlayer, communityMatch(11), 10, 3);
         insertCommunityPrediction(database, hiddenPlayer, communityMatch(22), 96, 95);
+
+        var guestResponse = mvc.perform(get(path)).andExpect(status().isOk()).andReturn().getResponse();
+        var guestBody = JSON.readTree(guestResponse.getContentAsByteArray());
+        assertThat(guestBody.path("players")).extracting(player -> player.path("displayName").asString())
+                .containsExactlyInAnyOrder("Kibic", "Minus", "Zero");
+        assertThat(guestBody.path("players")).allSatisfy(player ->
+                assertThat(player.path("isCurrentPlayer").asBoolean()).isFalse());
+        assertThat(guestResponse.getContentAsString()).doesNotContain(viewerId.toString(), hiddenPlayer.toString(),
+                "@example.test", communityMatch(22).toString());
+        assertThat(readPredictions(mvc, browser, roundId).path("predictions")).anySatisfy(prediction -> {
+            assertThat(prediction.path("matchId").asString()).isEqualTo(communityMatch(2).toString());
+            assertThat(prediction.path("points").isNull()).isTrue();
+            assertThat(prediction.path("provisionalPoints").asInt()).isEqualTo(4);
+        });
 
         var response = mvc.perform(get(path).session(browser)).andExpect(status().isOk()).andReturn().getResponse();
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -683,6 +834,12 @@ class PlayerAccountsIT {
                 .andExpect(status().isOk()).andReturn().getResponse();
         assertThat(JSON.readTree(emptyResponse.getContentAsByteArray()).path("players")).isEqualTo(JSON.createArrayNode());
 
+        insertCommunityPrediction(database, hiddenPlayer, communityMatch(11), 0, 1);
+        expectedOutcomes.set(10, new OutcomeCounts(communityMatch(11), 2, 1, 1));
+        assertEntries(readPredictions(mvc, browser, roundId).path("outcomeCounts"), expectedOutcomes.toArray());
+        assertEntries(readPredictions(mvc, browser, emptyRoundId).path("outcomeCounts"));
+        mvc.perform(get(predictionPath(draftRoundId)).session(browser)).andExpect(status().isNotFound());
+
         // A provider postponement hides previously revealed scores; a new confirmed kickoff reveals them again.
         database.update("UPDATE lmuml.matches SET provider_status = 'PST' WHERE id = ?", communityMatch(11));
         var postponed = JSON.readTree(mvc.perform(get(path).session(browser)).andExpect(status().isOk())
@@ -690,6 +847,8 @@ class PlayerAccountsIT {
         assertThat(postponed.path("players")).allSatisfy(player ->
                 assertThat(player.path("predictions")).noneSatisfy(prediction ->
                         assertThat(prediction.path("matchId").asString()).isEqualTo(communityMatch(11).toString())));
+        expectedOutcomes.removeIf(outcome -> outcome.matchId().equals(communityMatch(11)));
+        assertEntries(readPredictions(mvc, browser, roundId).path("outcomeCounts"), expectedOutcomes.toArray());
         database.update("UPDATE lmuml.matches SET kickoff_at = statement_timestamp(), provider_status = 'NS' WHERE id = ?",
                 communityMatch(22));
         var started = JSON.readTree(mvc.perform(get(path).session(browser)).andExpect(status().isOk())
@@ -698,6 +857,8 @@ class PlayerAccountsIT {
             assertThat(player.path("id").asString()).isEqualTo(hiddenPlayer.toString());
             assertEntries(player.path("predictions"), new ScoredPrediction(communityMatch(22), 96, 95, null));
         });
+        expectedOutcomes.add(new OutcomeCounts(communityMatch(22), 1, 0, 1));
+        assertEntries(readPredictions(mvc, browser, roundId).path("outcomeCounts"), expectedOutcomes.toArray());
     }
 
     private static UUID communityMatch(int number) {
@@ -743,7 +904,11 @@ class PlayerAccountsIT {
     }
 
     private static JsonNode readPredictions(MockMvc mvc, MockHttpSession browser) throws Exception {
-        var response = mvc.perform(get(predictionPath(PUBLISHED_ROUND)).session(browser)).andExpect(status().isOk())
+        return readPredictions(mvc, browser, PUBLISHED_ROUND);
+    }
+
+    private static JsonNode readPredictions(MockMvc mvc, MockHttpSession browser, String roundId) throws Exception {
+        var response = mvc.perform(get(predictionPath(roundId)).session(browser)).andExpect(status().isOk())
                 .andReturn().getResponse();
         return JSON.readTree(response.getContentAsByteArray());
     }
@@ -755,9 +920,24 @@ class PlayerAccountsIT {
         return JSON.readTree(response.getContentAsByteArray());
     }
 
+    private static void assertWithdrawal(MockMvc mvc, MockHttpSession browser, String csrf, UUID match, String expected)
+            throws Exception {
+        var response = mvc.perform(delete(predictionPath(PUBLISHED_ROUND) + "/" + match)
+                        .session(browser).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var withdrawal = JSON.readTree(response.getContentAsByteArray());
+        assertThat(withdrawal.path("status").asString()).isEqualTo(expected);
+        assertThat(OffsetDateTime.parse(withdrawal.path("serverNow").asString())).isNotNull();
+    }
+
     private static MockHttpServletRequestBuilder writePredictions(MockHttpSession browser, String round, Object... entries) {
         return post(predictionPath(round)).session(browser).contentType(MediaType.APPLICATION_JSON)
                 .content(JSON.writeValueAsString(Map.of("predictions", List.of(entries))));
+    }
+
+    private static MockHttpServletRequestBuilder batchWithdrawal(MockHttpSession browser, String round, UUID... matchIds) {
+        return post(predictionPath(round) + "/withdrawals").session(browser).contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("matchIds", List.of(matchIds))));
     }
 
     private static String predictionPath(String round) {
@@ -782,7 +962,14 @@ class PlayerAccountsIT {
         }
     }
 
-    private record ScoredPrediction(UUID matchId, int homeGoals, int awayGoals, Integer points) {}
+    private record ScoredPrediction(UUID matchId, int homeGoals, int awayGoals, Integer points,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            Integer provisionalPoints) {
+        ScoredPrediction(UUID matchId, int homeGoals, int awayGoals, Integer points) {
+            this(matchId, homeGoals, awayGoals, points, null);
+        }
+    }
+    private record OutcomeCounts(UUID matchId, int home, int draw, int away) {}
 
     private static MockHttpServletRequestBuilder reset(MockHttpSession browser, String path, Map<String, String> body) {
         return post(PASSWORD_RESET + path).session(browser).contentType(MediaType.APPLICATION_JSON)

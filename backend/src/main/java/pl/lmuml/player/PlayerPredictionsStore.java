@@ -8,7 +8,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -21,28 +24,29 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class PlayerPredictionsStore {
 
-    private static final String FIND_PREDICTIONS = """
-            SELECT p.match_id, p.home_goals, p.away_goals, statement_timestamp() AS server_now,
-                   m.provider_status, m.fulltime_home AS regulation_home, m.fulltime_away AS regulation_away
-            FROM lmuml.betting_rounds r
-            LEFT JOIN (
-                SELECT g.betting_round_id, prediction.match_id, prediction.home_goals, prediction.away_goals
-                FROM lmuml.player_predictions prediction
-                JOIN lmuml.betting_round_matches rm USING (match_id)
-                JOIN lmuml.betting_round_groups g USING (season_id, group_key)
-                WHERE prediction.player_id = :playerId AND g.betting_round_id = :roundId
-            ) p ON p.betting_round_id = r.id
-            LEFT JOIN lmuml.matches m ON m.id = p.match_id
-            WHERE r.id = :roundId AND r.published_at IS NOT NULL
-            ORDER BY p.match_id
+    private static final String FIND_PREDICTIONS = PublishedPredictionMatches.ROUND_REVEAL_CTES + """
+            , outcome_counts AS (
+                SELECT p.match_id,
+                       count(*) FILTER (WHERE p.home_goals > p.away_goals) AS home_count,
+                       count(*) FILTER (WHERE p.home_goals = p.away_goals) AS draw_count,
+                       count(*) FILTER (WHERE p.home_goals < p.away_goals) AS away_count
+                FROM revealed_matches m
+                JOIN lmuml.player_predictions p ON p.match_id = m.match_id
+                GROUP BY p.match_id
+            )
+            SELECT m.match_id, p.match_id IS NOT NULL AS has_prediction, p.home_goals, p.away_goals,
+                   checked_at.server_now, m.provider_status, m.fulltime_home AS regulation_home,
+                   m.fulltime_away AS regulation_away, c.match_id IS NOT NULL AS has_outcome_counts,
+                   m.kickoff_at <= checked_at.server_now AS started,
+                   m.live_home, m.live_away, c.home_count, c.draw_count, c.away_count
+            FROM selected_round CROSS JOIN checked_at
+            LEFT JOIN round_matches m ON TRUE
+            LEFT JOIN lmuml.player_predictions p ON p.match_id = m.match_id AND p.player_id = :playerId
+            LEFT JOIN outcome_counts c ON c.match_id = m.match_id
+            ORDER BY m.match_id
             """;
 
-    private static final String SAVE_PREDICTIONS = """
-            WITH submitted AS (
-                SELECT *
-                FROM unnest(CAST(:matchIds AS uuid[]), CAST(:homeGoals AS integer[]), CAST(:awayGoals AS integer[]))
-                    WITH ORDINALITY AS scores(match_id, home_goals, away_goals, position)
-            ),
+    private static final String ROUND_WRITE_CTES = """
             round_matches AS (
                 SELECT rm.match_id, m.provider_status, m.kickoff_at
                 FROM lmuml.betting_round_groups g
@@ -53,11 +57,24 @@ class PlayerPredictionsStore {
             checked_at AS MATERIALIZED (
                 SELECT clock_timestamp() AS server_now
             ),
+            open_matches AS (
+                SELECT match_id
+                FROM round_matches CROSS JOIN checked_at
+                WHERE provider_status = 'NS' AND kickoff_at > server_now
+            ),
+            """;
+
+    private static final String SAVE_PREDICTIONS = """
+            WITH submitted AS (
+                SELECT *
+                FROM unnest(CAST(:matchIds AS uuid[]), CAST(:homeGoals AS integer[]), CAST(:awayGoals AS integer[]))
+                    WITH ORDINALITY AS scores(match_id, home_goals, away_goals, position)
+            ),
+            """ + ROUND_WRITE_CTES + """
             saved AS (
                 INSERT INTO lmuml.player_predictions (player_id, match_id, home_goals, away_goals)
                 SELECT :playerId, submitted.match_id, submitted.home_goals, submitted.away_goals
-                FROM submitted JOIN round_matches USING (match_id) CROSS JOIN checked_at
-                WHERE round_matches.provider_status = 'NS' AND round_matches.kickoff_at > checked_at.server_now
+                FROM submitted JOIN open_matches USING (match_id)
                 ON CONFLICT (player_id, match_id) DO UPDATE
                     SET home_goals = EXCLUDED.home_goals, away_goals = EXCLUDED.away_goals
                 RETURNING match_id
@@ -68,6 +85,30 @@ class PlayerPredictionsStore {
             LEFT JOIN round_matches USING (match_id)
             LEFT JOIN saved USING (match_id)
             CROSS JOIN checked_at
+            ORDER BY submitted.position
+            """;
+
+    // Withdrawal is idempotent for open matches, even when the player's row is already absent.
+    private static final String WITHDRAW_PREDICTIONS = """
+            WITH submitted AS (
+                SELECT *
+                FROM unnest(CAST(:matchIds AS uuid[])) WITH ORDINALITY AS ids(match_id, position)
+            ),
+            """ + ROUND_WRITE_CTES + """
+            withdrawn AS (
+                DELETE FROM lmuml.player_predictions prediction
+                USING submitted, open_matches
+                WHERE prediction.match_id = submitted.match_id
+                  AND prediction.match_id = open_matches.match_id AND prediction.player_id = :playerId
+            )
+            SELECT submitted.match_id, checked_at.server_now, CASE
+                WHEN round_matches.match_id IS NULL THEN 'NOT_IN_ROUND'
+                WHEN open_matches.match_id IS NULL THEN 'LOCKED'
+                ELSE 'WITHDRAWN'
+            END AS status
+            FROM submitted CROSS JOIN checked_at
+            LEFT JOIN round_matches USING (match_id)
+            LEFT JOIN open_matches USING (match_id)
             ORDER BY submitted.position
             """;
 
@@ -87,17 +128,62 @@ class PlayerPredictionsStore {
                     if (!rows.next()) return Optional.empty();
                     Instant serverNow = serverNow(rows);
                     var predictions = new ArrayList<ScoredPrediction>();
+                    var outcomeCounts = new ArrayList<OutcomeCounts>();
                     do {
                         UUID matchId = rows.getObject("match_id", UUID.class);
-                        if (matchId != null) predictions.add(scoredPrediction(rows, matchId));
+                        boolean hasOutcomeCounts = rows.getBoolean("has_outcome_counts");
+                        if (rows.getBoolean("has_prediction")) {
+                            predictions.add(scoredPrediction(rows, matchId, rows.getBoolean("started")));
+                        }
+                        if (hasOutcomeCounts) {
+                            outcomeCounts.add(new OutcomeCounts(matchId, rows.getLong("home_count"),
+                                    rows.getLong("draw_count"), rows.getLong("away_count")));
+                        }
                     } while (rows.next());
-                    return Optional.of(new ReadResult(List.copyOf(predictions), serverNow));
+                    return Optional.of(new ReadResult(List.copyOf(predictions), serverNow, List.copyOf(outcomeCounts)));
                 });
     }
 
     Optional<SaveResult> save(UUID playerId, UUID roundId, List<Prediction> predictions) {
+        return withinPublishedRound(playerId, roundId, () -> jdbc.sql(SAVE_PREDICTIONS)
+                .param("playerId", playerId)
+                .param("roundId", roundId)
+                .param("matchIds", new SqlArrayValue("uuid", predictions.stream()
+                        .map(Prediction::matchId).toArray(UUID[]::new)))
+                .param("homeGoals", new SqlArrayValue("integer", predictions.stream()
+                        .map(Prediction::homeGoals).toArray(Integer[]::new)))
+                .param("awayGoals", new SqlArrayValue("integer", predictions.stream()
+                        .map(Prediction::awayGoals).toArray(Integer[]::new)))
+                .query(PlayerPredictionsStore::saveResult));
+    }
+
+    Optional<WithdrawResult> withdraw(UUID playerId, UUID roundId, UUID matchId) {
+        return withdrawBatch(playerId, roundId, List.of(matchId))
+                .map(result -> new WithdrawResult(result.results().getFirst().status(), result.serverNow()));
+    }
+
+    Optional<WithdrawBatchResult> withdrawBatch(UUID playerId, UUID roundId, List<UUID> matchIds) {
+        return withinPublishedRound(playerId, roundId, () -> jdbc.sql(WITHDRAW_PREDICTIONS)
+                .param("playerId", playerId)
+                .param("roundId", roundId)
+                .param("matchIds", new SqlArrayValue("uuid", matchIds.toArray(UUID[]::new)))
+                .query(PlayerPredictionsStore::withdrawalResult));
+    }
+
+    private static WithdrawBatchResult withdrawalResult(ResultSet rows) throws SQLException {
+        if (!rows.next()) throw new IllegalStateException("A withdrawal batch must contain at least one result");
+        Instant serverNow = serverNow(rows);
+        var results = new ArrayList<WithdrawEntry>();
+        do {
+            results.add(new WithdrawEntry(rows.getObject("match_id", UUID.class),
+                    WithdrawStatus.valueOf(rows.getString("status"))));
+        } while (rows.next());
+        return new WithdrawBatchResult(List.copyOf(results), serverNow);
+    }
+
+    private <T> Optional<T> withinPublishedRound(UUID playerId, UUID roundId, Supplier<T> operation) {
         return write.execute(transaction -> {
-            // Wait for this player's previous save before checking any deadlines.
+            // Finish this player's previous write before checking any deadlines.
             jdbc.sql("SELECT id FROM lmuml.players WHERE id = :playerId FOR NO KEY UPDATE")
                     .param("playerId", playerId).query(UUID.class).single();
 
@@ -105,18 +191,7 @@ class PlayerPredictionsStore {
                     SELECT id FROM lmuml.betting_rounds
                     WHERE id = :roundId AND published_at IS NOT NULL FOR SHARE
                     """).param("roundId", roundId).query(UUID.class).optional();
-            if (published.isEmpty()) return Optional.empty();
-
-            return Optional.of(jdbc.sql(SAVE_PREDICTIONS)
-                    .param("playerId", playerId)
-                    .param("roundId", roundId)
-                    .param("matchIds", new SqlArrayValue("uuid", predictions.stream()
-                            .map(Prediction::matchId).toArray(UUID[]::new)))
-                    .param("homeGoals", new SqlArrayValue("integer", predictions.stream()
-                            .map(Prediction::homeGoals).toArray(Integer[]::new)))
-                    .param("awayGoals", new SqlArrayValue("integer", predictions.stream()
-                            .map(Prediction::awayGoals).toArray(Integer[]::new)))
-                    .query(PlayerPredictionsStore::saveResult));
+            return published.map(ignored -> operation.get());
         });
     }
 
@@ -141,14 +216,23 @@ class PlayerPredictionsStore {
         return new Prediction(matchId, row.getInt("home_goals"), row.getInt("away_goals"));
     }
 
-    private static ScoredPrediction scoredPrediction(ResultSet row, UUID matchId) throws SQLException {
+    static ScoredPrediction scoredPrediction(ResultSet row, UUID matchId, boolean started) throws SQLException {
         int homeGoals = row.getInt("home_goals");
         int awayGoals = row.getInt("away_goals");
+        if (!started) {
+            return new ScoredPrediction(matchId, homeGoals, awayGoals, null, null);
+        }
         Integer regulationHome = row.getObject("regulation_home", Integer.class);
         Integer regulationAway = row.getObject("regulation_away", Integer.class);
-        Long points = PredictionScoring.settle(homeGoals, awayGoals, row.getString("provider_status"),
-                regulationHome, regulationAway).map(PredictionScoring.Settlement::points).orElse(null);
-        return new ScoredPrediction(matchId, homeGoals, awayGoals, points);
+        String status = row.getString("provider_status");
+        Long points = PredictionScoring.settle(homeGoals, awayGoals, status, regulationHome, regulationAway)
+                .map(PredictionScoring.Settlement::points).orElse(null);
+        Long provisionalPoints = points == null
+                ? PredictionScoring.provisionalPoints(homeGoals, awayGoals, status,
+                        row.getObject("live_home", Integer.class), row.getObject("live_away", Integer.class),
+                        regulationHome, regulationAway).orElse(null)
+                : null;
+        return new ScoredPrediction(matchId, homeGoals, awayGoals, points, provisionalPoints);
     }
 
     private static Instant serverNow(ResultSet row) throws SQLException {
@@ -156,9 +240,15 @@ class PlayerPredictionsStore {
     }
 
     record Prediction(UUID matchId, int homeGoals, int awayGoals) {}
-    record ScoredPrediction(UUID matchId, int homeGoals, int awayGoals, Long points) {}
-    record ReadResult(List<ScoredPrediction> predictions, Instant serverNow) {}
+    record ScoredPrediction(UUID matchId, int homeGoals, int awayGoals, Long points,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long provisionalPoints) {}
+    record OutcomeCounts(UUID matchId, long home, long draw, long away) {}
+    record ReadResult(List<ScoredPrediction> predictions, Instant serverNow, List<OutcomeCounts> outcomeCounts) {}
     record SaveResult(List<Prediction> saved, List<Rejected> rejected, Instant serverNow) {}
+    record WithdrawResult(WithdrawStatus status, Instant serverNow) {}
+    record WithdrawEntry(UUID matchId, WithdrawStatus status) {}
+    record WithdrawBatchResult(List<WithdrawEntry> results, Instant serverNow) {}
     record Rejected(UUID matchId, RejectionReason reason) {}
     enum RejectionReason { LOCKED, NOT_IN_ROUND }
+    enum WithdrawStatus { WITHDRAWN, LOCKED, NOT_IN_ROUND }
 }
