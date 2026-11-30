@@ -17,6 +17,7 @@ import {
 } from "../password-policy";
 import { consumePasswordResetLink } from "../password-reset-link";
 import { PlayerPasswordForm } from "./PlayerPasswordForm";
+import { PlayerPrivacyNotice } from "./PlayerPrivacyNotice";
 import { PlayerPasswordResetForm } from "./PlayerPasswordResetForm";
 import "../player-account.css";
 
@@ -242,6 +243,10 @@ export function PlayerAccountPage() {
     const password = String(data.get("password") ?? "");
     const displayName = String(data.get("displayName") ?? "").trim();
     if (registering) {
+      if (data.get("privacyNoticeRead") !== "on") {
+        setFeedback({ kind: "error", text: "Potwierdź zapoznanie się z polityką prywatności." });
+        return;
+      }
       // Native length limits use UTF-16 units. The server validates Unicode code points.
       const nameLength = Array.from(displayName).length;
       if (
@@ -273,6 +278,7 @@ export function PlayerAccountPage() {
             email: normalizedEmail,
             displayName,
             password,
+            privacyNoticeRead: true,
           }),
         () => {
           setEmail(normalizedEmail);
@@ -528,6 +534,7 @@ export function PlayerAccountPage() {
                   {registering && <p id="player-password-hint">{passwordLengthHint}</p>}
                 </div>
               )}
+              {registering && <PlayerPrivacyNotice disabled={!!working} />}
               <div className="player-account-form-actions">
                 <Button type="submit" disabled={!!working}>
                   {working === accountForm.action ? accountForm.pending : accountForm.submit}

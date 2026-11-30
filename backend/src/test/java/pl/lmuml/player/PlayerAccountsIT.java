@@ -101,6 +101,15 @@ class PlayerAccountsIT {
         var players = new PlayerUserDetailsService(source);
         var mvc = MockMvcBuilders.standaloneSetup(new PlayerRegistrationController(players)).build();
 
+        mvc.perform(post(REGISTER).contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(Map.of(
+                                "email", "missing-ack@example.test", "displayName", "Testowy", "password", PASSWORD))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(REGISTER).contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(Map.of("email", "invalid-ack@example.test",
+                                "displayName", "Testowy", "password", PASSWORD, "privacyNoticeRead", "true"))))
+                .andExpect(status().isBadRequest());
+
         var created = mvc.perform(post(REGISTER).contentType(MediaType.APPLICATION_JSON)
                         .content(registration("  Ala@Example.Test  ", "  Ala Testowa  ", PASSWORD)))
                 .andExpect(status().isCreated()).andExpect(content().string("")).andReturn();
@@ -807,7 +816,8 @@ class PlayerAccountsIT {
     }
 
     private static String registration(String email, String displayName, Object password) {
-        return JSON.writeValueAsString(Map.of("email", email, "displayName", displayName, "password", password));
+        return JSON.writeValueAsString(Map.of("email", email, "displayName", displayName, "password", password,
+                "privacyNoticeRead", true));
     }
 
     private static DriverManagerDataSource connection(String username, String password) {

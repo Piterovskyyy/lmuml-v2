@@ -52,6 +52,12 @@ it.each([6, 100])("registers a password with %i emoji and returns to login", asy
     target: { value: signedIn.player.displayName },
   });
   fireEvent.change(screen.getByLabelText("Hasło"), { target: { value: registrationPassword } });
+  const privacyNotice = screen.getByRole("checkbox", { name: /potwierdzam zapoznanie/i });
+  expect(privacyNotice).toBeRequired();
+  fireEvent.click(screen.getByRole("button", { name: "Polityka prywatności" }));
+  expect(await screen.findByRole("dialog", { name: "Prywatność w LMuML" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Zamknij" }));
+  fireEvent.click(privacyNotice);
   fireEvent.click(screen.getByRole("button", { name: "Załóż konto" }));
 
   expect(await screen.findByText(/Konto zostało utworzone/)).toBeInTheDocument();
@@ -64,6 +70,7 @@ it.each([6, 100])("registers a password with %i emoji and returns to login", asy
     email: signedIn.player.email,
     displayName: signedIn.player.displayName,
     password: registrationPassword,
+    privacyNoticeRead: true,
   });
   expect(fetchMock.mock.calls.some(([url]) => url === `${accountPath}/login`)).toBe(false);
 });
