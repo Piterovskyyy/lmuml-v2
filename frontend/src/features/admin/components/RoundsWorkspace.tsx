@@ -10,6 +10,7 @@ import {
   type SaveDraft,
 } from "../api/admin-rounds";
 import { ActiveSeasonControl } from "./ActiveSeasonControl";
+import { AdminRankingShare } from "./AdminRankingShare";
 import { RoundBuilder } from "./RoundBuilder";
 import { SavedRounds, type RoundAction } from "./SavedRounds";
 import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
@@ -204,10 +205,13 @@ export function RoundsWorkspace({
         </p>
       )}
       {data ? (
-        <div className="admin-workspace">
-          <RoundBuilder workspace={data} busy={busy || refreshRequired} onSave={save} />
-          <SavedRounds workspace={data} busy={busy || refreshRequired} onAction={changeRound} />
-        </div>
+        <>
+          <AdminRankingShare workspace={data} onSessionExpired={onSessionExpired} />
+          <div className="admin-workspace">
+            <RoundBuilder workspace={data} busy={busy || refreshRequired} onSave={save} />
+            <SavedRounds workspace={data} busy={busy || refreshRequired} onAction={changeRound} />
+          </div>
+        </>
       ) : (
         !error && <p role="status">Wczytuję bloki meczowe…</p>
       )}

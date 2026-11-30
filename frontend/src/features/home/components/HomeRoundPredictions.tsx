@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
 import { MatchState } from "@/features/matches/model/match-status";
 import type { PublishedRounds } from "@/features/predictions/api/published-rounds";
-import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
+import type { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
 import { PlayerRoundPredictions } from "@/features/predictions/components/PlayerRoundPredictions";
 import "@/features/predictions/published-rounds.css";
@@ -40,11 +40,17 @@ function nextOpenRound(rounds: readonly Round[], now: number) {
   return next;
 }
 
-export function HomeRoundPredictions({ seasonCode }: { seasonCode: string }) {
+export function HomeRoundPredictions({
+  seasonCode,
+  session,
+}: {
+  seasonCode: string;
+  session: ReturnType<typeof usePredictionSession>;
+}) {
   const { data, loading, failed, reload } = usePublishedRounds(seasonCode);
   const next = useMemo(() => nextOpenRound(data?.rounds ?? [], Date.now()), [data]);
   const round = next?.round;
-  const { state, player, refresh } = usePredictionSession(Boolean(round));
+  const { state, player, refresh } = session;
   const id = useId();
   const editorId = `${id}-editor`;
   const heading = useRef<HTMLHeadingElement>(null);

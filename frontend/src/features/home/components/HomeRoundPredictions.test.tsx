@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
 import type { PublishedRounds } from "@/features/predictions/api/published-rounds";
+import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { HomeRoundPredictions } from "./HomeRoundPredictions";
 
 const seasonCode = "sample-2026";
@@ -16,6 +17,11 @@ const changedScores = [
   { matchId, homeGoals: 3, awayGoals: 1 },
   { matchId: secondMatchId, homeGoals: 0, awayGoals: 0 },
 ];
+
+function QuickPicksWithSession() {
+  const session = usePredictionSession(true);
+  return <HomeRoundPredictions seasonCode={seasonCode} session={session} />;
+}
 
 function makeFixture(
   id: number,
@@ -118,7 +124,7 @@ it("opens multiple match days and saves the completed edits in one request for t
   });
   vi.stubGlobal("fetch", fetchMock);
   try {
-    render(<HomeRoundPredictions seasonCode={seasonCode} />);
+    render(<QuickPicksWithSession />);
 
     const toggle = await screen.findByRole("button", { name: "Typuj rundę" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");

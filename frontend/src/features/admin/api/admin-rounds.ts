@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { activeSeasonSchema } from "@/features/matches/api/active-season";
+import {
+  matchesRankingScope,
+  playerRankingSchema,
+  rankingScopeParams,
+  type RankingScope,
+} from "@/features/ranking/api/player-ranking";
 
 export enum RoundStatus {
   Draft = "DRAFT",
@@ -116,6 +122,13 @@ export const adminApi = {
   },
   rounds: (seasonCode: string, signal?: AbortSignal) =>
     read(`rounds?${new URLSearchParams({ season: seasonCode })}`, workspaceSchema, signal),
+  ranking: async (seasonCode: string, scope: RankingScope, signal?: AbortSignal) => {
+    const query = rankingScopeParams(scope).toString();
+    const path = `seasons/${encodeURIComponent(seasonCode)}/ranking`;
+    const ranking = await read(query ? `${path}?${query}` : path, playerRankingSchema, signal);
+    if (!matchesRankingScope(ranking, scope)) throw new Error("Nieprawidłowy zakres rankingu.");
+    return ranking;
+  },
   login: (csrfToken: string, password: string) =>
     change("login", csrfToken, "POST", new URLSearchParams({ username: "admin", password })),
   logout: (csrfToken: string) => change("logout", csrfToken, "POST"),

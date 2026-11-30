@@ -176,6 +176,64 @@ it("searches names without Polish diacritics and provides an empty search result
   expect(screen.getByText("Nie znaleziono gracza o tej nazwie.")).toBeInTheDocument();
 });
 
+it("compares revealed picks by match without applying the player filter or fetching again", async () => {
+  const response = structuredClone(predictions);
+  response.players.push(
+    {
+      id: "70000000-0000-4000-8000-000000000003",
+      displayName: "Celina",
+      isCurrentPlayer: false,
+      predictions: [{ matchId: matchId(1), homeGoals: 1, awayGoals: 1, points: 4 }],
+    },
+    {
+      id: "70000000-0000-4000-8000-000000000004",
+      displayName: "Damian",
+      isCurrentPlayer: false,
+      predictions: [{ matchId: matchId(1), homeGoals: 3, awayGoals: 1, points: 9 }],
+    },
+  );
+  // Older data may still contain a match whose kickoff has moved or lost confirmation.
+  for (const number of [3, 4]) {
+    response.players[0].predictions.push({
+      matchId: matchId(number),
+      homeGoals: 3,
+      awayGoals: 0,
+      points: null,
+    });
+  }
+
+  const fetchMock = installFetch(async () => Response.json(response));
+  render(<PlayersPredictionsPage seasonCode={seasonCode} />);
+  const search = await screen.findByRole("searchbox", { name: "Szukaj gracza" });
+  fireEvent.change(search, { target: { value: "zolw" } });
+  const reads = fetchMock.mock.calls.length;
+  const distribution = screen.getByRole("button", { name: "Rozkład typów" });
+  fireEvent.click(distribution);
+  expect(distribution).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(reads);
+
+  const firstMatch = within(screen.getByRole("article", { name: "Gospodarze 1 — Goście 1" }));
+  expect(firstMatch.getByText("50%")).toBeInTheDocument();
+  expect(firstMatch.getAllByText("25%")).toHaveLength(2);
+  const liveMatch = within(screen.getByRole("article", { name: "Gospodarze 2 — Goście 2" }));
+  expect(liveMatch.getAllByText("50%")).toHaveLength(2);
+  expect(liveMatch.getByText("0%")).toBeInTheDocument();
+
+  for (const number of [3, 4]) {
+    const match = within(
+      screen.getByRole("article", { name: "Gospodarze " + number + " — Goście " + number }),
+    );
+    expect(match.queryByText(/\d+%/)).not.toBeInTheDocument();
+    expect(match.getByText("Typy dostępne po rozpoczęciu meczu")).toBeInTheDocument();
+  }
+  expect(screen.getAllByText("Brak ujawnionych typów na ten mecz.")).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Według gracza" }));
+  expect(screen.getByRole("searchbox", { name: "Szukaj gracza" })).toHaveValue("zolw");
+  expect(screen.queryByRole("button", { name: /Bartek/ })).not.toBeInTheDocument();
+});
+
 it("loads the selected round and ignores a response from a superseded selection", async () => {
   let finishPrevious!: (response: Response) => void;
   const previousResponse = new Promise<Response>((resolve) => {
@@ -202,7 +260,7 @@ it("loads the selected round and ignores a response from a superseded selection"
   expect(screen.getByRole("button", { name: /Żółw z trybun/ })).toBeInTheDocument();
 });
 
-it("removes private data after session expiry on refresh", async () => {
+it("clears displayed picks when the server denies a refresh", async () => {
   let privateReads = 0;
   installFetch(async () =>
     ++privateReads === 1 ? Response.json(predictions) : new Response(null, { status: 401 }),
@@ -210,9 +268,8 @@ it("removes private data after session expiry on refresh", async () => {
   render(<PlayersPredictionsPage seasonCode={seasonCode} />);
   fireEvent.click(await screen.findByRole("button", { name: /Żółw z trybun/ }));
   fireEvent.click(screen.getByRole("button", { name: "Odśwież" }));
-  expect(await screen.findByRole("link", { name: "Zaloguj się" })).toHaveAttribute(
-    "href",
-    "#konto",
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Typy graczy są chwilowo niedostępne.",
   );
   expect(screen.queryByRole("article")).not.toBeInTheDocument();
   expect(screen.queryByText("Żółw z trybun")).not.toBeInTheDocument();
@@ -272,6 +329,6 @@ it("shows the round's no-participants state and allows retry after a failed read
   expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się wczytać typów graczy.");
   fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
   expect(
-    await screen.findByText("Gracze pojawią się tutaj po zapisaniu typów w tej rundzie."),
+    await screen.findByText("W tej rundzie nie ma jeszcze ujawnionych typów."),
   ).toBeInTheDocument();
 });

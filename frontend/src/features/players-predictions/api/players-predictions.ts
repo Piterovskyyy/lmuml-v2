@@ -6,6 +6,7 @@ const predictionSchema = z.object({
   homeGoals: z.number().int().min(0).max(99),
   awayGoals: z.number().int().min(0).max(99),
   points: z.number().int().nullable(),
+  provisionalPoints: z.number().int().optional(),
 });
 
 const playersPredictionsSchema = z.object({

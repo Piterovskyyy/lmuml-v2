@@ -89,9 +89,14 @@ function RoundActivity({ rounds }: { rounds: readonly GameRound[] }) {
   );
 }
 
-export function HomeGameOverview({ seasonCode }: { seasonCode: string }) {
+export function HomeGameOverview({
+  seasonCode,
+  playerId,
+}: {
+  seasonCode: string;
+  playerId: string | undefined;
+}) {
   const [stats, setStats] = useState<Read<GameStatistics>>({ status: "loading" });
-  const [ranking, setRanking] = useState<Read<PlayerRanking | null>>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -104,28 +109,15 @@ export function HomeGameOverview({ seasonCode }: { seasonCode: string }) {
         if (!controller.signal.aborted) setStats({ status: "error" });
       },
     );
-    fetchPlayerRanking(seasonCode, null, "POINTS", controller.signal).then(
-      (data) => {
-        if (!controller.signal.aborted) setRanking({ status: "ready", data });
-      },
-      (error: unknown) => {
-        if (controller.signal.aborted) return;
-        const signedOut = error instanceof PlayerAccountError && [401, 403].includes(error.status);
-        setRanking(signedOut ? { status: "ready", data: null } : { status: "error" });
-      },
-    );
     return () => controller.abort();
   }, [seasonCode, attempt]);
 
   function retry() {
-    setStats((previous) => (previous.status === "error" ? { status: "loading" } : previous));
-    setRanking((previous) => (previous.status === "error" ? { status: "loading" } : previous));
+    setStats({ status: "loading" });
     setAttempt((value) => value + 1);
   }
 
   const game = stats.status === "ready" ? stats.data : undefined;
-  const personalRanking = ranking.status === "ready" ? ranking.data : null;
-  const currentPlayer = personalRanking?.entries.find((entry) => entry.isCurrentPlayer);
 
   return (
     <div className="home-game-overview">
@@ -205,55 +197,92 @@ export function HomeGameOverview({ seasonCode }: { seasonCode: string }) {
           Zobacz statystyki <ArrowRight size={16} aria-hidden="true" />
         </a>
       </section>
-      {personalRanking && (
-        <section
-          className="home-preview-panel home-personal-panel"
-          aria-labelledby="home-personal-title"
-        >
-          <h2 className="home-preview-heading" id="home-personal-title">
-            <UserRound size={21} aria-hidden="true" /> Twoja gra
-          </h2>
-          {currentPlayer ? (
-            <dl className="home-game-metrics home-personal-metrics">
-              <div>
-                <dt>Miejsce</dt>
-                <dd>{currentPlayer.position}.</dd>
-              </div>
-              <div>
-                <dt>Punkty</dt>
-                <dd>{count.format(currentPlayer.points)}</dd>
-              </div>
-              <div>
-                <dt>Dokładne wyniki</dt>
-                <dd>{count.format(currentPlayer.exactScores)}</dd>
-              </div>
-              <div>
-                <dt>Skuteczność 1/X/2</dt>
-                <dd>
-                  {rate.format(currentPlayer.correctOutcomes / currentPlayer.settledPredictions)}
-                </dd>
-              </div>
-            </dl>
-          ) : (
-            <p className="home-preview-empty">
-              Twoje statystyki pojawią się po rozliczeniu pierwszego typu.
-            </p>
-          )}
-          <a className="home-preview-link" href="#statystyki">
-            Moje statystyki <ArrowRight size={16} aria-hidden="true" />
-          </a>
-        </section>
-      )}
-      {(stats.status === "error" || ranking.status === "error") && (
+      {playerId && <HomePersonalGame key={playerId} seasonCode={seasonCode} />}
+      {stats.status === "error" && (
         <div className="home-game-retry">
-          {ranking.status === "error" && (
-            <p role="alert">Nie udało się wczytać Twoich statystyk.</p>
-          )}
           <Button variant="outline" onClick={retry}>
             Spróbuj ponownie
           </Button>
         </div>
       )}
     </div>
+  );
+}
+
+function HomePersonalGame({ seasonCode }: { seasonCode: string }) {
+  const [ranking, setRanking] = useState<Read<PlayerRanking | null>>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPlayerRanking(seasonCode, null, "POINTS", controller.signal).then(
+      (data) => {
+        if (!controller.signal.aborted) setRanking({ status: "ready", data });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        const signedOut = error instanceof PlayerAccountError && [401, 403].includes(error.status);
+        setRanking(signedOut ? { status: "ready", data: null } : { status: "error" });
+      },
+    );
+    return () => controller.abort();
+  }, [seasonCode, attempt]);
+
+  if (ranking.status === "error") {
+    return (
+      <div className="home-game-retry">
+        <p role="alert">Nie udało się wczytać Twoich statystyk.</p>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setRanking({ status: "loading" });
+            setAttempt((value) => value + 1);
+          }}
+        >
+          Spróbuj ponownie
+        </Button>
+      </div>
+    );
+  }
+
+  if (ranking.status !== "ready" || !ranking.data) return null;
+  const currentPlayer = ranking.data.entries.find((entry) => entry.isCurrentPlayer);
+
+  return (
+    <section
+      className="home-preview-panel home-personal-panel"
+      aria-labelledby="home-personal-title"
+    >
+      <h2 className="home-preview-heading" id="home-personal-title">
+        <UserRound size={21} aria-hidden="true" /> Twoja gra
+      </h2>
+      {currentPlayer ? (
+        <dl className="home-game-metrics home-personal-metrics">
+          <div>
+            <dt>Miejsce</dt>
+            <dd>{currentPlayer.position}.</dd>
+          </div>
+          <div>
+            <dt>Punkty</dt>
+            <dd>{count.format(currentPlayer.points)}</dd>
+          </div>
+          <div>
+            <dt>Dokładne wyniki</dt>
+            <dd>{count.format(currentPlayer.exactScores)}</dd>
+          </div>
+          <div>
+            <dt>Skuteczność 1/X/2</dt>
+            <dd>{rate.format(currentPlayer.correctOutcomes / currentPlayer.settledPredictions)}</dd>
+          </div>
+        </dl>
+      ) : (
+        <p className="home-preview-empty">
+          Twoje statystyki pojawią się po rozliczeniu pierwszego typu.
+        </p>
+      )}
+      <a className="home-preview-link" href="#statystyki">
+        Moje statystyki <ArrowRight size={16} aria-hidden="true" />
+      </a>
+    </section>
   );
 }

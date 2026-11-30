@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { LogIn, RefreshCw, Search, UsersRound } from "lucide-react";
+import { RefreshCw, Search, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PlayerAccountError } from "@/features/account/api/player-account";
@@ -7,12 +7,13 @@ import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
 import { fetchPlayersPredictions, type PlayersPredictions } from "./api/players-predictions";
+import { MatchPredictionDistributions } from "./components/MatchPredictionDistributions";
 import { PlayerPredictionsCard } from "./components/PlayerPredictionsCard";
 import "./players-predictions.css";
 
 type ReadState = {
   roundId: string;
-  status: "loading" | "ready" | "error" | "sign-in" | "missing";
+  status: "loading" | "ready" | "error" | "unavailable" | "missing";
   data?: PlayersPredictions;
 };
 
@@ -53,6 +54,7 @@ export function PlayersPredictionsPage({
   } = usePublishedRounds(seasonCode);
   const [selectedRoundId, setSelectedRoundId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<"players" | "matches">("players");
   const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ReadState>();
@@ -77,7 +79,7 @@ export function PlayersPredictionsPage({
       (error: unknown) => {
         if (controller.signal.aborted) return;
         const status = error instanceof PlayerAccountError ? error.status : undefined;
-        if (status === 401 || status === 403) setState({ roundId, status: "sign-in" });
+        if (status === 401 || status === 403) setState({ roundId, status: "unavailable" });
         else if (status === 400 || status === 404) setState({ roundId, status: "missing" });
         else
           setState((previous) => ({
@@ -183,13 +185,11 @@ export function PlayersPredictionsPage({
               Wczytuję typy graczy…
             </p>
           )}
-          {current?.status === "sign-in" && (
+          {current?.status === "unavailable" && (
             <div className="shared-predictions-message">
-              <p>Zaloguj się, aby zobaczyć typy graczy.</p>
-              <Button asChild>
-                <a href="#konto">
-                  <LogIn aria-hidden="true" /> Zaloguj się
-                </a>
+              <p role="alert">Typy graczy są chwilowo niedostępne.</p>
+              <Button variant="outline" onClick={refresh}>
+                Spróbuj ponownie
               </Button>
             </div>
           )}
@@ -211,6 +211,33 @@ export function PlayersPredictionsPage({
             </div>
           )}
           {data && (
+            <div
+              className="players-predictions-views"
+              role="group"
+              aria-label="Sposób wyświetlania typów"
+            >
+              <Button
+                type="button"
+                variant={view === "players" ? "default" : "outline"}
+                aria-pressed={view === "players"}
+                onClick={() => setView("players")}
+              >
+                Według gracza
+              </Button>
+              <Button
+                type="button"
+                variant={view === "matches" ? "default" : "outline"}
+                aria-pressed={view === "matches"}
+                onClick={() => setView("matches")}
+              >
+                Rozkład typów
+              </Button>
+            </div>
+          )}
+          {data && view === "matches" && (
+            <MatchPredictionDistributions matches={round.matches} data={data} />
+          )}
+          {data && view === "players" && (
             <>
               <div className="players-predictions-search">
                 <label htmlFor={searchId}>Szukaj gracza</label>
@@ -231,7 +258,7 @@ export function PlayersPredictionsPage({
               {players.length === 0 && (
                 <p className="shared-predictions-message">
                   {data.players.length === 0
-                    ? "Gracze pojawią się tutaj po zapisaniu typów w tej rundzie."
+                    ? "W tej rundzie nie ma jeszcze ujawnionych typów."
                     : "Nie znaleziono gracza o tej nazwie."}
                 </p>
               )}

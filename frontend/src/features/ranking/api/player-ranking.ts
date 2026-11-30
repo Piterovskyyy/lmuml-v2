@@ -7,13 +7,24 @@ const roundSchema = z.object({
   name: z.string().min(1),
 });
 
-const playerRankingSchema = z.object({
+export const playerRankingSchema = z.object({
   seasonName: z.string().min(1),
   rounds: z.array(roundSchema),
   roundId: z.guid().nullable(),
+  throughRoundId: z.guid().nullable().optional(),
   latestScoredRound: roundSchema.nullable().optional(),
   fixturesCapturedAt: z.iso.datetime({ offset: true }).nullable().optional(),
   refreshKickoffs: z.array(z.iso.datetime({ offset: true })).optional(),
+  liveEntries: z
+    .array(
+      z.object({
+        displayName: z.string().min(1),
+        points: z.number().int(),
+        predictions: z.number().int().positive(),
+        isCurrentPlayer: z.boolean(),
+      }),
+    )
+    .optional(),
   entries: z.array(
     z.object({
       position: z.number().int().positive(),
@@ -30,15 +41,30 @@ const playerRankingSchema = z.object({
 
 export type PlayerRanking = z.infer<typeof playerRankingSchema>;
 export type RankingSort = "POINTS" | "EXACT_SCORES" | "OUTCOMES";
+export type RankingScope =
+  { roundId: string; throughRoundId?: never } | { throughRoundId: string; roundId?: never } | null;
+
+export function rankingScopeParams(scope: RankingScope): URLSearchParams {
+  const params = new URLSearchParams();
+  if (scope?.roundId) params.set("roundId", scope.roundId);
+  if (scope?.throughRoundId) params.set("throughRoundId", scope.throughRoundId);
+  return params;
+}
+
+export function matchesRankingScope(ranking: PlayerRanking, scope: RankingScope): boolean {
+  return (
+    ranking.roundId === (scope?.roundId ?? null) &&
+    (ranking.throughRoundId ?? null) === (scope?.throughRoundId ?? null)
+  );
+}
 
 export async function fetchPlayerRanking(
   seasonCode: string,
-  roundId: string | null,
+  scope: RankingScope,
   sort: RankingSort,
   signal: AbortSignal,
 ) {
-  const params = new URLSearchParams();
-  if (roundId) params.set("roundId", roundId);
+  const params = rankingScopeParams(scope);
   if (sort !== "POINTS") params.set("sort", sort);
   const query = params.size ? `?${params}` : "";
   const response = await fetch(
@@ -52,5 +78,7 @@ export async function fetchPlayerRanking(
     },
   );
   if (!response.ok) throw new PlayerAccountError(response.status);
-  return playerRankingSchema.parse(await response.json());
+  const ranking = playerRankingSchema.parse(await response.json());
+  if (!matchesRankingScope(ranking, scope)) throw new Error("Nieprawidłowy zakres rankingu.");
+  return ranking;
 }

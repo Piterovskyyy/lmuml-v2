@@ -1,8 +1,12 @@
+import { useMemo } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
+import { MatchDaySelect } from "@/features/matches/components/MatchDaySelect";
 import { MatchDetailsDialog } from "@/features/matches/components/MatchDetailsDialog";
+import { MatchState } from "@/features/matches/model/match-status";
+import { useMatchDayFilter } from "@/features/matches/model/use-match-day-filter";
 import {
   formatKickoffTime,
   formatScore,
@@ -11,24 +15,10 @@ import {
   primaryScoreLabel,
   statusLabel,
 } from "@/features/matches/model/match-presentation";
-import { MatchState } from "@/features/matches/model/match-status";
 import type { PlayersPredictions, SharedPrediction } from "../api/players-predictions";
+import { canRevealPrediction } from "../model/prediction-visibility";
 
 const pointsFormat = new Intl.NumberFormat("pl-PL");
-
-// The server omits hidden values. This only chooses the explanation for an absent pick.
-function canReveal(match: FootballMatch, serverNow: string) {
-  return (
-    match.kickoffAt !== null &&
-    Date.parse(match.kickoffAt) <= Date.parse(serverNow) &&
-    ![
-      MatchState.TimeUnconfirmed,
-      MatchState.Postponed,
-      MatchState.Cancelled,
-      MatchState.Unknown,
-    ].includes(match.status.state)
-  );
-}
 
 function SharedPredictionMatch({
   match,
@@ -39,7 +29,12 @@ function SharedPredictionMatch({
   prediction: SharedPrediction | undefined;
   serverNow: string;
 }) {
-  const revealed = canReveal(match, serverNow);
+  const revealed = canRevealPrediction(match, serverNow);
+  const provisionalPoints =
+    match.status.state === MatchState.Live || match.status.state === MatchState.Break
+      ? prediction?.provisionalPoints
+      : undefined;
+  const points = prediction?.points ?? provisionalPoints;
   return (
     <article
       className="shared-prediction-match"
@@ -79,9 +74,9 @@ function SharedPredictionMatch({
           <dd>{prediction ? `${prediction.homeGoals} : ${prediction.awayGoals}` : "—"}</dd>
         </div>
         <div>
-          <dt>Punkty</dt>
-          <dd data-negative={prediction?.points != null && prediction.points < 0}>
-            {prediction?.points != null ? pointsFormat.format(prediction.points) : "—"}
+          <dt>{provisionalPoints === undefined ? "Punkty" : "Punkty na żywo"}</dt>
+          <dd data-negative={(prediction?.points ?? provisionalPoints ?? 0) < 0}>
+            {points === undefined ? "—" : pointsFormat.format(points)}
           </dd>
         </div>
       </dl>
@@ -90,7 +85,7 @@ function SharedPredictionMatch({
           {revealed ? "Brak typu" : "Typy dostępne po rozpoczęciu meczu"}
         </p>
       )}
-      {prediction && prediction.points === null && (
+      {prediction && prediction.points === null && provisionalPoints === undefined && (
         <p className="shared-match-note">Oczekuje na rozliczenie</p>
       )}
     </article>
@@ -120,6 +115,8 @@ export function PlayerPredictionsCard({
   const predictions = new Map(
     player.predictions.map((prediction) => [prediction.matchId, prediction]),
   );
+  const groups = useMemo(() => (expanded ? groupMatchesByDate(matches) : []), [expanded, matches]);
+  const { day, selectDay, visibleDays } = useMatchDayFilter(groups);
   return (
     <section className="shared-player-card">
       <h2>
@@ -145,7 +142,13 @@ export function PlayerPredictionsCard({
       </h2>
       {expanded && (
         <div id={detailsId} className="shared-player-details">
-          {groupMatchesByDate(matches).map((day) => (
+          <MatchDaySelect
+            className="match-day-select-separated"
+            groups={groups}
+            value={day}
+            onChange={selectDay}
+          />
+          {visibleDays.map((day) => (
             <section className="shared-predictions-day" key={day.key}>
               <h3>{day.label}</h3>
               <div className="shared-predictions-grid">
@@ -153,7 +156,9 @@ export function PlayerPredictionsCard({
                   <SharedPredictionMatch
                     key={match.id}
                     match={match}
-                    prediction={predictions.get(match.id)}
+                    prediction={
+                      canRevealPrediction(match, serverNow) ? predictions.get(match.id) : undefined
+                    }
                     serverNow={serverNow}
                   />
                 ))}
