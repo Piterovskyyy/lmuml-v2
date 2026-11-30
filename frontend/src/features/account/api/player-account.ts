@@ -16,6 +16,7 @@ export type PlayerRegistration = {
   email: string;
   displayName: string;
   password: string;
+  privacyNoticeRead: true;
 };
 export type PlayerPasswordChange = {
   currentPassword: string;

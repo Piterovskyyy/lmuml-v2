@@ -154,7 +154,7 @@ async function checkPlayer(origin) {
       "X-CSRF-TOKEN": anonymous.csrfToken,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ email, displayName, password }),
+    body: JSON.stringify({ email, displayName, password, privacyNoticeRead: true }),
   });
   await playerRequest("/login", {
     method: "POST",

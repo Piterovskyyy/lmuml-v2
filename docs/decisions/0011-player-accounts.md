@@ -20,7 +20,7 @@ Spring Security porównuje hasło ze skrótem PBKDF2 z losową solą. Po poprawn
 | `POST /api/v1/player/password-reset/confirm` | Zużycie jednorazowego linku i zapis nowego hasła. Wymaga CSRF. |
 | `POST /api/v1/player/logout` | Wylogowanie gracza, odpowiedź 204 |
 
-Rejestracja tworzy konto, po czym użytkownik loguje się w tym samym widoku. Kolejne operacje gracza mogą odczytać jego UUID z sesji. Ustalenie sposobu powiązania ze starą historią to osobny etap. Sam adres e-mail wpisany przy rejestracji nie potwierdza własności starego konta.
+Rejestracja wymaga w formularzu i API potwierdzenia zapoznania się z informacją o prywatności (`privacyNoticeRead: true`). Potwierdzenie jest warunkiem żądania rejestracji. Rejestracja tworzy konto, po czym użytkownik loguje się w tym samym widoku. Kolejne operacje gracza mogą odczytać jego UUID z sesji. Ustalenie sposobu powiązania ze starą historią to osobny etap. Sam adres e-mail wpisany przy rejestracji nie potwierdza własności starego konta.
 
 Zmiana hasła w jednej operacji SQL zapisuje nowy skrót i zwiększa wersję danych logowania. Filtr przy kolejnym żądaniu gracza porównuje wersję z sesji z aktualną wersją w bazie. Usuwa nieaktualny kontekst gracza wraz z jego tokenem CSRF, zachowując osobny kontekst administratora. Dzięki warunkowi wersji przy zapisie tylko jedno z dwóch równoczesnych żądań zmiany może się powieść.
 

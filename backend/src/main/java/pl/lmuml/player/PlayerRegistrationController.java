@@ -28,6 +28,10 @@ final class PlayerRegistrationController {
     @PostMapping(path = "/api/v1/player/register", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     void register(@RequestBody RegistrationRequest request) {
+        JsonNode privacyNoticeRead = request.privacyNoticeRead();
+        if (privacyNoticeRead == null || !privacyNoticeRead.isBoolean() || !privacyNoticeRead.asBoolean()) {
+            throw new PlayerUserDetailsService.InvalidRegistration("Potwierdź zapoznanie się z polityką prywatności.");
+        }
         players.register(text(request.email()), text(request.displayName()), text(request.password()));
     }
 
@@ -60,7 +64,7 @@ final class PlayerRegistrationController {
         return node != null && node.isString() ? node.asString() : null;
     }
 
-    record RegistrationRequest(JsonNode email, JsonNode displayName, JsonNode password) {
+    record RegistrationRequest(JsonNode email, JsonNode displayName, JsonNode password, JsonNode privacyNoticeRead) {
         @Override
         public String toString() {
             return "RegistrationRequest[redacted]";
