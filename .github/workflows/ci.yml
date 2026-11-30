@@ -92,6 +92,27 @@ jobs:
           ca_file="$RUNNER_TEMP/lmuml-rehearsal-ca.crt"
           docker compose -f deploy/rehearsal/compose.yaml cp web:/data/caddy/pki/authorities/local/root.crt "$ca_file"
           NODE_EXTRA_CA_CERTS="$ca_file" mise exec node -- node scripts/check-rehearsal.mjs --with-player
+      - name: Verify the read-only portfolio demo
+        env:
+          LMUML_DEMO_BACKEND_IMAGE: lmuml-backend:rehearsal
+          LMUML_DEMO_WEB_IMAGE: lmuml-web:rehearsal
+          LMUML_DEMO_SITE: https://localhost
+          LMUML_DEMO_TLS: tls internal
+          LMUML_DEMO_BIND_ADDRESS: 127.0.0.1
+          LMUML_DEMO_HTTP_PORT: '0'
+          LMUML_DEMO_HTTPS_PORT: '0'
+        run: |
+          export LMUML_DEMO_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          export LMUML_DEMO_MIGRATOR_PASSWORD="$(openssl rand -hex 24)"
+          export LMUML_DEMO_APP_PASSWORD="$(openssl rand -hex 24)"
+          compose=(docker compose -p lmuml-portfolio-ci -f deploy/demo/compose.yaml)
+          trap '"${compose[@]}" down --volumes' EXIT
+          "${compose[@]}" up --detach --wait --wait-timeout 90
+          binding="$("${compose[@]}" port web 443)"
+          port="${binding##*:}"
+          ca_file="$RUNNER_TEMP/lmuml-portfolio-ca.crt"
+          "${compose[@]}" cp web:/data/caddy/pki/authorities/local/root.crt "$ca_file"
+          NODE_EXTRA_CA_CERTS="$ca_file" mise exec node -- node deploy/demo/check-demo.mjs "https://localhost:$port"
       - name: Record the Flyway version applied in the rehearsal
         id: schema
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release

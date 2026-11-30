@@ -1,0 +1,37 @@
+{
+	admin off
+	skip_install_trust
+}
+
+{$LMUML_DEMO_SITE} {
+	{$LMUML_DEMO_TLS}
+	encode zstd gzip
+	root * /srv
+
+	@public_api {
+		method GET HEAD
+		path /api/v1/seasons/* /api/v1/matches/* /api/v1/player/session /api/v1/player/seasons/* /api/v1/player/betting-rounds/* /api/v1/season-updates
+	}
+
+	handle @public_api {
+		reverse_proxy backend:8080 {
+			header_up -Forwarded
+			header_up -X-Forwarded-Port
+			header_up -X-Forwarded-Prefix
+		}
+	}
+
+	@private_paths path /actuator /actuator/* /api /api/*
+	handle @private_paths {
+		respond "This demo displays fictional data and accepts no account or prediction writes." 403
+	}
+
+	handle /assets/* {
+		file_server
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
