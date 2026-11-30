@@ -68,7 +68,7 @@ services:
       redis:
         condition: service_started
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/lmuml_test
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${LMUML_REHEARSAL_DATABASE:-lmuml_test}
       SPRING_DATASOURCE_USERNAME: lmuml_app_test
       SPRING_DATASOURCE_PASSWORD: test-only-app-password
       SPRING_DATA_REDIS_HOST: redis
@@ -92,7 +92,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8443:443"
+      - "127.0.0.1:${LMUML_REHEARSAL_HTTPS_PORT:-8443}:443"
     volumes:
       - caddy_data:/data
     healthcheck:
