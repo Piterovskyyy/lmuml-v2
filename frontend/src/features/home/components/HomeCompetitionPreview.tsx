@@ -35,7 +35,7 @@ function selectMatches(matches: readonly FootballMatch[], now: number) {
 }
 
 export function HomeCompetitionPreview({ seasonCode }: { seasonCode: string }) {
-  const { state, reload } = useSeasonMatches(seasonCode, true);
+  const { state, reload } = useSeasonMatches(seasonCode, true, { streamUpdates: true });
   const data = state.data?.season.code === seasonCode ? state.data : undefined;
 
   if (!data) {

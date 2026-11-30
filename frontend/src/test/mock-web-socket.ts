@@ -22,8 +22,8 @@ export function mockWebSocket() {
       this.onmessage?.(new MessageEvent("message", { data }));
     }
 
-    fixtures(fixturesCapturedAt: string | null) {
-      this.receive(JSON.stringify({ type: "fixtures", fixturesCapturedAt }));
+    fixtures(fixturesCapturedAt: string | null, standingsCapturedAt?: string | null) {
+      this.receive(JSON.stringify({ type: "fixtures", fixturesCapturedAt, standingsCapturedAt }));
     }
 
     disconnect(code = 1006) {

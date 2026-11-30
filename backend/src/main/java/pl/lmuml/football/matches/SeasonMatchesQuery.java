@@ -5,7 +5,9 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -78,6 +80,17 @@ final class SeasonMatchesQuery {
             ORDER BY st.position
             """;
 
+    private static final String SELECT_CATALOG_REVISIONS = """
+            SELECT s.id, s.code, snapshot.captured_at AS fixtures_captured_at,
+                   (SELECT st.captured_at FROM lmuml.season_standings st
+                    WHERE st.season_id = s.id ORDER BY st.position LIMIT 1) AS standings_captured_at
+            FROM lmuml.seasons s
+            JOIN lmuml.competitions c ON c.id = s.competition_id
+            LEFT JOIN lmuml.fixture_snapshot_times snapshot
+                ON snapshot.league_id = c.api_football_id AND snapshot.season = s.start_year
+            WHERE s.code IN (:seasonCodes)
+            """;
+
     private final JdbcClient jdbc;
     private final TransactionTemplate readTransaction;
 
@@ -98,20 +111,28 @@ final class SeasonMatchesQuery {
     }
 
     Optional<CatalogRevision> findCatalogRevision(String seasonCode) {
-        return jdbc.sql("""
-                SELECT s.id, snapshot.captured_at AS fixtures_captured_at,
-                       (SELECT st.captured_at FROM lmuml.season_standings st
-                        WHERE st.season_id = s.id ORDER BY st.position LIMIT 1) AS standings_captured_at
-                FROM lmuml.seasons s
-                JOIN lmuml.competitions c ON c.id = s.competition_id
-                LEFT JOIN lmuml.fixture_snapshot_times snapshot
-                    ON snapshot.league_id = c.api_football_id AND snapshot.season = s.start_year
-                WHERE s.code = :seasonCode
-                """)
-                .param("seasonCode", seasonCode)
-                .query((row, index) -> new CatalogRevision(row.getObject("id", UUID.class),
-                        optionalInstant(row, "fixtures_captured_at"), optionalInstant(row, "standings_captured_at")))
+        return catalogRevisionsQuery(List.of(seasonCode))
+                .query((row, index) -> readCatalogRevision(row))
                 .optional();
+    }
+
+    Map<String, CatalogRevision> findCatalogRevisions(List<String> seasonCodes) {
+        return catalogRevisionsQuery(seasonCodes).query(rows -> {
+            var revisions = new HashMap<String, CatalogRevision>();
+            while (rows.next()) {
+                revisions.put(rows.getString("code"), readCatalogRevision(rows));
+            }
+            return revisions;
+        });
+    }
+
+    private JdbcClient.StatementSpec catalogRevisionsQuery(List<String> seasonCodes) {
+        return jdbc.sql(SELECT_CATALOG_REVISIONS).param("seasonCodes", seasonCodes);
+    }
+
+    private static CatalogRevision readCatalogRevision(ResultSet row) throws SQLException {
+        return new CatalogRevision(row.getObject("id", UUID.class),
+                optionalInstant(row, "fixtures_captured_at"), optionalInstant(row, "standings_captured_at"));
     }
 
     private static Instant optionalInstant(ResultSet row, String column) throws SQLException {

@@ -608,16 +608,20 @@ class SeasonMatchesIT {
 
     @Test
     @Timeout(30)
-    void streamsOnlyTheSelectedSeasonsFixtureRevisionAndRestoresItOnReconnect() throws Exception {
+    void streamsTheSelectedSeasonsCatalogRevisionsAndRestoresThemOnReconnect() throws Exception {
         var updates = new UpdateListener();
         var socket = connectToUpdates(updates);
-        var currentRevision = json.readTree("""
-                {"type":"fixtures","fixturesCapturedAt":"2026-10-26T20:15:00.123456Z"}
+        var fixtureRevision = json.readTree("""
+                {"type":"fixtures","fixturesCapturedAt":"2026-10-26T20:15:00.123456Z","standingsCapturedAt":null}
+                """);
+        var catalogRevision = json.readTree("""
+                {"type":"fixtures","fixturesCapturedAt":"2026-10-26T20:15:00.123456Z",
+                 "standingsCapturedAt":"2026-10-26T22:00:00.654321Z"}
                 """);
         try {
             subscribe(socket, "demo-2026");
             assertThat(readUpdate(updates)).isEqualTo(json.readTree("""
-                    {"type":"fixtures","fixturesCapturedAt":null}
+                    {"type":"fixtures","fixturesCapturedAt":null,"standingsCapturedAt":null}
                     """));
 
             owner.update("""
@@ -630,7 +634,21 @@ class SeasonMatchesIT {
                                  ('standings', 9001, 2026, '2026-10-26T22:00:00Z'))
                         AS snapshots(endpoint, league_id, season, captured_at)
                     """);
-            assertThat(readUpdate(updates)).isEqualTo(currentRevision);
+            assertThat(readUpdate(updates)).isEqualTo(fixtureRevision);
+
+            owner.update("""
+                    INSERT INTO lmuml.season_standings
+                        (season_id, team_id, position, played, won, drawn, lost, goals_for, goals_against,
+                         goal_difference, points, captured_at)
+                    SELECT season_id, home_team_id, 1, 1, 1, 0, 0, 1, 0, 1, 3,
+                           '2026-10-26T23:00:00.654321+01:00'::timestamptz
+                    FROM lmuml.matches WHERE id = ?
+                    """, UUID.fromString(FIRST_MATCH));
+            assertThat(readUpdate(updates)).isEqualTo(catalogRevision);
+            var catalog = json.readTree(get("demo-2026").body());
+            assertThat(catalog.path("fixturesCapturedAt")).isEqualTo(catalogRevision.path("fixturesCapturedAt"));
+            assertThat(catalog.path("standings").path("capturedAt"))
+                    .isEqualTo(catalogRevision.path("standingsCapturedAt"));
         } finally {
             socket.abort();
         }
@@ -639,10 +657,10 @@ class SeasonMatchesIT {
         var newSocket = connectToUpdates(reconnected);
         try {
             subscribe(newSocket, "demo-2026");
-            assertThat(readUpdate(reconnected)).isEqualTo(currentRevision);
+            assertThat(readUpdate(reconnected)).isEqualTo(catalogRevision);
             subscribe(newSocket, "demo-2027");
             assertThat(readUpdate(reconnected)).isEqualTo(json.readTree("""
-                    {"type":"fixtures","fixturesCapturedAt":"2026-10-26T21:30:00Z"}
+                    {"type":"fixtures","fixturesCapturedAt":"2026-10-26T21:30:00Z","standingsCapturedAt":null}
                     """));
         } finally {
             newSocket.abort();

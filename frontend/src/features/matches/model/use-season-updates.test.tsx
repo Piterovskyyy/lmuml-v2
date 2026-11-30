@@ -38,6 +38,8 @@ it("subscribes on open, reconciles each connection with REST, and deduplicates r
   expect(result.current).toBe(false);
   act(() => sockets[0].fixtures(baseline));
   expect(result.current).toBe(true);
+  act(() => sockets[0].fixtures(baseline, second));
+  act(() => sockets[0].fixtures(baseline, third));
   expect(refresh).not.toHaveBeenCalled();
 
   act(() => sockets[0].fixtures(second));

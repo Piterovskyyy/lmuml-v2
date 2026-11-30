@@ -11,7 +11,7 @@ Rozgrywki i Ranking potrzebują aktualnej wersji wyników, także po powrocie do
 
 Przeglądarka otwiera WebSocket w tej samej domenie i subskrybuje jeden sezon. Spring wysyła bieżącą wersję przy subskrypcji, potem tylko jej zmiany. Wspólny cykl sprawdza wersje subskrybowanych sezonów w PostgreSQL co około pięć sekund. Implementacja korzysta z natywnego WebSocket i istniejącego modelu danych. [Kontrakt aktualizacji](../development/season-matches-api.md#aktualizacje-wyników).
 
-Rozgrywki i Ranking pobierają pełne dane przez REST po wykryciu zmiany. Odczyt rankingu nadal wymaga sesji gracza. Po ponownym połączeniu klient porównuje wersję z ostatnim odczytem. W razie braku połączenia stosuje odpytywanie w oknie meczowym.
+Rozgrywki i Start pobierają katalog przez REST po zmianie meczów albo tabeli. Publiczny Ranking odświeża się po zmianie meczów. Po ponownym połączeniu klient porównuje odpowiednie wersje z ostatnim odczytem. W razie braku połączenia stosuje odpytywanie w oknie meczowym.
 
 ## Konsekwencje
 
