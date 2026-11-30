@@ -31,7 +31,7 @@ final class PlayersPredictionsController {
     @GetMapping("/api/v1/player/betting-rounds/{roundId}/players-predictions")
     ResponseEntity<PlayersPredictionsQuery.ReadResult> find(@AuthenticationPrincipal PlayerPrincipal player,
             @PathVariable UUID roundId) {
-        var result = query.find(roundId, player.id()).orElseThrow(() ->
+        var result = query.find(roundId, player == null ? null : player.id()).orElseThrow(() ->
                 new ErrorResponseException(HttpStatus.NOT_FOUND,
                         ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Nie znaleziono opublikowanej rundy."), null));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);

@@ -32,11 +32,27 @@ final class PlayerRankingController {
     @GetMapping("/api/v1/player/seasons/{seasonCode}/ranking")
     PlayerRankingQuery.Ranking ranking(@AuthenticationPrincipal PlayerPrincipal player, @PathVariable String seasonCode,
             @RequestParam(required = false) UUID roundId,
+            @RequestParam(required = false) UUID throughRoundId,
             @RequestParam(defaultValue = "POINTS") PredictionLeaderboard.Sort sort) {
+        return readRanking(seasonCode, roundId, throughRoundId, player == null ? null : player.id(), sort);
+    }
+
+    @GetMapping("/api/admin/seasons/{seasonCode}/ranking")
+    PlayerRankingQuery.Ranking adminRanking(@PathVariable String seasonCode, @RequestParam(required = false) UUID roundId,
+            @RequestParam(required = false) UUID throughRoundId,
+            @RequestParam(defaultValue = "POINTS") PredictionLeaderboard.Sort sort) {
+        return readRanking(seasonCode, roundId, throughRoundId, null, sort);
+    }
+
+    private PlayerRankingQuery.Ranking readRanking(String seasonCode, UUID roundId, UUID throughRoundId,
+            UUID currentPlayerId, PredictionLeaderboard.Sort sort) {
         if (!SeasonCode.isValid(seasonCode)) {
             throw requestError(HttpStatus.BAD_REQUEST, "Podaj poprawny kod sezonu.");
         }
-        return query.find(seasonCode, roundId, player.id(), sort).orElseThrow(() ->
+        if (roundId != null && throughRoundId != null) {
+            throw requestError(HttpStatus.BAD_REQUEST, "Wybierz jeden zakres rankingu.");
+        }
+        return query.find(seasonCode, roundId, throughRoundId, currentPlayerId, sort).orElseThrow(() ->
                 requestError(HttpStatus.NOT_FOUND, "Nie znaleziono sezonu lub opublikowanej kolejki."));
     }
 

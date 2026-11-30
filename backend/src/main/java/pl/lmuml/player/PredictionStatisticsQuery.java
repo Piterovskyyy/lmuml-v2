@@ -68,7 +68,7 @@ class PredictionStatisticsQuery {
                 FROM published_matches m
                 JOIN lmuml.player_predictions prediction ON prediction.match_id = m.id
                 JOIN lmuml.players p ON p.id = prediction.player_id
-                WHERE m.kickoff_at <= statement_timestamp()
+                WHERE m.started
                   AND (CAST(:playerId AS uuid) IS NULL OR prediction.player_id = :playerId)
                 ORDER BY m.round_number
                 """)

@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
@@ -26,6 +27,13 @@ import pl.lmuml.player.PredictionLeaderboard.Sort;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class PlayerRankingQuery {
 
+    private static final String RANKING_MATCHES = PublishedPredictionMatches.CTE + """
+            , ranking_matches AS (
+                SELECT * FROM published_matches
+                WHERE CAST(:throughRoundNumber AS integer) IS NULL OR round_number <= :throughRoundNumber
+            )
+            """;
+
     private final JdbcClient jdbc;
     private final TransactionTemplate read;
 
@@ -36,7 +44,7 @@ class PlayerRankingQuery {
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
-    Optional<Ranking> find(String seasonCode, UUID roundId, UUID currentPlayerId, Sort sort) {
+    Optional<Ranking> find(String seasonCode, UUID roundId, UUID throughRoundId, UUID currentPlayerId, Sort sort) {
         return read.execute(transaction -> jdbc.sql("""
                 SELECT s.id, s.name, snapshot.captured_at
                 FROM lmuml.seasons s
@@ -52,10 +60,11 @@ class PlayerRankingQuery {
                             capturedAt == null ? null : capturedAt.toInstant());
                 })
                 .optional()
-                .flatMap(season -> readRanking(season, roundId, currentPlayerId, sort)));
+                .flatMap(season -> readRanking(season, roundId, throughRoundId, currentPlayerId, sort)));
     }
 
-    private Optional<Ranking> readRanking(Season season, UUID roundId, UUID currentPlayerId, Sort sort) {
+    private Optional<Ranking> readRanking(Season season, UUID roundId, UUID throughRoundId, UUID currentPlayerId,
+            Sort sort) {
         List<Round> rounds = jdbc.sql("""
                 SELECT id, number, name
                 FROM lmuml.betting_rounds
@@ -66,87 +75,120 @@ class PlayerRankingQuery {
                 .query((row, index) -> new Round(row.getObject("id", UUID.class), row.getInt("number"),
                         row.getString("name")))
                 .list();
-        if (roundId != null && rounds.stream().noneMatch(round -> round.id().equals(roundId))) {
+        UUID selectedRoundId = roundId != null ? roundId : throughRoundId;
+        Round selectedRound = rounds.stream().filter(round -> round.id().equals(selectedRoundId)).findFirst().orElse(null);
+        if (selectedRoundId != null && selectedRound == null) {
             return Optional.empty();
         }
+        Integer throughRoundNumber = throughRoundId == null ? null : selectedRound.number();
 
-        Round latestScoredRound = roundId == null ? latestScoredRound(season.id()) : null;
-        ResultSetExtractor<List<Entry>> rankingEntries = rows -> rankPlayers(rows, currentPlayerId, sort, latestScoredRound);
-        List<Entry> entries = jdbc.sql(PublishedPredictionMatches.CTE + """
+        Round latestScoredRound = roundId == null ? latestScoredRound(season.id(), throughRoundNumber) : null;
+        ResultSetExtractor<Scores> scoring = rows -> scorePlayers(rows, currentPlayerId, sort, latestScoredRound);
+        Scores scores = matchesInScope(season.id(), roundId, throughRoundNumber, """
                 SELECT p.id AS player_id, p.display_name, prediction.home_goals, prediction.away_goals,
-                       m.provider_status, m.fulltime_home, m.fulltime_away, m.round_id
-                FROM published_matches m
+                       m.provider_status, m.fulltime_home, m.fulltime_away, m.round_id,
+                       m.live_home, m.live_away
+                FROM ranking_matches m
                 JOIN lmuml.player_predictions prediction ON prediction.match_id = m.id
                 JOIN lmuml.players p ON p.id = prediction.player_id
-                """)
-                .param("seasonId", season.id())
-                .param("roundId", roundId, Types.OTHER)
-                .query(rankingEntries);
-        return Optional.of(new Ranking(season.name(), rounds, roundId, entries, refreshKickoffs(season.id(), roundId),
-                latestScoredRound, season.fixturesCapturedAt()));
+                WHERE m.started
+                """).query(scoring);
+        return Optional.of(new Ranking(season.name(), rounds, roundId, throughRoundId, scores.settled(), scores.live(),
+                refreshKickoffs(season.id(), roundId, throughRoundNumber), latestScoredRound, season.fixturesCapturedAt()));
     }
 
-    private Round latestScoredRound(UUID seasonId) {
-        return jdbc.sql(PublishedPredictionMatches.CTE + """
+    private Round latestScoredRound(UUID seasonId, Integer throughRoundNumber) {
+        return matchesInScope(seasonId, null, throughRoundNumber, """
                 SELECT DISTINCT round_id, round_number, round_name
-                FROM published_matches
-                WHERE provider_status IN ('FT', 'AET', 'PEN')
+                FROM ranking_matches
+                WHERE started AND provider_status IN ('FT', 'AET', 'PEN')
                   AND fulltime_home IS NOT NULL AND fulltime_away IS NOT NULL
                 ORDER BY round_number DESC
                 LIMIT 1
                 """)
-                .param("seasonId", seasonId)
-                .param("roundId", null, Types.OTHER)
                 .query((row, index) -> new Round(row.getObject("round_id", UUID.class), row.getInt("round_number"),
                         row.getString("round_name")))
                 .optional().orElse(null);
     }
 
-    private List<Instant> refreshKickoffs(UUID seasonId, UUID roundId) {
-        return jdbc.sql(PublishedPredictionMatches.CTE + """
+    private List<Instant> refreshKickoffs(UUID seasonId, UUID roundId, Integer throughRoundNumber) {
+        return matchesInScope(seasonId, roundId, throughRoundNumber, """
                 SELECT DISTINCT kickoff_at
-                FROM published_matches
+                FROM ranking_matches
                 WHERE kickoff_at >= CURRENT_TIMESTAMP - INTERVAL '1 day'
                   AND provider_status IN ('NS', '1H', '2H', 'ET', 'P', 'LIVE', 'HT', 'BT', 'SUSP', 'INT',
                                           'FT', 'AET', 'PEN', 'AWD', 'WO')
                 ORDER BY kickoff_at
                 """)
-                .param("seasonId", seasonId)
-                .param("roundId", roundId, Types.OTHER)
                 .query((row, index) -> row.getObject("kickoff_at", OffsetDateTime.class).toInstant())
                 .list();
     }
 
-    private static List<Entry> rankPlayers(ResultSet rows, UUID currentPlayerId, Sort sort, Round latestScoredRound)
+    private JdbcClient.StatementSpec matchesInScope(UUID seasonId, UUID roundId, Integer throughRoundNumber,
+            String select) {
+        return jdbc.sql(RANKING_MATCHES + select)
+                .param("seasonId", seasonId)
+                .param("roundId", roundId, Types.OTHER)
+                .param("throughRoundNumber", throughRoundNumber, Types.INTEGER);
+    }
+
+    private static Scores scorePlayers(ResultSet rows, UUID currentPlayerId, Sort sort, Round latestScoredRound)
             throws SQLException {
         var totals = new HashMap<UUID, PlayerTotal>();
+        var liveTotals = new HashMap<UUID, LiveTotal>();
         while (rows.next()) {
-            var settled = PredictionScoring.settle(rows.getInt("home_goals"), rows.getInt("away_goals"),
-                    rows.getString("provider_status"), rows.getObject("fulltime_home", Integer.class),
-                    rows.getObject("fulltime_away", Integer.class));
+            int predictedHome = rows.getInt("home_goals");
+            int predictedAway = rows.getInt("away_goals");
+            String status = rows.getString("provider_status");
+            Integer regulationHome = rows.getObject("fulltime_home", Integer.class);
+            Integer regulationAway = rows.getObject("fulltime_away", Integer.class);
+            UUID playerId = rows.getObject("player_id", UUID.class);
+            String displayName = rows.getString("display_name");
+            var settled = PredictionScoring.settle(predictedHome, predictedAway, status, regulationHome, regulationAway);
             if (settled.isPresent()) {
-                UUID playerId = rows.getObject("player_id", UUID.class);
                 var result = settled.get();
                 long latestRoundPoints = latestScoredRound != null
                         && latestScoredRound.id().equals(rows.getObject("round_id", UUID.class)) ? result.points() : 0;
-                totals.merge(playerId, PlayerTotal.from(playerId, rows.getString("display_name"), result,
-                        latestRoundPoints), PlayerTotal::add);
+                totals.merge(playerId, PlayerTotal.from(playerId, displayName, result, latestRoundPoints),
+                        PlayerTotal::add);
+            } else {
+                PredictionScoring.provisionalPoints(predictedHome, predictedAway, status,
+                        rows.getObject("live_home", Integer.class), rows.getObject("live_away", Integer.class),
+                        regulationHome, regulationAway)
+                        .ifPresent(points -> liveTotals.merge(playerId, new LiveTotal(playerId, displayName, points, 1),
+                                LiveTotal::add));
             }
         }
 
-        return PredictionLeaderboard.rank(totals.values(), sort).stream().map(placement -> {
+        List<Entry> entries = PredictionLeaderboard.rank(totals.values(), sort).stream().map(placement -> {
             PlayerTotal player = placement.player();
             return new Entry(placement.position(), player.displayName(), player.points(), player.exactScores(),
                     player.correctOutcomes(), player.settledPredictions(), player.playerId().equals(currentPlayerId),
                     latestScoredRound == null ? null : player.latestRoundPoints());
         }).toList();
+        List<LiveEntry> live = liveTotals.values().stream()
+                .sorted(Comparator.comparingLong(LiveTotal::points).reversed()
+                        .thenComparing(LiveTotal::displayName).thenComparing(LiveTotal::playerId))
+                .map(player -> new LiveEntry(player.displayName(), player.points(), player.predictions(),
+                        player.playerId().equals(currentPlayerId)))
+                .toList();
+        return new Scores(entries, live);
     }
 
     private record Season(UUID id, String name, Instant fixturesCapturedAt) {}
 
-    record Ranking(String seasonName, List<Round> rounds, UUID roundId, List<Entry> entries,
-            List<Instant> refreshKickoffs, Round latestScoredRound, Instant fixturesCapturedAt) {}
+    private record Scores(List<Entry> settled, List<LiveEntry> live) {}
+
+    private record LiveTotal(UUID playerId, String displayName, long points, int predictions) {
+        LiveTotal add(LiveTotal other) {
+            return new LiveTotal(playerId, displayName, points + other.points, predictions + other.predictions);
+        }
+    }
+
+    record Ranking(String seasonName, List<Round> rounds, UUID roundId, UUID throughRoundId, List<Entry> entries,
+            List<LiveEntry> liveEntries, List<Instant> refreshKickoffs, Round latestScoredRound, Instant fixturesCapturedAt) {}
     record Round(UUID id, int number, String name) {}
     record Entry(int position, String displayName, long points, int exactScores, int correctOutcomes, int settledPredictions,
             boolean isCurrentPlayer, Long latestRoundPoints) {}
+    record LiveEntry(String displayName, long points, int predictions, boolean isCurrentPlayer) {}
 }
