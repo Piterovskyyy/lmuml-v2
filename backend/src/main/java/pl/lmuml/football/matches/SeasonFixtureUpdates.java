@@ -1,21 +1,17 @@
 package pl.lmuml.football.matches;
 
 import java.io.IOException;
-import java.time.OffsetDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
-import javax.sql.DataSource;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -24,6 +20,7 @@ import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
+import pl.lmuml.football.matches.SeasonMatchesQuery.CatalogRevision;
 import pl.lmuml.football.seasons.SeasonCode;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
@@ -41,15 +38,15 @@ final class SeasonFixtureUpdates extends TextWebSocketHandler {
     private static final long PONG_TIMEOUT_NS = TimeUnit.SECONDS.toNanos(45);
     private static final CloseStatus OVER_CAPACITY = new CloseStatus(1013, "Season update capacity reached");
 
-    private final JdbcClient jdbc;
+    private final SeasonMatchesQuery query;
     private final JsonMapper json;
     private final ObjectReader subscriptionReader;
     private final Map<String, Client> clients = new ConcurrentHashMap<>();
     private final Object lifecycleLock = new Object();
     private boolean closing;
 
-    SeasonFixtureUpdates(DataSource dataSource, JsonMapper json) {
-        jdbc = JdbcClient.create(dataSource);
+    SeasonFixtureUpdates(SeasonMatchesQuery query, JsonMapper json) {
+        this.query = query;
         this.json = json;
         subscriptionReader = json.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS,
                 DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
@@ -95,20 +92,20 @@ final class SeasonFixtureUpdates extends TextWebSocketHandler {
             client.subscriptionStartedAt = System.nanoTime();
         }
 
-        SeasonVersion version;
+        CatalogRevision revision;
         try {
-            version = readVersions(List.of(seasonCode)).get(seasonCode);
+            revision = query.findCatalogRevision(seasonCode).orElse(null);
         } catch (DataAccessException unavailable) {
             close(client, CloseStatus.SERVER_ERROR);
             return;
         }
-        if (version == null) {
+        if (revision == null) {
             close(client, CloseStatus.POLICY_VIOLATION);
             return;
         }
 
         synchronized (client) {
-            if (isConnected(client)) sendVersion(client, version);
+            if (isConnected(client)) sendVersion(client, seasonCode, revision);
         }
     }
 
@@ -143,9 +140,9 @@ final class SeasonFixtureUpdates extends TextWebSocketHandler {
         if (subscribers.isEmpty()) return;
 
         var seasonCodes = subscribers.stream().map(subscriber -> subscriber.version().seasonCode()).distinct().toList();
-        Map<String, SeasonVersion> versions;
+        Map<String, CatalogRevision> versions;
         try {
-            versions = readVersions(seasonCodes);
+            versions = query.findCatalogRevisions(seasonCodes);
         } catch (DataAccessException unavailable) {
             subscribers.forEach(subscriber -> publishVersion(subscriber, null, CloseStatus.SERVER_ERROR));
             return;
@@ -177,15 +174,15 @@ final class SeasonFixtureUpdates extends TextWebSocketHandler {
         return true;
     }
 
-    private void publishVersion(Subscriber subscriber, SeasonVersion version, CloseStatus missingVersionStatus) {
+    private void publishVersion(Subscriber subscriber, CatalogRevision revision, CloseStatus missingVersionStatus) {
         var client = subscriber.client();
         synchronized (client) {
             // A subscription change may have published its initial snapshot while this poll was in flight.
             if (!isConnected(client) || client.version != subscriber.version()) return;
-            if (version == null) {
+            if (revision == null) {
                 close(client, missingVersionStatus);
-            } else if (!version.equals(client.version)) {
-                sendVersion(client, version);
+            } else if (!revision.equals(client.version.revision())) {
+                sendVersion(client, client.version.seasonCode(), revision);
             }
         }
     }
@@ -204,32 +201,19 @@ final class SeasonFixtureUpdates extends TextWebSocketHandler {
         }
     }
 
-    private Map<String, SeasonVersion> readVersions(List<String> seasonCodes) {
-        return jdbc.sql("""
-                SELECT s.code, snapshot.captured_at
-                FROM lmuml.seasons s
-                JOIN lmuml.competitions competition ON competition.id = s.competition_id
-                LEFT JOIN lmuml.fixture_snapshot_times snapshot
-                    ON snapshot.league_id = competition.api_football_id AND snapshot.season = s.start_year
-                WHERE s.code IN (:seasonCodes)
-                """)
-                .param("seasonCodes", seasonCodes)
-                .query((row, index) -> {
-                    var capturedAt = row.getObject("captured_at", OffsetDateTime.class);
-                    return new SeasonVersion(row.getString("code"), capturedAt == null
-                            ? null : capturedAt.toInstant().toString());
-                })
-                .list().stream().collect(Collectors.toMap(SeasonVersion::seasonCode, version -> version));
-    }
-
-    private void sendVersion(Client client, SeasonVersion version) {
+    private void sendVersion(Client client, String seasonCode, CatalogRevision revision) {
         try {
-            var update = new FixtureUpdate("fixtures", version.capturedAt());
+            var update = new FixtureUpdate("fixtures", formatCapturedAt(revision.fixturesCapturedAt()),
+                    formatCapturedAt(revision.standingsCapturedAt()));
             client.session.sendMessage(new TextMessage(json.writeValueAsString(update)));
-            client.version = version;
+            client.version = new SeasonVersion(seasonCode, revision);
         } catch (IOException | IllegalStateException disconnected) {
             close(client, CloseStatus.SERVER_ERROR);
         }
+    }
+
+    private static String formatCapturedAt(Instant capturedAt) {
+        return capturedAt == null ? null : capturedAt.toString();
     }
 
     private boolean isConnected(Client client) {
@@ -255,9 +239,10 @@ final class SeasonFixtureUpdates extends TextWebSocketHandler {
         clients.values().forEach(client -> close(client, CloseStatus.GOING_AWAY));
     }
 
-    private record SeasonVersion(String seasonCode, String capturedAt) {}
+    private record SeasonVersion(String seasonCode, CatalogRevision revision) {}
 
-    private record FixtureUpdate(String type, @JsonInclude(JsonInclude.Include.ALWAYS) String fixturesCapturedAt) {}
+    private record FixtureUpdate(String type, @JsonInclude(JsonInclude.Include.ALWAYS) String fixturesCapturedAt,
+            @JsonInclude(JsonInclude.Include.ALWAYS) String standingsCapturedAt) {}
 
     private record Subscriber(Client client, SeasonVersion version) {}
 

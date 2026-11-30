@@ -32,13 +32,13 @@ Publiczny WebSocket przyjmuje połączenia w tym samym originie pod `/api/v1/sea
 {"type":"subscribe","seasonCode":"api-football-2-2024"}
 ```
 
-Serwer odpowiada bieżącą wersją i wysyła kolejną wiadomość po każdej wykrytej zmianie. Czas pobrania zapisanej próbki jest zapisany w ISO 8601 UTC. Wartość `null` oznacza sezon bez próbki. Nowa subskrypcja na tym samym połączeniu zastępuje poprzednią.
+Serwer odpowiada bieżącymi wersjami meczów i tabeli. Wysyła kolejną wiadomość, gdy zmieni się choć jedna z nich. Czasy pobrania zapisanych próbek są zapisane w ISO 8601 UTC. Wartość `null` oznacza brak danej próbki. Nowa subskrypcja na tym samym połączeniu zastępuje poprzednią.
 
 ```json
-{"type":"fixtures","fixturesCapturedAt":"2026-10-26T20:15:00.123456Z"}
+{"type":"fixtures","fixturesCapturedAt":"2026-10-26T20:15:00.123456Z","standingsCapturedAt":"2026-10-26T20:18:00Z"}
 ```
 
-`GET /api/v1/seasons/{seasonCode}/matches` oraz chroniony `GET /api/v1/player/seasons/{seasonCode}/ranking` zwracają tę samą wersję jako `fixturesCapturedAt`. Brak próbki daje `null`. Pole należy do tego samego odczytu bazy co zwrócone wyniki lub ranking, więc przeglądarka może stwierdzić, czy po ponownym połączeniu trzeba odświeżyć widok.
+`GET /api/v1/seasons/{seasonCode}/matches` zwraca wersje jako `fixturesCapturedAt` i `standings.capturedAt`. Rozgrywki i podgląd tabeli na Starcie porównują oba pola z ostatnim odczytem REST. Ranking porównuje `fixturesCapturedAt` z `GET /api/v1/player/seasons/{seasonCode}/ranking`. Wersje pochodzą z tego samego odczytu bazy co zwrócone dane.
 
 Niepoprawna wiadomość, nieznany sezon lub brak subskrypcji w wyznaczonym czasie zamyka połączenie kodem `1008`. Po osiągnięciu limitu 128 połączeń serwer zwraca kod zamknięcia `1013`. Ping/pong pozwala wykryć zerwane połączenie. Po wznowieniu klient dostaje aktualną wersję, więc może nadrobić zmianę jednym odczytem REST. [ADR 0013](../decisions/0013-season-result-websocket.md).
 

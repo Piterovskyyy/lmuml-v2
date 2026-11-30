@@ -9,7 +9,10 @@ const policyViolationCode = 1008;
 const fixtureUpdateSchema = z.object({
   type: z.literal("fixtures"),
   fixturesCapturedAt: z.iso.datetime({ offset: true }).nullable(),
+  standingsCapturedAt: z.iso.datetime({ offset: true }).nullable().optional(),
 });
+
+type SeasonUpdate = z.infer<typeof fixtureUpdateSchema>;
 
 function fixtureUpdate(data: unknown) {
   if (typeof data !== "string") return undefined;
@@ -23,11 +26,24 @@ function fixtureUpdate(data: unknown) {
 export function useSeasonUpdates(
   seasonCode: string,
   refresh: () => void,
-  { enabled, fixturesCapturedAt }: { enabled: boolean; fixturesCapturedAt?: string | null },
+  {
+    enabled,
+    fixturesCapturedAt,
+    standingsCapturedAt,
+  }: {
+    enabled: boolean;
+    fixturesCapturedAt?: string | null;
+    standingsCapturedAt?: string | null;
+  },
 ) {
   const [connectedSeason, setConnectedSeason] = useState<string | null>(null);
-  const refreshIfChanged = useEffectEvent((version: string | null) => {
-    if (version !== fixturesCapturedAt) refresh();
+  const trackStandings = standingsCapturedAt !== undefined;
+  const refreshIfChanged = useEffectEvent((update: SeasonUpdate) => {
+    const standingsChanged =
+      update.standingsCapturedAt !== undefined &&
+      standingsCapturedAt !== undefined &&
+      update.standingsCapturedAt !== standingsCapturedAt;
+    if (update.fixturesCapturedAt !== fixturesCapturedAt || standingsChanged) refresh();
   });
   const canStream = enabled && fixturesCapturedAt !== undefined;
 
@@ -67,7 +83,7 @@ export function useSeasonUpdates(
       if (document.hidden || socket || retryTimer !== undefined) return;
       const connection = new WebSocket(url);
       socket = connection;
-      let receivedVersion: string | null | undefined;
+      let receivedUpdate: SeasonUpdate | undefined;
 
       subscriptionTimer = window.setTimeout(() => {
         if (socket !== connection) return;
@@ -86,12 +102,16 @@ export function useSeasonUpdates(
         if (!update) return;
         clearSubscriptionTimer();
         retryDelayMs = initialRetryDelayMs;
-        const version = update.fixturesCapturedAt;
         // Seasons with local data can change before there is an imported fixture version.
-        setConnectedSeason(version === null ? null : seasonCode);
-        if (version === receivedVersion) return;
-        receivedVersion = version;
-        refreshIfChanged(version);
+        setConnectedSeason(update.fixturesCapturedAt === null ? null : seasonCode);
+        if (
+          update.fixturesCapturedAt === receivedUpdate?.fixturesCapturedAt &&
+          (!trackStandings || update.standingsCapturedAt === receivedUpdate.standingsCapturedAt)
+        ) {
+          return;
+        }
+        receivedUpdate = update;
+        refreshIfChanged(update);
       };
 
       connection.onclose = ({ code }) => {
@@ -125,7 +145,7 @@ export function useSeasonUpdates(
       document.removeEventListener("visibilitychange", updateVisibility);
       stop();
     };
-  }, [canStream, seasonCode]);
+  }, [canStream, seasonCode, trackStandings]);
 
   return canStream && connectedSeason === seasonCode;
 }

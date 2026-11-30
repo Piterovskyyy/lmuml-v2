@@ -1,5 +1,5 @@
 import { FinishType, MatchState } from "../model/match-status";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { mockWebSocket } from "@/test/mock-web-socket";
@@ -45,6 +45,7 @@ function response(
   homeName = "FC Północ",
   fixturesCapturedAt?: string | null,
   matches = [fixture(1, homeName), fixture(2, "AC Wschód")],
+  standings?: SeasonMatchesResponse["standings"],
 ): Response {
   const body: SeasonMatchesResponse = {
     season: {
@@ -61,12 +62,73 @@ function response(
     },
     matches,
     fixturesCapturedAt,
+    standings,
   };
   return new Response(JSON.stringify(body), {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
 }
+
+it("refreshes the displayed table once when only the standings revision changes", async () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  window.history.replaceState(null, "", "/?season=demo-2026#tabela");
+  const sockets = mockWebSocket();
+  const matches = [fixture(1, "FC Północ")];
+  const fixtureRevision = "2026-10-25T00:35:00Z";
+  const standingsRevision = "2026-10-25T00:36:00Z";
+  const nextRevision = "2026-10-25T00:37:00Z";
+  const row = {
+    position: 1,
+    team: matches[0].homeTeam,
+    played: 2,
+    won: 1,
+    drawn: 1,
+    lost: 0,
+    goalsFor: 3,
+    goalsAgainst: 1,
+    goalDifference: 2,
+    points: 4,
+    form: null,
+  };
+  const fetchMatches = vi
+    .fn()
+    .mockResolvedValueOnce(
+      response(undefined, fixtureRevision, matches, { capturedAt: standingsRevision, rows: [row] }),
+    )
+    .mockResolvedValueOnce(
+      response(undefined, fixtureRevision, matches, {
+        capturedAt: nextRevision,
+        rows: [{ ...row, position: 2, points: 7 }],
+      }),
+    );
+  vi.stubGlobal("fetch", fetchMatches);
+
+  render(
+    <LazyMotion features={domAnimation} strict>
+      <MotionConfig reducedMotion="always">
+        <MatchesPage reduceMotion />
+      </MotionConfig>
+    </LazyMotion>,
+  );
+
+  const table = await screen.findByRole("table", { name: "Klasyfikacja drużyn w fazie ligowej" });
+  expect(within(table).getByRole("cell", { name: "4" })).toBeInTheDocument();
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  act(() => {
+    sockets[0].open();
+    sockets[0].fixtures(fixtureRevision);
+    sockets[0].fixtures(fixtureRevision, standingsRevision);
+  });
+  expect(fetchMatches).toHaveBeenCalledOnce();
+  act(() => {
+    sockets[0].fixtures(fixtureRevision, nextRevision);
+    sockets[0].fixtures(fixtureRevision, nextRevision);
+  });
+  expect(await within(table).findByRole("cell", { name: "7" })).toBeInTheDocument();
+  expect(fetchMatches).toHaveBeenCalledTimes(2);
+  expect(sockets).toHaveLength(1);
+});
 
 it("preserves the season, loaded matches and filters through a failed refresh and a successful retry", async () => {
   window.history.replaceState(null, "", "/?season=demo-2026#mecze");
