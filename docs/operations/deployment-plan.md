@@ -88,7 +88,15 @@ RPO jednej godziny oznacza możliwość utraty godziny typów; przed startem trz
 
 Dump zapewnia spójny obraz pojedynczej bazy; nie zastępuje kopii ról, konfiguracji ani dostępu do kluczy. Własne pliki użytkowników, jeśli dojdą, również otrzymają osobny zakres kopii. Dla Redis jako odbudowywalnego cache nie zakładamy backupu; jeżeli później przechowa trwałe zadania, ta decyzja wymaga ponownej oceny. [Dump i przywracanie](https://www.postgresql.org/docs/current/backup-dump.html), [metody kopii, w tym PITR](https://www.postgresql.org/docs/current/backup.html).
 
-Próbę wykonujemy na odizolowanej bazie. Sprawdzamy użytkowników, liczbę typów, wybrane sumy rankingów i uruchomienie API; zapisujemy czas odzyskania oraz datę ostatniego odzyskanego zapisu. Sam komunikat „backup utworzony” nie kończy weryfikacji.
+[Lokalna próba odtworzenia](database-recovery.md) uruchamia API na bazie odbudowanej z kopii i porównuje logowanie, typ, ranking, liczbę rekordów i wersję Flyway. Raportuje czas odzyskania oraz czas, w którym potwierdzono zapis odzyskanego typu testowego.
+
+## Informacja o prywatności
+
+Formularz rejestracji pokazuje sposób wykorzystania adresu e-mail, ciasteczka sesji oraz publicznych nazw graczy i typów. Do uruchomienia na rzeczywistych kontach trzeba uzupełnić treść o dane administratora i kontakt, podstawy przetwarzania, zasady retencji, odbiorców oraz prawa gracza na podstawie faktycznej konfiguracji wdrożenia. [Art. 13 RODO](https://eur-lex.europa.eu/eli/reg/2016/679/oj?locale=PL).
+
+## Proces ręcznej synchronizacji
+
+Uruchomić drugi proces z tego samego obrazu backendu w profilu `api-football-manual-sync` po migracji V25. Wystarczy dostęp do PostgreSQL jako importer, `LMUML_API_FOOTBALL_ENABLED=true` i `LMUML_API_FOOTBALL_API_KEY`. Proces działa bez portu HTTP. Panel używa osobnego klienta bazy z ograniczoną rolą API. PostgreSQL utrzymuje kolejkę, zapobiega podwójnym próbom i rezerwuje cztery zapytania na dobę UTC dla ręcznych pobrań. [Uruchomienie lokalne](../development/local-environment.md#ręczna-synchronizacja-z-panelu).
 
 ## Pierwsze udostępnienie i przełączenie
 
@@ -105,4 +113,4 @@ Próbę wykonujemy na odizolowanej bazie. Sprawdzamy użytkowników, liczbę typ
 
 Poniżej **limity alokacji**, nie oferty ani potwierdzone ceny: VPS 60 zł, API 95 zł, kopie 10 zł, domena w przeliczeniu miesięcznym 5 zł, rezerwa 30 zł = maksymalnie 200 zł. Cel 150 zł wymaga ofert poniżej tych limitów. Przed zakupem liczymy VAT, kurs waluty, odnowienia, transfer i ewentualne opłaty CI/rejestru. Brak miejsca w budżecie oznacza ponowny dobór usług przed uruchomieniem.
 
-Kolejne etapy obejmują procedurę wydania i próbę odtworzenia na danych demonstracyjnych. Wybór dostawcy, DNS, dane dostępu, płatne usługi, docelowe RPO/RTO i przełączenie graczy pozostają do ustalenia przy odpowiednim etapie.
+Kolejny etap to przygotowanie środowiska próbnego i potwierdzenie kopii poza hostem. Wybór dostawcy, DNS, dane dostępu, płatne usługi, docelowe RPO/RTO i przełączenie graczy pozostają do ustalenia przy odpowiednim etapie.

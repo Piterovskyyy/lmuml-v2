@@ -190,6 +190,7 @@ export function RoundsWorkspace({
           <SeasonSyncStatusPanel
             key={seasonCode}
             seasonCode={seasonCode}
+            csrfToken={csrfToken}
             onSessionExpired={onSessionExpired}
           />
         </>

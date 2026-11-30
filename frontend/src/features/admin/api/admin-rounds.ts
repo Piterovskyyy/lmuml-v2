@@ -17,6 +17,19 @@ export enum SyncAttemptOutcome {
   Failed = "FAILED",
 }
 
+export enum ManualSyncKind {
+  Results = "RESULTS",
+  Standings = "STANDINGS",
+}
+
+export enum ManualSyncState {
+  Queued = "QUEUED",
+  Running = "RUNNING",
+  Succeeded = "SUCCEEDED",
+  Failed = "FAILED",
+  Limited = "LIMITED",
+}
+
 const seasonSchema = z.object({ code: z.string().min(1), name: z.string().min(1) });
 const sessionSchema = z.object({ authenticated: z.boolean(), csrfToken: z.string().min(1) });
 const instant = z.iso.datetime({ offset: true });
@@ -25,6 +38,18 @@ const seasonSyncStatusSchema = z.object({
   lastAttempt: z
     .object({ startedAt: instant, finishedAt: instant, outcome: z.enum(SyncAttemptOutcome) })
     .nullable(),
+  manual: z
+    .object({
+      available: z.boolean(),
+      requests: z.array(
+        z.object({
+          kind: z.enum(ManualSyncKind),
+          state: z.enum(ManualSyncState),
+          changedAt: instant,
+        }),
+      ),
+    })
+    .optional(),
 });
 const fixtureSchema = z.object({
   id: z.guid(),
@@ -116,6 +141,8 @@ export const adminApi = {
   seasons: (signal?: AbortSignal) => read("rounds/seasons", z.array(seasonSchema), signal),
   seasonSyncStatus: (seasonCode: string, signal?: AbortSignal) =>
     read(`seasons/${encodeURIComponent(seasonCode)}/sync-status`, seasonSyncStatusSchema, signal),
+  queueManualSync: (csrfToken: string, seasonCode: string, kind: ManualSyncKind) =>
+    change(`seasons/${encodeURIComponent(seasonCode)}/sync-status/${kind}`, csrfToken, "POST"),
   setActiveSeason: async (csrfToken: string, seasonCode: string) => {
     const response = await change("seasons/active", csrfToken, "PUT", { seasonCode });
     return activeSeasonSchema.parse(await response.json());

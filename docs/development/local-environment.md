@@ -326,6 +326,18 @@ mise exec -- node scripts/import-api-football.mjs --directory .local/api-footbal
 
 ## Uruchomienie backendu
 
+### Ręczna synchronizacja z panelu
+
+Po migracji V25 i uruchomieniu backendu można w osobnym terminalu uruchomić proces, który obsługuje przyciski „Pobierz wyniki” i „Pobierz tabelę”. Używa roli importera i klucza API-Football z lokalnego `.env`.
+
+```powershell
+mise exec -- node scripts/run-backend.mjs --manual-sync-worker
+```
+
+Przyciski działają dla katalogu zaimportowanego z API-Football. Panel pokazuje status zadania. Ręczne pobrania rezerwują do czterech zapytań na dobę UTC, po dwa na wyniki i jedno na tabelę. Testy używają oddzielnej bazy i danych przykładowych.
+
+### Serwer HTTP
+
 Po przygotowaniu bazy, udanym `verify` i wykonaniu migracji:
 
 ```sh

@@ -1,9 +1,118 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { RoundStatus, type RoundWorkspace } from "../api/admin-rounds";
+import { AdminRankingShare } from "./AdminRankingShare";
 import { RoundsWorkspace } from "./RoundsWorkspace";
+import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("queues an admin sync with CSRF and disables duplicate submissions", async () => {
+  const path = "/api/admin/seasons/api-football-2-2026/sync-status";
+  let queued = false;
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === path) {
+      return Response.json({
+        lastSuccessfulAt: null,
+        lastAttempt: null,
+        manual: {
+          available: true,
+          requests: queued
+            ? [{ kind: "RESULTS", state: "QUEUED", changedAt: "2026-11-29T18:00:00Z" }]
+            : [],
+        },
+      });
+    }
+    if (url === path + "/RESULTS" && init?.method === "POST") {
+      expect(new Headers(init.headers).get("X-CSRF-TOKEN")).toBe("test-csrf");
+      queued = true;
+      return new Response(null, { status: 202 });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    <SeasonSyncStatusPanel
+      seasonCode="api-football-2-2026"
+      csrfToken="test-csrf"
+      onSessionExpired={vi.fn()}
+    />,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Pobierz wyniki" }));
+  expect(await screen.findByText(/W kolejce/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Pobierz wyniki" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Pobierz tabelę" })).toBeEnabled();
+  expect(fetchMock.mock.calls.filter(([url]) => url === path + "/RESULTS")).toHaveLength(1);
+});
+
+it("copies the selected cumulative ranking and offers manual copying if needed", async () => {
+  const season = { code: "sample-2024", name: "Sezon testowy" };
+  const round = { id: "40000000-0000-4000-8000-000000000001", number: 1, name: "Runda 1" };
+  const workspace: RoundWorkspace = {
+    season,
+    nextNumber: 2,
+    groups: [],
+    rounds: [
+      {
+        ...round,
+        status: RoundStatus.Published,
+        groupKeys: [],
+        matchCount: 1,
+        publishedAt: "2024-09-01T12:00:00Z",
+        awaitingFinal: false,
+        pendingFinalMatch: null,
+      },
+    ],
+  };
+  const endpoint = `/api/admin/seasons/${season.code}/ranking`;
+  const fetchMock = vi.fn(async (url: string) => {
+    const throughRoundId = new URL(url, "https://localhost").searchParams.get("throughRoundId");
+    return Response.json({
+      seasonName: season.name,
+      rounds: [round],
+      roundId: null,
+      throughRoundId,
+      entries: [
+        {
+          position: 1,
+          displayName: "Ada",
+          points: throughRoundId ? 10 : 20,
+          exactScores: 1,
+          correctOutcomes: 1,
+          settledPredictions: 1,
+          isCurrentPlayer: false,
+        },
+      ],
+    });
+  });
+  const writeText = vi.fn().mockRejectedValueOnce(new Error("Clipboard unavailable"));
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  render(<AdminRankingShare workspace={workspace} onSessionExpired={vi.fn()} />);
+  const panel = within(screen.getByRole("region", { name: "Ranking do udostępnienia" }));
+  expect(fetchMock).not.toHaveBeenCalled();
+  fireEvent.click(panel.getByRole("button", { name: "Pokaż podgląd" }));
+  expect(await panel.findByText("20 pkt")).toBeInTheDocument();
+  const scope = panel.getByRole("combobox", { name: "Zakres rankingu" });
+  const option = within(scope).getByRole<HTMLOptionElement>("option", { name: "Do rundy 1" });
+  fireEvent.change(scope, { target: { value: option.value } });
+  expect(panel.getByRole("button", { name: "Kopiuj ranking" })).toBeDisabled();
+  expect(await panel.findByText("10 pkt")).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    `${endpoint}?throughRoundId=${round.id}`,
+    expect.objectContaining({ cache: "no-store" }),
+  );
+  const copy = panel.getByRole("button", { name: "Kopiuj ranking" });
+  fireEvent.click(copy);
+  const manual = await panel.findByRole("textbox", { name: "Skopiuj tekst ręcznie" });
+  const expected =
+    "Ranking LMuML · Sezon testowy\nDo rundy 1\n\n1. Ada — 10 pkt | Dokładne: 1 | 1/X/2: 1";
+  expect(manual).toHaveValue(expected);
+  fireEvent.click(copy);
+  expect(await panel.findByText("Ranking skopiowany do schowka.")).toBeInTheDocument();
+  expect(writeText).toHaveBeenLastCalledWith(expected);
+});
 
 it("saves the full selected blocks and publishes only after confirmation", async () => {
   const roundId = "40000000-0000-0000-0000-000000000001";

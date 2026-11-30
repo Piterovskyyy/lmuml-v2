@@ -65,13 +65,13 @@ class DatabaseMigrationsIT {
 
     @Test
     void createsEmptyTablesAndDoesNotRepeatMigrationOrRemoveExistingData() {
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(24);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(25);
         for (String table : new String[] {"competitions", "seasons", "teams", "matches",
                 "api_football_snapshots", "season_standings", "betting_rounds",
                 "betting_round_groups", "betting_round_matches", "players", "player_predictions", "active_season",
                 "match_statistics", "match_event_snapshots", "match_events", "match_lineups", "match_lineup_players",
                 "match_player_stat_snapshots", "match_player_statistics", "season_sync_attempts",
-                "match_detail_auto_attempts"}) {
+                "match_detail_auto_attempts", "manual_season_sync_requests"}) {
             assertThat(migrator.queryForObject("SELECT count(*) FROM lmuml." + table, Integer.class))
                     .isZero();
         }
@@ -85,7 +85,7 @@ class DatabaseMigrationsIT {
         assertThat(migrator.queryForObject("SELECT count(*) FROM lmuml.matches", Integer.class)).isEqualTo(3);
         assertThat(migrator.queryForObject(
                 "SELECT count(*) FROM lmuml.flyway_schema_history WHERE version IS NOT NULL AND success",
-                Integer.class)).isEqualTo(24);
+                Integer.class)).isEqualTo(25);
         assertThat(runtime.queryForObject(
                 "SELECT has_table_privilege(current_user, 'lmuml.player_predictions', 'DELETE')", Boolean.class))
                 .isTrue();
@@ -436,7 +436,7 @@ class DatabaseMigrationsIT {
                 "V17__bind_match_statistics_to_teams.sql", "V18__add_match_events.sql", "V19__add_match_lineups.sql",
                 "V20__add_match_player_statistics.sql", "V21__link_match_lineup_players_to_events.sql",
                 "V22__track_season_sync_attempts.sql", "V23__track_automatic_match_detail_attempts.sql",
-                "V24__grant_player_prediction_withdrawal.sql"}) {
+                "V24__grant_player_prediction_withdrawal.sql", "V25__queue_manual_season_sync.sql"}) {
             try (var input = new ClassPathResource("db/migration/" + name).getInputStream()) {
                 Files.copy(input, changedMigrations.resolve(name));
             }
