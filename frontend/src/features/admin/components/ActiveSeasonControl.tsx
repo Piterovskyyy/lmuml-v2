@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ConfirmAction } from "@/components/ui/confirm-action";
 import { fetchActiveSeason } from "@/features/matches/api/active-season";
 import { adminApi, isAdminSessionError, type AdminSeason } from "../api/admin-rounds";
-import { ConfirmAction } from "./ConfirmAction";
 
 export function ActiveSeasonControl({
   season,

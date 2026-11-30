@@ -1,5 +1,9 @@
 import { Check, Clock3, LockKeyhole, PencilLine } from "lucide-react";
 import type { ReactNode } from "react";
+import {
+  PredictionOutcomeBar,
+  type PredictionOutcomeCounts,
+} from "@/components/football/PredictionOutcomeBar";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Input } from "@/components/ui/input";
 import { formatKickoffTime } from "@/features/matches/model/match-presentation";
@@ -32,20 +36,24 @@ export function PredictionCard({
   match,
   editable,
   entry,
+  outcomeCounts,
   onChange,
   savedLabel = "Typ zapisany",
   points,
+  provisionalPoints,
   rejection,
-  details,
+  actions,
 }: {
   match: PredictionCardMatch;
   editable: boolean;
   entry: PredictionEntry;
+  outcomeCounts?: PredictionOutcomeCounts;
   onChange: (draft: PredictionDraft) => void;
   savedLabel?: string;
   points?: number | null;
+  provisionalPoints?: number;
   rejection?: string;
-  details?: ReactNode;
+  actions?: ReactNode;
 }) {
   const dirty = draftChanged(entry.draft, entry.saved);
   const complete = scoreFromDraft(entry.draft) !== null;
@@ -119,7 +127,12 @@ export function PredictionCard({
                 {entry.saved ? `${entry.saved.home} : ${entry.saved.away}` : "– : –"}
               </strong>
             )}
-            {points !== undefined && (
+            {provisionalPoints !== undefined && (
+              <span className="prediction-points" data-pending="true">
+                {pointsFormat.format(provisionalPoints)} pkt na żywo
+              </span>
+            )}
+            {provisionalPoints === undefined && points !== undefined && (
               <span
                 className="prediction-points"
                 data-pending={points === null}
@@ -134,6 +147,9 @@ export function PredictionCard({
             <span>{match.awayTeam.name}</span>
           </div>
         </div>
+        {outcomeCounts && (
+          <PredictionOutcomeBar counts={outcomeCounts} label="Jak typowali gracze" />
+        )}
         <div className="prediction-card-footer">
           <div className="prediction-feedback">
             <span
@@ -173,7 +189,7 @@ export function PredictionCard({
               )}
             </dl>
           )}
-          {details}
+          {actions}
         </div>
       </div>
     </article>
