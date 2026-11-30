@@ -60,6 +60,13 @@
   flex: 1 1 11rem;
 }
 
+.players-predictions-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
 .players-predictions-controls label,
 .players-predictions-search label {
   font-size: 0.875rem;

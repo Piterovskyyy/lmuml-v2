@@ -102,11 +102,44 @@
   color: var(--foreground);
 }
 
+.ranking-controls input[type="search"] {
+  min-height: 2.75rem;
+}
+
+.ranking-live {
+  border-top: 1px solid var(--border);
+}
+
+.ranking-live-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem clamp(0.8rem, 2.5vw, 1.4rem);
+  border-top: 1px solid var(--border);
+}
+
+.ranking-live-list strong {
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ranking-live-list strong[data-negative="true"] {
+  color: var(--destructive);
+}
+
 .ranking-scope h2 {
   font-size: clamp(1.2rem, 3vw, 1.6rem);
   font-weight: 700;
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
+}
+
+.ranking-scope p {
+  margin-top: 0.35rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
 }
 
 .ranking-order {

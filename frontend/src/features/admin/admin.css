@@ -123,6 +123,61 @@
   margin-block: 1rem;
 }
 
+.admin-ranking-share {
+  margin-block: 1rem;
+}
+
+.admin-ranking-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.admin-ranking-controls .admin-field {
+  flex: 1 1 11rem;
+  max-width: 22rem;
+}
+
+.admin-ranking-preview {
+  overflow-y: auto;
+  max-block-size: min(48vh, 22rem);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--background);
+}
+
+.admin-ranking-preview li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 3.25rem;
+  padding: 0.55rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-ranking-preview li + li {
+  border-top: 1px solid var(--border);
+}
+
+.admin-ranking-preview li p {
+  margin-top: 0.2rem;
+}
+
+.admin-ranking-points {
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-ranking-copy-text {
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.625rem;
+  background: var(--background);
+}
+
 .admin-sync-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));

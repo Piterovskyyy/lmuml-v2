@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowRight, ChartNoAxesColumn } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { HomeCompetitionPreview } from "./components/HomeCompetitionPreview";
 import { HomeGameOverview } from "./components/HomeGameOverview";
 import { HomeRoundPredictions } from "./components/HomeRoundPredictions";
@@ -15,6 +16,9 @@ export function HomePage({
   seasonFallback?: ReactNode;
   reduceMotion: boolean;
 }) {
+  const session = usePredictionSession(seasonCode !== null);
+  const playerId = session.state.status === "ready" ? session.player?.player.id : undefined;
+
   return (
     <main
       className="page-container home-page"
@@ -41,11 +45,15 @@ export function HomePage({
             </Button>
           </div>
         </div>
-        {seasonCode ? <HomeRoundPredictions seasonCode={seasonCode} /> : seasonFallback}
+        {seasonCode ? (
+          <HomeRoundPredictions seasonCode={seasonCode} session={session} />
+        ) : (
+          seasonFallback
+        )}
       </div>
       {seasonCode && (
         <div className="home-content">
-          <HomeGameOverview key={seasonCode} seasonCode={seasonCode} />
+          <HomeGameOverview key={seasonCode} seasonCode={seasonCode} playerId={playerId} />
           <HomeCompetitionPreview seasonCode={seasonCode} />
         </div>
       )}

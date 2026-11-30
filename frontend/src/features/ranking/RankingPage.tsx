@@ -1,15 +1,23 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { LogIn, RefreshCw, Trophy } from "lucide-react";
+import { RefreshCw, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { PlayerAccountError } from "@/features/account/api/player-account";
+import { normalizedSearch } from "@/features/matches/model/match-presentation";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { useSeasonUpdates } from "@/features/matches/model/use-season-updates";
-import { fetchPlayerRanking, type PlayerRanking, type RankingSort } from "./api/player-ranking";
+import {
+  fetchPlayerRanking,
+  type PlayerRanking,
+  type RankingScope,
+  type RankingSort,
+} from "./api/player-ranking";
+import { RankingScopeSelect } from "./components/RankingScopeSelect";
 import "./ranking.css";
 
 type LoadState =
   | { status: "loading" | "error"; data?: PlayerRanking }
-  | { status: "sign-in" | "missing"; data?: never }
+  | { status: "missing"; data?: never }
   | { status: "ready"; data: PlayerRanking };
 
 const pointsFormat = new Intl.NumberFormat("pl-PL");
@@ -24,6 +32,7 @@ const metricLabels = {
 
 type Metric = keyof typeof metricLabels;
 type RankingEntry = PlayerRanking["entries"][number];
+type LiveEntry = NonNullable<PlayerRanking["liveEntries"]>[number];
 type ScoredRound = NonNullable<PlayerRanking["latestScoredRound"]>;
 
 const rankingModes = {
@@ -145,6 +154,35 @@ function RankingTable({
   );
 }
 
+function LiveRanking({ entries }: { entries: LiveEntry[] }) {
+  const titleId = useId();
+  return (
+    <section className="ranking-live" aria-labelledby={titleId}>
+      <div className="ranking-scope">
+        <h2 id={titleId}>Punkty na żywo</h2>
+        <p>Punkty z trwających meczów. Trafią do klasyfikacji po rozliczeniu spotkań.</p>
+      </div>
+      {entries.length > 0 ? (
+        <ul className="ranking-live-list">
+          {entries.map((entry, index) => (
+            <li key={`${entry.displayName}-${index}`}>
+              <span className="ranking-player-name">
+                {entry.displayName}
+                {entry.isCurrentPlayer && <span className="ranking-player-self">Ty</span>}
+              </span>
+              <strong data-negative={entry.points < 0}>
+                {pointsFormat.format(entry.points)} pkt
+              </strong>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ranking-status">Brak punktów na żywo dla tej nazwy.</p>
+      )}
+    </section>
+  );
+}
+
 export function RankingPage({
   seasonCode,
   navigation,
@@ -153,7 +191,9 @@ export function RankingPage({
   navigation?: ReactNode;
 }) {
   const scopeId = useId();
-  const [roundId, setRoundId] = useState<string | null>(null);
+  const searchId = useId();
+  const [search, setSearch] = useState("");
+  const [scope, setScope] = useState<RankingScope>(null);
   const [sort, setSort] = useState<RankingSort>("POINTS");
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -163,7 +203,7 @@ export function RankingPage({
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchPlayerRanking(seasonCode, roundId, sort, controller.signal).then(
+    fetchPlayerRanking(seasonCode, scope, sort, controller.signal).then(
       (data) => {
         if (controller.signal.aborted) return;
         setMetadata({
@@ -179,7 +219,7 @@ export function RankingPage({
         const status = error instanceof PlayerAccountError ? error.status : undefined;
         if (status === 401 || status === 403) {
           setMetadata(undefined);
-          setState({ status: "sign-in" });
+          setState({ status: "error" });
         } else if (status === 404) {
           setState({ status: "missing" });
         } else {
@@ -188,7 +228,7 @@ export function RankingPage({
       },
     );
     return () => controller.abort();
-  }, [seasonCode, roundId, sort, attempt]);
+  }, [seasonCode, scope, sort, attempt]);
 
   function reload() {
     setState((previous) => ({ status: "loading", data: previous.data }));
@@ -208,12 +248,21 @@ export function RankingPage({
     active: !streaming || state.status === "error",
   });
 
-  const selectedRound = metadata?.rounds.find((round) => round.id === roundId);
-  const scopeTitle = selectedRound?.name ?? "Klasyfikacja sezonu";
+  const selectedRoundId = scope?.roundId ?? scope?.throughRoundId;
+  const selectedRound = metadata?.rounds.find((round) => round.id === selectedRoundId);
+  const cumulative = scope?.throughRoundId !== undefined;
+  const scopeTitle = selectedRound
+    ? cumulative
+      ? "Klasyfikacja do rundy " + selectedRound.number
+      : selectedRound.name
+    : "Klasyfikacja sezonu";
   const latestRound =
-    roundId === null && state.data?.roundId === null
-      ? (state.data.latestScoredRound ?? undefined)
-      : undefined;
+    state.data?.roundId === null ? (state.data.latestScoredRound ?? undefined) : undefined;
+  const searchTerm = normalizedSearch(search.trim());
+  const matchesSearch = ({ displayName }: { displayName: string }) =>
+    normalizedSearch(displayName).includes(searchTerm);
+  const entries = state.data?.entries.filter(matchesSearch) ?? [];
+  const liveEntries = state.data?.liveEntries ?? [];
 
   return (
     <main tabIndex={-1} className="ranking-page page-container" aria-labelledby="ranking-title">
@@ -250,23 +299,25 @@ export function RankingPage({
             <div className="ranking-controls">
               <div>
                 <label htmlFor={scopeId}>Zakres rankingu</label>
-                <select
+                <RankingScopeSelect
                   id={scopeId}
-                  value={roundId ?? ""}
-                  onChange={(event) => {
-                    const nextRoundId = event.target.value || null;
-                    if (nextRoundId === roundId) return;
+                  scope={scope}
+                  rounds={metadata.rounds}
+                  onChange={(nextScope) => {
                     setState({ status: "loading" });
-                    setRoundId(nextRoundId);
+                    setScope(nextScope);
                   }}
-                >
-                  <option value="">Cały sezon</option>
-                  {metadata.rounds.map((round) => (
-                    <option key={round.id} value={round.id}>
-                      Tylko runda {round.number}
-                    </option>
-                  ))}
-                </select>
+                />
+              </div>
+              <div>
+                <label htmlFor={searchId}>Szukaj gracza</label>
+                <Input
+                  id={searchId}
+                  type="search"
+                  placeholder="Wpisz nazwę gracza"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
               </div>
               <Button
                 type="button"
@@ -284,21 +335,11 @@ export function RankingPage({
             Wczytuję ranking…
           </p>
         )}
-        {state.status === "sign-in" && (
-          <div className="ranking-status">
-            <p>Zaloguj się, aby zobaczyć ranking graczy.</p>
-            <Button asChild>
-              <a href="#konto">
-                <LogIn aria-hidden="true" /> Zaloguj się
-              </a>
-            </Button>
-          </div>
-        )}
         {((state.status === "error" && !state.data) || state.status === "missing") && (
           <div className="ranking-status">
             <p role="alert">
               {state.status === "missing"
-                ? roundId
+                ? scope
                   ? "Ta runda jest niedostępna."
                   : "Ranking tego sezonu jest niedostępny."
                 : "Nie udało się wczytać rankingu."}
@@ -312,15 +353,20 @@ export function RankingPage({
           <>
             <div className="ranking-scope">
               <h2 id="ranking-scope-heading">{scopeTitle}</h2>
+              {cumulative && (
+                <p>
+                  Suma punktów od początku sezonu do tej rundy, według aktualnych wyników meczów.
+                </p>
+              )}
             </div>
             {state.status === "error" && (
               <p className="ranking-status" role="status">
                 Nie udało się odświeżyć rankingu. Pokazujemy poprzednie wyniki.
               </p>
             )}
-            {state.data.entries.length > 0 ? (
+            {entries.length > 0 ? (
               <>
-                <RankingTable entries={state.data.entries} sort={sort} latestRound={latestRound} />
+                <RankingTable entries={entries} sort={sort} latestRound={latestRound} />
                 <p className="ranking-order" id="ranking-order">
                   {latestRound && `W nawiasie punkty z rundy ${latestRound.number}. `}
                   {rankingModes[sort].order} Pełny remis oznacza wspólne miejsce.
@@ -329,8 +375,13 @@ export function RankingPage({
                 </p>
               </>
             ) : (
-              <p className="ranking-status">Ranking pojawi się po rozliczeniu pierwszych typów.</p>
+              <p className="ranking-status">
+                {state.data.entries.length > 0
+                  ? "Brak rozliczonych wyników dla tej nazwy."
+                  : "Ranking pojawi się po rozliczeniu pierwszych typów."}
+              </p>
             )}
+            {liveEntries.length > 0 && <LiveRanking entries={liveEntries.filter(matchesSearch)} />}
           </>
         )}
       </section>

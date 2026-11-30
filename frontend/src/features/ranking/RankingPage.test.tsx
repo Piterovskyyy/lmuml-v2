@@ -49,6 +49,37 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("lets visitors search settled and provisional points without changing positions", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ...season,
+        entries: season.entries.map((entry) => ({ ...entry, isCurrentPlayer: false })),
+        liveEntries: [{ displayName: "Żółw", points: 4, predictions: 1, isCurrentPlayer: false }],
+      }),
+    ),
+  );
+  render(<RankingPage seasonCode={seasonCode} />);
+
+  const table = await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
+  const preview = screen.getByRole("region", { name: "Punkty na żywo" });
+  expect(screen.queryByText("Ty")).not.toBeInTheDocument();
+  expect(within(preview).getByText("4 pkt")).toBeInTheDocument();
+  expect(within(table).queryByText("Żółw")).not.toBeInTheDocument();
+
+  const search = screen.getByRole("searchbox", { name: "Szukaj gracza" });
+  fireEvent.change(search, { target: { value: " michal " } });
+  const matching = within(table).getByRole("row", { name: /Michał/ });
+  expect(within(matching).getByRole("cell", { name: "3" })).toBeInTheDocument();
+  expect(within(table).queryByText("Ala")).not.toBeInTheDocument();
+  expect(within(preview).queryByText("Żółw")).not.toBeInTheDocument();
+
+  fireEvent.change(search, { target: { value: "zolw" } });
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(within(preview).getByText("Żółw")).toBeInTheDocument();
+});
+
 it("shows the latest round contribution beside season points and hides it in a single-round ranking", async () => {
   const deltas = [20, 0, -5];
   const scoredSeason: PlayerRanking = {
@@ -132,7 +163,7 @@ it("shows the signed-in player's shared place and reads a selected round from th
   expect(screen.queryByText("Michał")).not.toBeInTheDocument();
 });
 
-it("removes personal results and shows the sign-in link if the session expires on refresh", async () => {
+it("drops previous results and offers retry if the public read is denied", async () => {
   vi.stubGlobal(
     "fetch",
     vi
@@ -145,12 +176,57 @@ it("removes personal results and shows the sign-in link if the session expires o
   await screen.findByRole("table");
   fireEvent.click(screen.getByRole("button", { name: "Odśwież" }));
 
-  expect(await screen.findByRole("link", { name: "Zaloguj się" })).toHaveAttribute(
-    "href",
-    "#konto",
-  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się wczytać rankingu.");
+  expect(screen.getByRole("button", { name: "Spróbuj ponownie" })).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   expect(screen.queryByText("Ala")).not.toBeInTheDocument();
+});
+
+it("shows cumulative results through the chosen round and discards a stale response after switching scope", async () => {
+  const throughEndpoint = endpoint + "?throughRoundId=" + roundId + "&sort=EXACT_SCORES";
+  const roundExactEndpoint = roundEndpoint + "&sort=EXACT_SCORES";
+  const cumulative = {
+    ...season,
+    throughRoundId: roundId,
+    latestScoredRound: season.rounds[0],
+    entries: [{ ...season.entries[0], points: 25, latestRoundPoints: 8 }],
+  };
+  let completeStale!: (response: Response) => void;
+  const pendingThrough = new Promise<Response>((resolve) => {
+    completeStale = resolve;
+  });
+  let throughReads = 0;
+  const fetchRanking = vi.fn(async (path: string) => {
+    if (path === throughEndpoint) {
+      return ++throughReads === 1 ? pendingThrough : Response.json(cumulative);
+    }
+    if (path === roundExactEndpoint) return Response.json({ ...season, roundId });
+    return Response.json(season);
+  });
+  vi.stubGlobal("fetch", fetchRanking);
+
+  render(<RankingPage seasonCode={seasonCode} />);
+  await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
+  fireEvent.click(screen.getByRole("button", { name: "Dokładne wyniki" }));
+  await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
+  const scope = screen.getByRole("combobox", { name: "Zakres rankingu" });
+  const through = within(scope).getByRole<HTMLOptionElement>("option", { name: "Do rundy 3" });
+  fireEvent.change(scope, { target: { value: through.value } });
+  expect(fetchRanking).toHaveBeenLastCalledWith(throughEndpoint, expect.anything());
+
+  fireEvent.change(scope, { target: { value: roundId } });
+  await screen.findByRole("table", { name: "Runda 3" });
+  await act(async () => completeStale(Response.json(cumulative)));
+  expect(screen.queryByText("Klasyfikacja do rundy 3")).not.toBeInTheDocument();
+  expect(screen.getByRole("table", { name: "Runda 3" })).toBeInTheDocument();
+
+  fireEvent.change(scope, { target: { value: through.value } });
+  const table = await screen.findByRole("table", { name: "Klasyfikacja do rundy 3" });
+  expect(screen.getByText(/Suma punktów od początku sezonu do tej rundy/)).toBeInTheDocument();
+  expect(within(table).getByRole("cell", { name: "25 (+8)" })).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Dokładne wyniki", pressed: true }),
+  ).toBeInTheDocument();
 });
 
 it("keeps the selected scope and classification and ignores a superseded response", async () => {
@@ -213,7 +289,7 @@ it("retries a failed loading request with the same scope", async () => {
   expect(await screen.findByRole("table", { name: "Klasyfikacja sezonu" })).toBeInTheDocument();
 });
 
-it("refreshes the selected ranking in place and stops when the session expires", async () => {
+it("refreshes the selected ranking in place and stops after an access error", async () => {
   const kickoff = "2026-11-17T20:00:00Z";
   const matchday = { ...season, roundId, refreshKickoffs: [kickoff] };
   const outcomesEndpoint = `${roundEndpoint}&sort=OUTCOMES`;
@@ -273,7 +349,7 @@ it("refreshes the selected ranking in place and stops when the session expires",
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
   await advance(matchdayRefreshIntervalMs);
-  expect(screen.getByRole("link", { name: "Zaloguj się" })).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("Nie udało się wczytać rankingu.");
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   await advance(matchdayRefreshIntervalMs);
   expect(fetchRanking).toHaveBeenCalledTimes(6);
@@ -328,6 +404,7 @@ it("reconciles the ranking after reconnecting during a round request", async () 
   expect(within(table).getByText("80")).toBeInTheDocument();
 
   await act(async () => sockets[1].fixtures("2026-11-17T20:30:00Z"));
-  expect(screen.getByRole("link", { name: "Zaloguj się" })).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("Nie udało się wczytać rankingu.");
+  expect(screen.queryByRole("link", { name: "Zaloguj się" })).not.toBeInTheDocument();
   expect(sockets[1].close).toHaveBeenCalledOnce();
 });
