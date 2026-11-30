@@ -10,6 +10,10 @@ The [CI workflow](../../.github/workflows/ci.yml) runs on pull requests, pushes 
 
 After both jobs succeed, CI builds the images, starts Compose with a fresh database, and verifies HTTPS, WSS, and prediction persistence. On failure it prints Compose logs. The final step shuts the stack down.
 
+A manual CI run on main can pass the verified images and the applied Flyway version to the [release publisher](release.md).
+
+The [database recovery rehearsal](database-recovery.md) uses these images to verify a restored player account, prediction, and ranking.
+
 ## Build and start
 
 From the repository root, with Docker running:
