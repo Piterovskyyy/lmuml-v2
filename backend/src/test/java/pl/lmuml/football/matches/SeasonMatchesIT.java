@@ -7,6 +7,7 @@ import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -31,6 +32,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.web.MockHttpSession;
@@ -46,16 +48,19 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import pl.lmuml.LmumlApplication;
+import pl.lmuml.football.seasons.ManualSeasonSyncStore;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -161,6 +166,108 @@ class SeasonMatchesIT {
     }
 
     @Test
+    void managesRoundsThroughTheAdminHttpContract() throws Exception {
+        String season = "demo-2026";
+        String rounds = "/api/admin/rounds";
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext)
+                .addFilters(webContext.getBean("springSecurityFilterChain", Filter.class)).build();
+        var browser = new MockHttpSession();
+        String anonymousCsrf = adminCsrf(mvc, browser);
+        mvc.perform(MockMvcRequestBuilders.get(rounds + "/seasons").session(browser))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(MockMvcRequestBuilders.get(rounds).session(browser).param("season", season))
+                .andExpect(status().isUnauthorized());
+        var draft = json.writeValueAsString(Map.of("seasonCode", season, "number", 1,
+                "groups", List.of(Map.of("key", "round:League Stage - 1", "matchIds", List.of(FIRST_MATCH)))));
+        mvc.perform(post(rounds).session(browser).header("X-CSRF-TOKEN", anonymousCsrf)
+                .contentType(MediaType.APPLICATION_JSON).content(draft)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/admin/login").session(browser).header("X-CSRF-TOKEN", anonymousCsrf)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .param("username", "admin").param("password", TEST_ADMIN_PASSWORD)).andExpect(status().isNoContent());
+        String csrf = adminCsrf(mvc, browser);
+
+        var response = mvc.perform(MockMvcRequestBuilders.get(rounds + "/seasons").session(browser))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var seasons = json.readTree(response.getContentAsByteArray());
+        assertThat(seasons).anySatisfy(item -> {
+            assertThat(item.path("code").asString()).isEqualTo(season);
+            assertThat(item.path("name").asString()).isEqualTo("Sezon demonstracyjny 2026");
+        });
+        mvc.perform(MockMvcRequestBuilders.get(rounds).session(browser).param("season", "missing-season"))
+                .andExpect(status().isNotFound());
+        mvc.perform(MockMvcRequestBuilders.get(rounds).session(browser).param("season", season))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.season.code").value(season))
+                .andExpect(jsonPath("$.nextNumber").value(1)).andExpect(jsonPath("$.rounds").isEmpty());
+        mvc.perform(post(rounds).session(browser).contentType(MediaType.APPLICATION_JSON).content(draft))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(rounds).session(browser).header("X-CSRF-TOKEN", csrf)
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        var draftResponse = mvc.perform(post(rounds).session(browser).header("X-CSRF-TOKEN", csrf)
+                        .contentType(MediaType.APPLICATION_JSON).content(draft))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.name").value("Runda 1")).andExpect(jsonPath("$.matchCount").value(1))
+                .andReturn().getResponse();
+        String draftPath = rounds + "/" + json.readTree(draftResponse.getContentAsByteArray()).path("id").asString();
+        mvc.perform(delete(draftPath).session(browser)).andExpect(status().isForbidden());
+        mvc.perform(delete(draftPath).session(browser).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        mvc.perform(delete(draftPath).session(browser).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isNotFound());
+        mvc.perform(MockMvcRequestBuilders.get(rounds).session(browser).param("season", season))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rounds").isEmpty());
+
+        owner.update("UPDATE lmuml.competitions SET api_football_id = 2 WHERE api_football_id = 9001");
+        owner.update("""
+                INSERT INTO lmuml.matches (id, season_id, api_football_id, api_round, provider_status,
+                    home_team_id, away_team_id, kickoff_at)
+                SELECT gen_random_uuid(), s.id, f.provider_id, f.stage, f.status, h.id, a.id, f.kickoff::timestamptz
+                FROM (VALUES
+                    (7100, 'Semi-finals', 'NS', 201, 202, '2027-04-20T20:00:00Z'),
+                    (7101, 'Semi-finals', 'NS', 202, 201, '2027-04-27T20:00:00Z'),
+                    (7102, 'Semi-finals', 'NS', 203, 204, '2027-04-21T20:00:00Z'),
+                    (7103, 'Semi-finals', 'NS', 204, 203, '2027-04-28T20:00:00Z'),
+                    (7104, 'Final', 'TBD', 201, 203, '2027-05-29T20:00:00Z')
+                ) f(provider_id, stage, status, home_id, away_id, kickoff)
+                JOIN lmuml.teams h ON h.api_football_id = f.home_id
+                JOIN lmuml.teams a ON a.api_football_id = f.away_id
+                JOIN lmuml.seasons s ON s.code = ?
+                """, season);
+        var groups = new ArrayList<Map<String, Object>>();
+        groups.add(Map.of("key", "semi-final:first-leg", "matchIds",
+                owner.queryForList("SELECT id FROM lmuml.matches WHERE api_football_id IN (7100, 7102)", UUID.class)));
+        groups.add(Map.of("key", "semi-final:second-leg", "matchIds",
+                owner.queryForList("SELECT id FROM lmuml.matches WHERE api_football_id IN (7101, 7103)", UUID.class)));
+        groups.add(Map.of("key", "final", "matchIds", List.of()));
+        var finalDraft = json.writeValueAsString(Map.of("seasonCode", season, "number", 2, "groups", groups));
+        var finaleResponse = mvc.perform(post(rounds).session(browser).header("X-CSRF-TOKEN", csrf)
+                        .contentType(MediaType.APPLICATION_JSON).content(finalDraft))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.awaitingFinal").value(true))
+                .andExpect(jsonPath("$.matchCount").value(4)).andReturn().getResponse();
+        String finalePath = rounds + "/" + json.readTree(finaleResponse.getContentAsByteArray()).path("id").asString();
+        mvc.perform(post(finalePath + "/publish").session(browser)).andExpect(status().isForbidden());
+        mvc.perform(post(finalePath + "/publish").session(browser).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.publishedAt").isString());
+        mvc.perform(delete(finalePath).session(browser).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isConflict());
+
+        var finalId = owner.queryForObject("SELECT id FROM lmuml.matches WHERE api_football_id = 7104", UUID.class);
+        var finalMatch = json.writeValueAsString(Map.of("matchId", finalId));
+        mvc.perform(post(finalePath + "/final").session(browser).contentType(MediaType.APPLICATION_JSON)
+                .content(finalMatch)).andExpect(status().isForbidden());
+        mvc.perform(post(finalePath + "/final").session(browser).header("X-CSRF-TOKEN", csrf)
+                .contentType(MediaType.APPLICATION_JSON).content(finalMatch)).andExpect(status().isConflict());
+        owner.update("UPDATE lmuml.matches SET provider_status = 'NS' WHERE id = ?", finalId);
+        mvc.perform(post(finalePath + "/final").session(browser).header("X-CSRF-TOKEN", csrf)
+                .contentType(MediaType.APPLICATION_JSON).content(finalMatch))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.awaitingFinal").value(false)).andExpect(jsonPath("$.matchCount").value(5));
+        mvc.perform(MockMvcRequestBuilders.get(PATH + season + "/betting-rounds"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rounds[0].number").value(2))
+                .andExpect(jsonPath("$.rounds[0].matches.length()").value(5));
+    }
+
+    @Test
     void reportsFixtureFreshnessAndTheLatestCompletedAttemptOnlyToTheAdmin() throws Exception {
         String seasonCode = "api-football-9001-2026";
         String path = "/api/admin/seasons/" + seasonCode + "/sync-status";
@@ -199,6 +306,58 @@ class SeasonMatchesIT {
                 .andExpect(status().isNotFound());
         assertThatThrownBy(() -> runtime.update("UPDATE lmuml.season_sync_attempts SET outcome = 'SUCCEEDED'"))
                 .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void queuesManualSyncForAdminAndReservesProviderBudgetWithImporterRole() throws Exception {
+        String seasonCode = "api-football-9001-2026";
+        String path = "/api/admin/seasons/" + seasonCode + "/sync-status";
+        owner.update("UPDATE lmuml.seasons SET code = ? WHERE code = 'demo-2026'", seasonCode);
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(webContext)
+                .addFilters(webContext.getBean("springSecurityFilterChain", Filter.class)).build();
+        var browser = new MockHttpSession();
+        mvc.perform(post("/api/admin/login").session(browser).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .header("X-CSRF-TOKEN", adminCsrf(mvc, browser))
+                .param("username", "admin").param("password", TEST_ADMIN_PASSWORD)).andExpect(status().isNoContent());
+        String csrf = adminCsrf(mvc, browser);
+        mvc.perform(post(path + "/RESULTS").session(browser)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/RESULTS").session(browser).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isServiceUnavailable());
+
+        var importer = new DriverManagerDataSource(
+                POSTGRES.getJdbcUrl(), "lmuml_importer_test", "test-only-importer-password");
+        var worker = new ManualSeasonSyncStore(importer, new DataSourceTransactionManager(importer));
+        assertThat(worker.claim()).isEmpty();
+        assertThatThrownBy(() -> runtime.update("UPDATE lmuml.manual_season_sync_budget SET requests_used = 0"))
+                .isInstanceOf(DataAccessException.class);
+        mvc.perform(post(path + "/RESULTS").session(browser).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isAccepted());
+        mvc.perform(post(path + "/RESULTS").session(browser).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isConflict());
+        mvc.perform(MockMvcRequestBuilders.get(path).session(browser)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.manual.available").value(true))
+                .andExpect(jsonPath("$.manual.requests[0].state").value("QUEUED"));
+
+        var job = worker.claim().orElseThrow();
+        assertThat(job.kind()).isEqualTo(ManualSeasonSyncStore.Kind.RESULTS);
+        assertThat(job.leagueId()).isEqualTo(9001);
+        assertThat(job.season()).isEqualTo(2026);
+        assertThat(owner.queryForObject("SELECT requests_used FROM lmuml.manual_season_sync_budget", Integer.class))
+                .isEqualTo(2);
+        assertThat(worker.claim()).isEmpty();
+        worker.complete(job, ManualSeasonSyncStore.State.SUCCEEDED);
+        mvc.perform(MockMvcRequestBuilders.get(path).session(browser)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.manual.requests[0].state").value("SUCCEEDED"));
+
+        owner.update("""
+                UPDATE lmuml.manual_season_sync_budget
+                SET last_started_at = statement_timestamp() - interval '30 seconds', requests_used = 4
+                """);
+        mvc.perform(post(path + "/STANDINGS").session(browser).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isAccepted());
+        assertThat(worker.claim()).isEmpty();
+        mvc.perform(MockMvcRequestBuilders.get(path).session(browser)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.manual.requests[1].state").value("LIMITED"));
     }
 
     private static void recordSeasonAttempt(String seasonCode, String startedAt, String finishedAt, String outcome) {

@@ -1,34 +1,54 @@
 import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
-import { apiFootballEnvironment, applicationDatabase, backendEnvironment, migrationDatabase, projectDirectory, readLocalEnvironment } from "./local-environment.mjs";
+import {
+  apiFootballEnvironment,
+  applicationDatabase,
+  backendEnvironment,
+  importBackendEnvironment,
+  importDatabase,
+  migrationDatabase,
+  projectDirectory,
+  readLocalEnvironment,
+} from "./local-environment.mjs";
 import { localAdminEnvironment } from "./local-admin.mjs";
 
 const argumentsList = process.argv.slice(2);
 const [mode] = argumentsList;
-if (argumentsList.length > 1 || (mode !== undefined && !["--migrate", "--local-mail"].includes(mode))) {
-  console.error("Użycie: node scripts/run-backend.mjs [--migrate | --local-mail]");
+if (argumentsList.length > 1 || (mode !== undefined && !["--migrate", "--local-mail", "--manual-sync-worker"].includes(mode))) {
+  console.error("Użycie: node scripts/run-backend.mjs [--migrate | --local-mail | --manual-sync-worker]");
   process.exit(2);
 }
 const migrate = mode === "--migrate";
 const localMail = mode === "--local-mail";
+const manualSyncWorker = mode === "--manual-sync-worker";
+
+function workerEnvironment(environment) {
+  return {
+    ...importBackendEnvironment(process.env, importDatabase(environment)),
+    ...apiFootballEnvironment({ ...environment, LMUML_API_FOOTBALL_ENABLED: "true" }),
+    SPRING_PROFILES_ACTIVE: "api-football-manual-sync",
+    SPRING_MAIN_KEEP_ALIVE: "true",
+  };
+}
 
 try {
   const environment = await readLocalEnvironment();
-  const database = migrate ? migrationDatabase(environment) : applicationDatabase(environment);
-  const providerEnvironment = apiFootballEnvironment(environment, { migrate });
-  const adminEnvironment = await localAdminEnvironment(environment, { migrate });
+  const runtime = manualSyncWorker
+    ? workerEnvironment(environment)
+    : {
+        ...backendEnvironment(process.env, migrate ? migrationDatabase(environment) : applicationDatabase(environment),
+          { migrate, localMail, localEnvironment: environment }),
+        ...apiFootballEnvironment(environment, { migrate }),
+        ...await localAdminEnvironment(environment, { migrate }),
+        ...(migrate ? {} : { LMUML_PLAYER_AUTH_ENABLED: environment.LMUML_PLAYER_AUTH_ENABLED ?? "true" }),
+      };
   const jarPath = new URL("../backend/target/lmuml-backend.jar", import.meta.url);
   await access(jarPath);
   const javaArguments = ["-jar", "backend/target/lmuml-backend.jar"];
   if (migrate) javaArguments.push("--spring.profiles.active=migration");
   const child = spawn("java", javaArguments, {
     cwd: projectDirectory,
-    env: {
-      ...backendEnvironment(process.env, database, { migrate, localMail, localEnvironment: environment }),
-      ...providerEnvironment,
-      ...adminEnvironment,
-      ...(migrate ? {} : { LMUML_PLAYER_AUTH_ENABLED: environment.LMUML_PLAYER_AUTH_ENABLED ?? "true" }),
-    },
+    env: runtime,
     stdio: "inherit",
     shell: false,
     windowsHide: true,

@@ -1,0 +1,83 @@
+package pl.lmuml.football.apifootball;
+
+import java.time.Instant;
+import javax.sql.DataSource;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnNotWebApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.PlatformTransactionManager;
+import pl.lmuml.football.apifootball.ApiFootballSnapshot.Endpoint;
+import pl.lmuml.football.seasons.ManualSeasonSyncStore;
+import pl.lmuml.football.seasons.ManualSeasonSyncStore.Job;
+import pl.lmuml.football.seasons.ManualSeasonSyncStore.Kind;
+import pl.lmuml.football.seasons.ManualSeasonSyncStore.State;
+import tools.jackson.databind.json.JsonMapper;
+
+@Configuration(proxyBeanMethods = false)
+@Profile("api-football-manual-sync & !migration")
+@ConditionalOnNotWebApplication
+@EnableScheduling
+class ApiFootballManualSyncConfiguration {
+
+    @Bean
+    Worker manualSeasonSyncWorker(DataSource dataSource, PlatformTransactionManager transactions,
+            ApiFootballClient client, JsonMapper json) {
+        return new Worker(new ManualSeasonSyncStore(dataSource, transactions), client, json,
+                new ApiFootballCatalogImporter(dataSource, transactions, json),
+                new ApiFootballStandingsImporter(dataSource, transactions, json));
+    }
+
+    record Worker(ManualSeasonSyncStore queue, ApiFootballClient client, JsonMapper json,
+            ApiFootballCatalogImporter catalog, ApiFootballStandingsImporter standings) {
+
+        private static final Logger LOG = LoggerFactory.getLogger(Worker.class);
+
+        @Scheduled(fixedDelay = 5000)
+        void process() {
+            queue.claim().ifPresent(job -> {
+                State outcome;
+                try {
+                    outcome = synchronize(job);
+                } catch (ApiFootballException failure) {
+                    outcome = Integer.valueOf(429).equals(failure.httpStatus()) || exhausted(failure.quota())
+                            ? State.LIMITED : State.FAILED;
+                } catch (RuntimeException failure) {
+                    LOG.warn("Could not import manual API-Football request {} ({})", job.id(),
+                            failure.getClass().getSimpleName());
+                    outcome = State.FAILED;
+                }
+                queue.complete(job, outcome);
+            });
+        }
+
+        private State synchronize(Job job) {
+            if (job.kind() == Kind.STANDINGS) {
+                var payload = client.fetchStandings(job.leagueId(), job.season());
+                standings.importSnapshot(snapshot(job, Endpoint.STANDINGS, payload));
+            } else {
+                var metadata = client.fetchLeagues(job.leagueId(), job.season());
+                if (exhausted(metadata.quota())) return State.LIMITED;
+                var leagues = snapshot(job, Endpoint.LEAGUES, metadata);
+                var fixtures = client.fetchFixtures(job.leagueId(), job.season());
+                catalog.importSnapshots(leagues, snapshot(job, Endpoint.FIXTURES, fixtures));
+            }
+            return State.SUCCEEDED;
+        }
+
+        private ApiFootballSnapshot snapshot(Job job, Endpoint endpoint, ApiFootballPayload payload) {
+            return new ApiFootballSnapshot(endpoint, job.leagueId(), job.season(), Instant.now(),
+                    json.readTree(payload.json()));
+        }
+
+        private static boolean exhausted(ApiFootballResponse.Quota quota) {
+            return quota != null && (Integer.valueOf(0).equals(quota.dailyRemaining())
+                    || Integer.valueOf(0).equals(quota.minuteRemaining()));
+        }
+    }
+}

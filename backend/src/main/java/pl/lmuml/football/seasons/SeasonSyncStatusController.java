@@ -1,5 +1,6 @@
 package pl.lmuml.football.seasons;
 
+import java.time.Instant;
 import javax.sql.DataSource;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -10,9 +11,11 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -21,16 +24,35 @@ import org.springframework.web.server.ResponseStatusException;
 final class SeasonSyncStatusController {
 
     private final SeasonSyncStatusStore store;
+    private final ManualSeasonSyncStore manual;
 
-    SeasonSyncStatusController(DataSource dataSource) {
+    SeasonSyncStatusController(DataSource dataSource, PlatformTransactionManager transactions) {
         store = new SeasonSyncStatusStore(dataSource);
+        manual = new ManualSeasonSyncStore(dataSource, transactions);
     }
 
     @GetMapping("/api/admin/seasons/{seasonCode}/sync-status")
-    ResponseEntity<SeasonSyncStatusStore.Status> status(@PathVariable String seasonCode) {
-        var status = store.find(seasonCode).orElseThrow(() ->
+    ResponseEntity<SyncStatus> status(@PathVariable String seasonCode) {
+        var status = seasonStatus(seasonCode);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new SyncStatus(status.lastSuccessfulAt(), status.lastAttempt(), manual.status(seasonCode)));
+    }
+
+    @PostMapping("/api/admin/seasons/{seasonCode}/sync-status/{kind}")
+    ResponseEntity<Void> synchronize(@PathVariable String seasonCode, @PathVariable ManualSeasonSyncStore.Kind kind) {
+        seasonStatus(seasonCode);
+        if (!manual.status(seasonCode).available()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ręczna synchronizacja jest niedostępna.");
+        }
+        if (!manual.enqueue(seasonCode, kind)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Synchronizacja jest już w kolejce lub trwa.");
+        }
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
+    }
+
+    private SeasonSyncStatusStore.Status seasonStatus(String seasonCode) {
+        return store.find(seasonCode).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Nie znaleziono sezonu w katalogu."));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(status);
     }
 
     @ExceptionHandler({DataAccessResourceFailureException.class, TransientDataAccessException.class})
@@ -44,4 +66,7 @@ final class SeasonSyncStatusController {
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
                 "Nie udało się odczytać stanu synchronizacji.");
     }
+
+    record SyncStatus(Instant lastSuccessfulAt, SeasonSyncStatusStore.Attempt lastAttempt,
+            ManualSeasonSyncStore.Status manual) {}
 }
