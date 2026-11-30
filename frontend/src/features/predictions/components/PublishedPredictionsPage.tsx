@@ -122,7 +122,7 @@ export function PublishedPredictionsPage({
                       </Button>
                     </div>
                   )}
-                  <PublishedRoundMatches matches={round.matches} />
+                  <PublishedRoundMatches key={round.id} matches={round.matches} />
                 </>
               )}
               {player && (
