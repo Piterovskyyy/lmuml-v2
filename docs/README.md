@@ -8,7 +8,7 @@ Start with the [demo](demo/README.md), the [architecture guide](architecture.md)
 | REST contracts, season data, and WSS | [Season matches API](development/season-matches-api.md) |
 | Navigation, feature structure, and UI behavior | [Frontend](development/frontend.md) |
 | Color themes and motion preferences | [Event themes](development/event-themes.md) |
-| Release, backups, and rollback | [Deployment plan](operations/deployment-plan.md) |
+| Release, backups, and rollback | [Publishing a release](operations/release.md) · [Database recovery rehearsal](operations/database-recovery.md) · [Deployment plan](operations/deployment-plan.md) |
 | Decisions and trade-offs | [Architecture decisions](decisions/README.md) |
 | Provider feeds and retained records | [API-Football findings](research/2026-10-31-api-football.md) · [Data retention](planning/provider-data-retention.md) |
 | Football model | [Catalog model](planning/football-data-model.md) |

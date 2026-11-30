@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the tested images to GHCR and generate a release manifest (main only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,6 +68,9 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [frontend, backend]
     timeout-minutes: 20
+    outputs:
+      image-artifact-id: ${{ steps.candidate.outputs.artifact-id }}
+      flyway-version: ${{ steps.schema.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,6 +81,9 @@ jobs:
           install_args: node
           cache: false
       - name: Build backend and web images
+        env:
+          LMUML_IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          LMUML_IMAGE_REVISION: ${{ github.sha }}
         run: docker compose -f deploy/rehearsal/compose.yaml build
       - name: Start the rehearsal stack
         run: docker compose -f deploy/rehearsal/compose.yaml up --detach --wait --wait-timeout 90
@@ -81,9 +92,75 @@ jobs:
           ca_file="$RUNNER_TEMP/lmuml-rehearsal-ca.crt"
           docker compose -f deploy/rehearsal/compose.yaml cp web:/data/caddy/pki/authorities/local/root.crt "$ca_file"
           NODE_EXTRA_CA_CERTS="$ca_file" mise exec node -- node scripts/check-rehearsal.mjs --with-player
+      - name: Record the Flyway version applied in the rehearsal
+        id: schema
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
+        run: |
+          version="$(docker compose -f deploy/rehearsal/compose.yaml exec -T postgres \
+            psql -X -v ON_ERROR_STOP=1 -At -U rehearsal_admin -d lmuml_test \
+            -c 'SELECT version FROM lmuml.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1')"
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]]
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Save the tested images
+        if: steps.schema.outcome == 'success'
+        run: |
+          docker image save --output "$RUNNER_TEMP/release-images.tar" lmuml-backend:rehearsal lmuml-web:rehearsal
+      - name: Transfer tested images to the publisher
+        id: candidate
+        if: steps.schema.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-images-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-images.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
       - name: Show rehearsal logs on failure
         if: failure()
         run: docker compose -f deploy/rehearsal/compose.yaml logs --no-color --tail 100
       - name: Stop the rehearsal stack
         if: always()
         run: docker compose -f deploy/rehearsal/compose.yaml down
+
+  publish:
+    name: Publish tested images and release manifest
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
+    needs: rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: '2026.11.14'
+          install_args: node
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.rehearsal.outputs.image-artifact-id }}
+          path: ${{ runner.temp }}/release
+      - name: Load the tested images
+        run: docker image load --input "$RUNNER_TEMP/release/release-images.tar"
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Push images and pin their registry digests
+        env:
+          FLYWAY_VERSION: ${{ needs.rehearsal.outputs.flyway-version }}
+        run: |
+          mise exec node -- node scripts/publish-release-images.mjs \
+            "ghcr.io/${GITHUB_REPOSITORY,,}" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$FLYWAY_VERSION" \
+            "$RUNNER_TEMP/release/release-manifest.json"
+      - name: Upload the release manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-manifest-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release/release-manifest.json
+          if-no-files-found: error

@@ -2,6 +2,9 @@ name: lmuml-v2-rehearsal
 
 x-postgres: &postgres-image postgres:18.6-trixie@sha256:edb0c08dc33befd0262ab3b5cf1c4f3f8cfd8b09e88c05b45adee29d6761ddb6
 x-backend: &backend-image lmuml-backend:rehearsal
+x-image-labels: &image-labels
+  org.opencontainers.image.source: ${LMUML_IMAGE_SOURCE:-https://github.com/Piterovskyyy/lmuml-v2}
+  org.opencontainers.image.revision: ${LMUML_IMAGE_REVISION:-local}
 
 services:
   postgres:
@@ -62,6 +65,7 @@ services:
     pull_policy: never
     build:
       context: ../../backend
+      labels: *image-labels
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -88,6 +92,7 @@ services:
     pull_policy: never
     build:
       context: ../../frontend
+      labels: *image-labels
     depends_on:
       backend:
         condition: service_healthy
