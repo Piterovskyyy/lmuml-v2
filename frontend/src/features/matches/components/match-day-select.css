@@ -1,0 +1,17 @@
+.match-day-select {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 2.875rem;
+  flex-shrink: 0;
+}
+
+.match-day-select > [data-slot="select-value"] {
+  display: block;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.match-day-select-separated {
+  margin-bottom: 0.85rem;
+}

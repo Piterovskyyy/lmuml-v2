@@ -38,6 +38,8 @@ import {
 import { MatchState } from "../model/match-status";
 import { roundLabel } from "../model/round-label";
 import { readSeasonCode } from "../model/season-selection";
+import { ALL_MATCH_DAYS, useMatchDayFilter } from "../model/use-match-day-filter";
+import { MatchDaySelect } from "./MatchDaySelect";
 import { MatchRow } from "./MatchRow";
 import { KnockoutBracket } from "./KnockoutBracket";
 import { LeagueTable } from "./LeagueTable";
@@ -313,17 +315,22 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
       );
     });
   }, [data.matches, query, status, round, order]);
-  const groups = groupMatchesByDate(filtered.slice(0, visibleCount));
+  const allDays = useMemo(() => groupMatchesByDate(filtered), [filtered]);
+  const { day, selectDay, visibleDays } = useMatchDayFilter(allDays);
+  const scopedMatches = day === ALL_MATCH_DAYS ? filtered : (visibleDays[0]?.matches ?? []);
+  const groups = groupMatchesByDate(scopedMatches.slice(0, visibleCount));
   if (order === "newest")
     groups.sort((a, b) =>
       a.key === "unknown" ? 1 : b.key === "unknown" ? -1 : b.key.localeCompare(a.key),
     );
-  const activeFilters = query !== "" || status !== "all" || round !== "all";
+  const activeFilters =
+    query !== "" || status !== "all" || round !== "all" || day !== ALL_MATCH_DAYS;
   const reset = () => {
     setQuery("");
     setStatus("all");
     setRound("all");
     setOrder("newest");
+    selectDay(ALL_MATCH_DAYS);
     setVisibleCount(PAGE_SIZE);
   };
 
@@ -381,6 +388,15 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
           </SelectContent>
         </Select>
       </div>
+      <MatchDaySelect
+        className="match-day-select-separated"
+        groups={allDays}
+        value={day}
+        onChange={(value) => {
+          selectDay(value);
+          setVisibleCount(PAGE_SIZE);
+        }}
+      />
       <div className="filter-and-sort">
         <div className="status-filters" role="group" aria-label="Status meczów">
           {filters.map((filter) => (
@@ -419,7 +435,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
       </div>
       <div className="filter-summary" aria-live="polite" aria-atomic="true">
         <span>
-          {filtered.length} {filtered.length === 1 ? "mecz" : "meczów"}
+          {scopedMatches.length} {scopedMatches.length === 1 ? "mecz" : "meczów"}
           {activeFilters ? " pasujących do filtrów" : " w tym sezonie"}
         </span>
         {activeFilters && (
@@ -429,7 +445,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
         )}
       </div>
 
-      {filtered.length === 0 ? (
+      {scopedMatches.length === 0 ? (
         <div className="empty-state">
           <Search aria-hidden="true" />
           <h3>
@@ -466,12 +482,13 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
           ))}
         </div>
       )}
-      {filtered.length > 0 && (
+      {scopedMatches.length > 0 && (
         <div className="load-more">
           <p>
-            Wyświetlono {Math.min(visibleCount, filtered.length)} z {filtered.length} meczów
+            Wyświetlono {Math.min(visibleCount, scopedMatches.length)} z {scopedMatches.length}{" "}
+            meczów
           </p>
-          {visibleCount < filtered.length && (
+          {visibleCount < scopedMatches.length && (
             <Button variant="outline" onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}>
               Pokaż kolejne mecze <ArrowDown aria-hidden="true" size={16} />
             </Button>
