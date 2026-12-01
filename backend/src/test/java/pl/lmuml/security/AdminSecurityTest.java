@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import pl.lmuml.player.PlayerAccounts;
 import pl.lmuml.player.PlayerPrincipal;
 import pl.lmuml.player.PlayerUserDetailsService;
 import tools.jackson.databind.JsonNode;
@@ -244,8 +245,14 @@ class AdminSecurityTest {
                 }
                 return new PlayerPrincipal(TEST_PLAYER_ID, TEST_EMAIL, "Kibic", TEST_HASH, 0L);
             });
-            when(players.isCurrentSession(any(PlayerPrincipal.class))).thenReturn(true);
             return players;
+        }
+
+        @Bean
+        PlayerAccounts playerAccounts() {
+            var accounts = mock(PlayerAccounts.class);
+            when(accounts.isCurrentSession(TEST_PLAYER_ID, 0L)).thenReturn(true);
+            return accounts;
         }
 
         @GetMapping("/api/probe")

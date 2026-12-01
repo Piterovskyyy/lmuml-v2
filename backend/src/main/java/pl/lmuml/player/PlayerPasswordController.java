@@ -20,16 +20,17 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 final class PlayerPasswordController {
 
-    private final PlayerUserDetailsService players;
+    private final PlayerAccounts players;
 
-    PlayerPasswordController(PlayerUserDetailsService players) {
+    PlayerPasswordController(PlayerAccounts players) {
         this.players = players;
     }
 
     @PostMapping(path = "/api/v1/player/password", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ProblemDetail> changePassword(@AuthenticationPrincipal PlayerPrincipal player,
             @RequestBody PasswordChangeRequest request) {
-        return switch (players.changePassword(player, text(request.currentPassword()), text(request.newPassword()))) {
+        return switch (players.changePassword(player.id(), player.credentialVersion(),
+                text(request.currentPassword()), text(request.newPassword()))) {
             case CHANGED -> ResponseEntity.noContent().build();
             case INVALID_NEW_PASSWORD -> reject(HttpStatus.BAD_REQUEST, "Sprawdź nowe hasło.");
             case WRONG_CURRENT_PASSWORD -> reject(HttpStatus.UNPROCESSABLE_CONTENT, "Obecne hasło jest nieprawidłowe.");

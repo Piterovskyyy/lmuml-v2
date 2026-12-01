@@ -103,8 +103,8 @@ class PlayerAccountsIT {
     @Test
     void registersWithRuntimePrivilegesAndLoadsTheSamePlayerForNormalizedEmail() throws Exception {
         var source = connection("lmuml_app_test", "test-only-app-password");
-        var players = new PlayerUserDetailsService(source);
-        var mvc = MockMvcBuilders.standaloneSetup(new PlayerRegistrationController(players)).build();
+        var players = context.getBean(PlayerUserDetailsService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(context.getBean(PlayerRegistrationController.class)).build();
 
         mvc.perform(post(REGISTER).contentType(MediaType.APPLICATION_JSON)
                         .content(JSON.writeValueAsString(Map.of(

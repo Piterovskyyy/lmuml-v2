@@ -3,6 +3,7 @@ package pl.lmuml.security;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
@@ -13,6 +14,7 @@ import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -24,6 +26,7 @@ import org.springframework.security.web.context.RequestAttributeSecurityContextR
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfLogoutHandler;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import pl.lmuml.player.PlayerAccounts;
 import pl.lmuml.player.PlayerUserDetailsService;
 
 @Configuration(proxyBeanMethods = false)
@@ -33,9 +36,15 @@ class PlayerSecurityConfiguration {
     static final String PLAYER_PATH = "/api/v1/player";
 
     @Bean
+    PasswordEncoder playerPasswordEncoder() {
+        return Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8();
+    }
+
+    @Bean
     SecurityFilterChain playerSecurity(HttpSecurity http,
             @Value("${lmuml.player.enabled:false}") boolean enabled,
-            ObjectProvider<PlayerUserDetailsService> users) throws Exception {
+            ObjectProvider<PlayerUserDetailsService> users, ObjectProvider<PlayerAccounts> accounts,
+            @Qualifier("playerPasswordEncoder") PasswordEncoder playerPasswordEncoder) throws Exception {
         http.securityMatcher(PLAYER_PATH, PLAYER_PATH + "/**")
                 .requestCache(AbstractHttpConfigurer::disable);
 
@@ -49,9 +58,8 @@ class PlayerSecurityConfiguration {
                     .build();
         }
 
-        var players = users.getObject();
-        var provider = new DaoAuthenticationProvider(players);
-        provider.setPasswordEncoder(Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8());
+        var provider = new DaoAuthenticationProvider(users.getObject());
+        provider.setPasswordEncoder(playerPasswordEncoder);
 
         // Login rotates the browser session ID while the two chains retain separate identities and CSRF tokens.
         var sessionContext = new HttpSessionSecurityContextRepository();
@@ -66,7 +74,7 @@ class PlayerSecurityConfiguration {
 
         return http.authenticationManager(new ProviderManager(provider))
                 .securityContext(context -> context.securityContextRepository(securityContext))
-                .addFilterAfter(new PlayerSessionVersionFilter(players, staleSessionLogout,
+                .addFilterAfter(new PlayerSessionVersionFilter(accounts.getObject(), staleSessionLogout,
                         new CsrfLogoutHandler(csrfTokens)), CsrfFilter.class)
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, PLAYER_PATH + "/session",

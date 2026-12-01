@@ -11,16 +11,16 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.logout.LogoutHandler;
 import org.springframework.web.filter.OncePerRequestFilter;
+import pl.lmuml.player.PlayerAccounts;
 import pl.lmuml.player.PlayerPrincipal;
-import pl.lmuml.player.PlayerUserDetailsService;
 
 final class PlayerSessionVersionFilter extends OncePerRequestFilter {
 
-    private final PlayerUserDetailsService players;
+    private final PlayerAccounts players;
     private final LogoutHandler logout;
     private final LogoutHandler clearCsrf;
 
-    PlayerSessionVersionFilter(PlayerUserDetailsService players, LogoutHandler logout, LogoutHandler clearCsrf) {
+    PlayerSessionVersionFilter(PlayerAccounts players, LogoutHandler logout, LogoutHandler clearCsrf) {
         this.players = players;
         this.logout = logout;
         this.clearCsrf = clearCsrf;
@@ -33,7 +33,7 @@ final class PlayerSessionVersionFilter extends OncePerRequestFilter {
         if (authentication != null && authentication.getPrincipal() instanceof PlayerPrincipal player) {
             boolean current;
             try {
-                current = players.isCurrentSession(player);
+                current = players.isCurrentSession(player.id(), player.credentialVersion());
             } catch (DataAccessException exception) {
                 response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
                 return;

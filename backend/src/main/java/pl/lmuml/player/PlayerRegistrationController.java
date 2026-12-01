@@ -19,9 +19,9 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 final class PlayerRegistrationController {
 
-    private final PlayerUserDetailsService players;
+    private final PlayerAccounts players;
 
-    PlayerRegistrationController(PlayerUserDetailsService players) {
+    PlayerRegistrationController(PlayerAccounts players) {
         this.players = players;
     }
 
@@ -30,13 +30,13 @@ final class PlayerRegistrationController {
     void register(@RequestBody RegistrationRequest request) {
         JsonNode privacyNoticeRead = request.privacyNoticeRead();
         if (privacyNoticeRead == null || !privacyNoticeRead.isBoolean() || !privacyNoticeRead.asBoolean()) {
-            throw new PlayerUserDetailsService.InvalidRegistration("Potwierdź zapoznanie się z polityką prywatności.");
+            throw new PlayerAccounts.InvalidRegistration("Potwierdź zapoznanie się z polityką prywatności.");
         }
         players.register(text(request.email()), text(request.displayName()), text(request.password()));
     }
 
-    @ExceptionHandler(PlayerUserDetailsService.InvalidRegistration.class)
-    ProblemDetail invalidRegistration(PlayerUserDetailsService.InvalidRegistration error) {
+    @ExceptionHandler(PlayerAccounts.InvalidRegistration.class)
+    ProblemDetail invalidRegistration(PlayerAccounts.InvalidRegistration error) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, error.getMessage());
     }
 
@@ -45,7 +45,7 @@ final class PlayerRegistrationController {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Sprawdź dane rejestracji i spróbuj ponownie.");
     }
 
-    @ExceptionHandler(PlayerUserDetailsService.DuplicateEmail.class)
+    @ExceptionHandler(PlayerAccounts.DuplicateEmail.class)
     ProblemDetail duplicateEmail() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Konto z tym adresem e-mail już istnieje.");
     }
