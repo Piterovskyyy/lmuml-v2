@@ -2,10 +2,12 @@ package pl.lmuml.football.apifootball;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +27,7 @@ import pl.lmuml.football.apifootball.ApiFootballFixtureLineupsSample.TeamLineup;
 import pl.lmuml.football.apifootball.ApiFootballFixturePlayersSample.TeamPlayers;
 import pl.lmuml.football.apifootball.ApiFootballFixtureStatisticsSample.Statistics;
 import pl.lmuml.football.apifootball.ApiFootballFixtureStatisticsSample.TeamStatistics;
+import pl.lmuml.football.seasons.ManualSeasonSyncStore;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,6 +61,7 @@ class ApiFootballCatalogImporterIT {
     private ApiFootballFixturePlayersImporter fixturePlayers;
     private ApiFootballFixtureDetailsImporter fixtureDetails;
     private ApiFootballAutomaticDetailClaims automaticDetails;
+    private ManualSeasonSyncStore manualSync;
 
     @BeforeEach
     void preparePrivateDatabase() {
@@ -80,6 +84,81 @@ class ApiFootballCatalogImporterIT {
         fixturePlayers = new ApiFootballFixturePlayersImporter(source, transactions);
         fixtureDetails = new ApiFootballFixtureDetailsImporter(source, transactions);
         automaticDetails = new ApiFootballAutomaticDetailClaims(source);
+        manualSync = new ManualSeasonSyncStore(source, transactions);
+    }
+
+    @Test
+    void rollsBackCatalogAndSnapshotWhenManualCompletionFails() {
+        run(2024, 7001, EARLY, "Original");
+        var job = claimManualResults();
+        var update = importer.prepare(leagues(2024, LATE, "Updated"), fixtures(2024, 7001, LATE, "Updated"));
+        owner.update("""
+                ALTER TABLE lmuml.manual_season_sync_requests ADD CONSTRAINT test_manual_success_fails
+                    CHECK (state <> 'SUCCEEDED')
+                """);
+        try {
+            assertThatThrownBy(() -> manualSync.completeImport(job, () -> importer.importPrepared(update)))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("test_manual_success_fails");
+            assertThat(owner.queryForObject("SELECT name FROM lmuml.teams WHERE api_football_id = 201", String.class))
+                    .isEqualTo("Original home");
+            assertThat(catalogCapturedAt()).isEqualTo(EARLY);
+            assertThat(manualState()).isEqualTo("RUNNING");
+        } finally {
+            owner.update("ALTER TABLE lmuml.manual_season_sync_requests DROP CONSTRAINT test_manual_success_fails");
+        }
+
+        assertThat(manualSync.completeImport(job, () -> importer.importPrepared(update))).isTrue();
+        assertThat(owner.queryForObject("SELECT name FROM lmuml.teams WHERE api_football_id = 201", String.class))
+                .isEqualTo("Updated home");
+        assertThat(catalogCapturedAt()).isEqualTo(LATE);
+        assertThat(manualState()).isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    void expiredOrReplacedManualClaimDoesNotStartAnImport() {
+        run(2024, 7001, EARLY, "Original");
+        var job = claimManualResults();
+        var update = importer.prepare(leagues(2024, LATE, "Updated"), fixtures(2024, 7001, LATE, "Updated"));
+        owner.update("""
+                UPDATE lmuml.manual_season_sync_requests
+                SET requested_at = statement_timestamp() - interval '12 minutes',
+                    started_at = statement_timestamp() - interval '11 minutes'
+                """);
+        assertThat(manualSync.completeImport(job, () -> importer.importPrepared(update))).isFalse();
+        assertThat(manualSync.claim()).isEmpty();
+        assertThat(manualState()).isEqualTo("FAILED");
+
+        owner.update("""
+                UPDATE lmuml.manual_season_sync_requests
+                SET request_id = ?, state = 'RUNNING', requested_at = statement_timestamp(),
+                    started_at = statement_timestamp(), finished_at = NULL
+                """, UUID.randomUUID());
+        assertThat(manualSync.completeImport(job, () -> importer.importPrepared(update))).isFalse();
+        manualSync.completeWithoutImport(job, ManualSeasonSyncStore.State.FAILED);
+        assertThat(manualState()).isEqualTo("RUNNING");
+        assertThat(catalogCapturedAt()).isEqualTo(EARLY);
+    }
+
+    @Test
+    void rollsBackAnImportWhenTheLeaseExpiresBeforeCompletion() {
+        run(2024, 7001, EARLY, "Original");
+        var job = claimManualResults();
+        var update = importer.prepare(leagues(2024, LATE, "Updated"), fixtures(2024, 7001, LATE, "Updated"));
+        owner.update("""
+                UPDATE lmuml.manual_season_sync_requests
+                SET requested_at = statement_timestamp() - interval '12 minutes'
+                """);
+
+        assertThatThrownBy(() -> manualSync.completeImport(job, () -> {
+            importer.importPrepared(update);
+            importerSql.update("""
+                    UPDATE lmuml.manual_season_sync_requests
+                    SET started_at = statement_timestamp() - interval '11 minutes' WHERE request_id = ?
+                    """, job.id());
+        })).isInstanceOf(IllegalStateException.class).hasMessageContaining("claim expired");
+        assertThat(catalogCapturedAt()).isEqualTo(EARLY);
+        assertThat(manualState()).isEqualTo("RUNNING");
     }
 
     @Test
@@ -571,6 +650,30 @@ class ApiFootballCatalogImporterIT {
 
     private ApiFootballCatalogImporter.ImportResult run(int year, long match, Instant time, String label) {
         return importer.importSnapshots(leagues(year, time, label), fixtures(year, match, time, label));
+    }
+
+    private ManualSeasonSyncStore.Job claimManualResults() {
+        owner.update("""
+                UPDATE lmuml.manual_season_sync_budget
+                SET last_started_at = NULL, utc_day = NULL, requests_used = 0
+                """);
+        owner.update("""
+                INSERT INTO lmuml.manual_season_sync_requests (season_id, kind, request_id, requested_at, state)
+                SELECT id, 'RESULTS', gen_random_uuid(), statement_timestamp(), 'QUEUED'
+                FROM lmuml.seasons WHERE code = 'api-football-2-2024'
+                """);
+        return manualSync.claim().orElseThrow();
+    }
+
+    private Instant catalogCapturedAt() {
+        return owner.queryForObject("""
+                SELECT captured_at FROM lmuml.api_football_snapshots
+                WHERE endpoint = 'fixtures' AND league_id = 2 AND season = 2024
+                """, OffsetDateTime.class).toInstant();
+    }
+
+    private String manualState() {
+        return owner.queryForObject("SELECT state FROM lmuml.manual_season_sync_requests", String.class);
     }
 
     private List<Integer> statisticShotsBySide() {

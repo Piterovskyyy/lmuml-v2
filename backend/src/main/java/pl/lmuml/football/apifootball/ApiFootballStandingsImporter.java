@@ -35,10 +35,19 @@ final class ApiFootballStandingsImporter {
     }
 
     int importSnapshot(ApiFootballSnapshot snapshot) {
+        return importPrepared(prepare(snapshot));
+    }
+
+    PreparedStandings prepare(ApiFootballSnapshot snapshot) {
         if (snapshot.endpoint() != ApiFootballSnapshot.Endpoint.STANDINGS) {
             throw new IllegalArgumentException("A standings snapshot is required.");
         }
-        List<ApiFootballStanding.Row> rows = decodeRows(snapshot);
+        return new PreparedStandings(snapshot, List.copyOf(decodeRows(snapshot)));
+    }
+
+    int importPrepared(PreparedStandings prepared) {
+        var snapshot = prepared.snapshot();
+        var rows = prepared.rows();
         return transaction.execute(status -> {
             // Serialize writes for this league and season and reject older samples.
             snapshots.save(snapshot);
@@ -82,6 +91,8 @@ final class ApiFootballStandingsImporter {
             return rows.size();
         });
     }
+
+    record PreparedStandings(ApiFootballSnapshot snapshot, List<ApiFootballStanding.Row> rows) {}
 
     private Map<Long, UUID> catalogTeams(UUID seasonId) {
         return jdbc.sql("""

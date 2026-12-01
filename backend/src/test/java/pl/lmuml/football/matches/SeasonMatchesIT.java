@@ -345,7 +345,7 @@ class SeasonMatchesIT {
         assertThat(owner.queryForObject("SELECT requests_used FROM lmuml.manual_season_sync_budget", Integer.class))
                 .isEqualTo(2);
         assertThat(worker.claim()).isEmpty();
-        worker.complete(job, ManualSeasonSyncStore.State.SUCCEEDED);
+        assertThat(worker.completeImport(job, () -> {})).isTrue();
         mvc.perform(MockMvcRequestBuilders.get(path).session(browser)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.manual.requests[0].state").value("SUCCEEDED"));
 

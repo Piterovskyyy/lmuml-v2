@@ -41,33 +41,36 @@ class ApiFootballManualSyncConfiguration {
         @Scheduled(fixedDelay = 5000)
         void process() {
             queue.claim().ifPresent(job -> {
-                State outcome;
                 try {
-                    outcome = synchronize(job);
+                    synchronize(job);
                 } catch (ApiFootballException failure) {
-                    outcome = Integer.valueOf(429).equals(failure.httpStatus()) || exhausted(failure.quota())
+                    var outcome = Integer.valueOf(429).equals(failure.httpStatus()) || exhausted(failure.quota())
                             ? State.LIMITED : State.FAILED;
+                    queue.completeWithoutImport(job, outcome);
                 } catch (RuntimeException failure) {
                     LOG.warn("Could not import manual API-Football request {} ({})", job.id(),
                             failure.getClass().getSimpleName());
-                    outcome = State.FAILED;
+                    queue.completeWithoutImport(job, State.FAILED);
                 }
-                queue.complete(job, outcome);
             });
         }
 
-        private State synchronize(Job job) {
+        private void synchronize(Job job) {
             if (job.kind() == Kind.STANDINGS) {
                 var payload = client.fetchStandings(job.leagueId(), job.season());
-                standings.importSnapshot(snapshot(job, Endpoint.STANDINGS, payload));
+                var prepared = standings.prepare(snapshot(job, Endpoint.STANDINGS, payload));
+                queue.completeImport(job, () -> standings.importPrepared(prepared));
             } else {
                 var metadata = client.fetchLeagues(job.leagueId(), job.season());
-                if (exhausted(metadata.quota())) return State.LIMITED;
+                if (exhausted(metadata.quota())) {
+                    queue.completeWithoutImport(job, State.LIMITED);
+                    return;
+                }
                 var leagues = snapshot(job, Endpoint.LEAGUES, metadata);
                 var fixtures = client.fetchFixtures(job.leagueId(), job.season());
-                catalog.importSnapshots(leagues, snapshot(job, Endpoint.FIXTURES, fixtures));
+                var prepared = catalog.prepare(leagues, snapshot(job, Endpoint.FIXTURES, fixtures));
+                queue.completeImport(job, () -> catalog.importPrepared(prepared));
             }
-            return State.SUCCEEDED;
         }
 
         private ApiFootballSnapshot snapshot(Job job, Endpoint endpoint, ApiFootballPayload payload) {
