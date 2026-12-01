@@ -54,8 +54,8 @@ INSERT INTO lmuml.players (id, email, display_name, password_hash)
 SELECT gen_random_uuid(), lower(name) || '.ranking@example.test', name, repeat('0', 96)
 FROM (VALUES ('Borys'), ('Cezary'), ('Daria'), ('Ewa'), ('Feliks'), ('Gabriela'), ('Hubert')) players(name);
 
-INSERT INTO lmuml.player_predictions (player_id, match_id, home_goals, away_goals)
-SELECT player.id, prediction.match_id::uuid, prediction.home, prediction.away
+INSERT INTO lmuml.player_predictions (player_id, match_id, home_team_id, away_team_id, home_goals, away_goals)
+SELECT player.id, match.id, match.home_team_id, match.away_team_id, prediction.home, prediction.away
 FROM (VALUES
     ('ada', 'a3000000-0000-0000-0000-000000000001', 2, 1),
     ('ada', 'a3000000-0000-0000-0000-000000000002', 1, 0),
@@ -73,4 +73,5 @@ FROM (VALUES
     ('gabriela', 'a3000000-0000-0000-0000-000000000002', 15, 0),
     ('hubert', 'a3000000-0000-0000-0000-000000000001', 2, 1)
 ) prediction(name, match_id, home, away)
-JOIN lmuml.players player ON player.email = prediction.name || '.ranking@example.test';
+JOIN lmuml.players player ON player.email = prediction.name || '.ranking@example.test'
+JOIN lmuml.matches match ON match.id = prediction.match_id::uuid;

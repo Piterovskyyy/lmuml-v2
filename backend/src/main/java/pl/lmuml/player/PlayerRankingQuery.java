@@ -27,7 +27,7 @@ import pl.lmuml.player.PredictionLeaderboard.Sort;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class PlayerRankingQuery {
 
-    private static final String RANKING_MATCHES = PublishedPredictionMatches.CTE + """
+    private static final String RANKING_MATCHES = """
             , ranking_matches AS (
                 SELECT * FROM published_matches
                 WHERE CAST(:throughRoundNumber AS integer) IS NULL OR round_number <= :throughRoundNumber
@@ -89,7 +89,7 @@ class PlayerRankingQuery {
                        m.provider_status, m.fulltime_home, m.fulltime_away, m.round_id,
                        m.live_home, m.live_away
                 FROM ranking_matches m
-                JOIN lmuml.player_predictions prediction ON prediction.match_id = m.id
+                JOIN lmuml.current_player_predictions prediction ON prediction.match_id = m.id
                 JOIN lmuml.players p ON p.id = prediction.player_id
                 WHERE m.started
                 """).query(scoring);
@@ -101,8 +101,7 @@ class PlayerRankingQuery {
         return matchesInScope(seasonId, null, throughRoundNumber, """
                 SELECT DISTINCT round_id, round_number, round_name
                 FROM ranking_matches
-                WHERE started AND provider_status IN ('FT', 'AET', 'PEN')
-                  AND fulltime_home IS NOT NULL AND fulltime_away IS NOT NULL
+                WHERE started AND has_regulation_result
                 ORDER BY round_number DESC
                 LIMIT 1
                 """)
@@ -126,9 +125,7 @@ class PlayerRankingQuery {
 
     private JdbcClient.StatementSpec matchesInScope(UUID seasonId, UUID roundId, Integer throughRoundNumber,
             String select) {
-        return jdbc.sql(RANKING_MATCHES + select)
-                .param("seasonId", seasonId)
-                .param("roundId", roundId, Types.OTHER)
+        return PublishedPredictionMatches.inSeason(jdbc, seasonId, roundId, RANKING_MATCHES + select)
                 .param("throughRoundNumber", throughRoundNumber, Types.INTEGER);
     }
 

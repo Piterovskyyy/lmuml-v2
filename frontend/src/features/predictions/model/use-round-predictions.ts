@@ -2,40 +2,51 @@ import { useEffect, useRef, useState } from "react";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { MatchState } from "@/features/matches/model/match-status";
-import { canRevealPrediction } from "@/features/players-predictions/model/prediction-visibility";
+import { canEditPrediction, canRevealPrediction } from "./prediction-availability";
+import { PredictionWriteStatus, type PredictionFeedback } from "./prediction-status";
 import {
   draftChanged,
   draftFromScore,
   type PredictionDraft,
   type PredictionScore,
-} from "../model/prediction-score";
+} from "./prediction-score";
 import {
   fetchPlayerPredictions,
   savePlayerPredictions,
   withdrawPlayerPrediction,
   withdrawPlayerPredictions,
   type MatchPredictionOutcome,
-  type PlayerPrediction,
+  type PredictionParticipants,
   type PredictionRejection,
   type ScoredPlayerPrediction,
-} from "./player-predictions";
+  type SubmittedPrediction,
+} from "../api/player-predictions";
 
 type ServerClock = { time: number; receivedAt: number };
-type MatchRejection = { reason: PredictionRejection["reason"]; kickoffAt: string | null };
-type SavedPrediction = PredictionScore & { points: number | null; provisionalPoints?: number };
+type MatchRejection = PredictionParticipants & {
+  reason: PredictionRejection["reason"];
+  kickoffAt: string | null;
+};
+type SavedPrediction = PredictionScore &
+  Partial<PredictionParticipants> & {
+    points: number | null;
+    provisionalPoints?: number;
+    requiresConfirmation?: boolean;
+  };
+type MatchDraft = PredictionParticipants & { score: PredictionDraft };
 
 type RoundEditor = {
   saved: Record<string, SavedPrediction>;
   outcomeCounts: Record<string, MatchPredictionOutcome>;
   outcomesCheckedAt: number | null;
-  drafts: Record<string, PredictionDraft>;
+  drafts: Record<string, MatchDraft>;
   rejected: Record<string, MatchRejection>;
   clock: ServerClock | null;
   loading: boolean;
   loadError: boolean;
   saving: boolean;
   withdrawing: string | null;
-  feedback?: { saved: number; rejected: number } | { message: string };
+  feedback?: PredictionFeedback;
 };
 
 const emptyEditor: RoundEditor = {
@@ -63,27 +74,40 @@ function serverTimeNow(clock: ServerClock) {
   return clock.time + performance.now() - clock.receivedAt;
 }
 
+export function predictionParticipants(match: FootballMatch): PredictionParticipants {
+  return { homeTeamId: match.homeTeam.id, awayTeamId: match.awayTeam.id };
+}
+
+function matchesParticipants(participants: Partial<PredictionParticipants>, match: FootballMatch) {
+  return (
+    participants.homeTeamId === match.homeTeam.id && participants.awayTeamId === match.awayTeam.id
+  );
+}
+
+function currentSaved(saved: SavedPrediction | undefined, match: FootballMatch) {
+  if (!saved || saved.requiresConfirmation) return null;
+  if (saved.homeTeamId === undefined && saved.awayTeamId === undefined) return saved;
+  return matchesParticipants(saved, match) ? saved : null;
+}
+
 function savedScores(predictions: ScoredPlayerPrediction[]): Record<string, SavedPrediction> {
   return Object.fromEntries(
-    predictions.map(({ matchId, homeGoals, awayGoals, points, provisionalPoints }) => [
+    predictions.map(({ matchId, homeGoals, awayGoals, ...details }) => [
       matchId,
-      { home: homeGoals, away: awayGoals, points, provisionalPoints },
+      { home: homeGoals, away: awayGoals, ...details },
     ]),
   );
 }
 
 export function currentRejection(editor: RoundEditor, match: FootballMatch) {
   const rejection = editor.rejected[match.id];
-  return rejection?.kickoffAt === match.kickoffAt ? rejection.reason : undefined;
+  return rejection?.kickoffAt === match.kickoffAt && matchesParticipants(rejection, match)
+    ? rejection.reason
+    : undefined;
 }
 
 export function editableMatch(editor: RoundEditor, match: FootballMatch, serverTime: number) {
-  return (
-    match.status.state === MatchState.Scheduled &&
-    match.kickoffAt !== null &&
-    Date.parse(match.kickoffAt) > serverTime &&
-    !currentRejection(editor, match)
-  );
+  return canEditPrediction(match, serverTime) && !currentRejection(editor, match);
 }
 
 export function useRoundPredictions(
@@ -92,6 +116,7 @@ export function useRoundPredictions(
   active: boolean,
   csrfToken: string,
   refreshSession: () => void,
+  refreshFixtures: () => void,
 ) {
   const [editors, setEditors] = useState<Record<string, RoundEditor>>({});
   const [kickoffRefresh, setKickoffRefresh] = useState(0);
@@ -161,19 +186,20 @@ export function useRoundPredictions(
     if (revealedSinceRead) setKickoffRefresh((previous) => previous + 1);
   }, [active, loading, loadError, matches, now, outcomesCheckedAt, roundId, saving]);
 
-  function updateDraft(matchId: string, draft: PredictionDraft) {
+  function updateDraft(match: FootballMatch, draft: PredictionDraft) {
+    const matchId = match.id;
     setEditors((previous) => {
       const current = previous[roundId] ?? emptyEditor;
       const drafts = { ...current.drafts };
       if (
-        !draftChanged(draft, current.saved[matchId] ?? null) &&
+        !draftChanged(draft, currentSaved(current.saved[matchId], match)) &&
         !current.saving &&
         !current.loading &&
         !current.loadError
       ) {
         delete drafts[matchId];
       } else {
-        drafts[matchId] = draft;
+        drafts[matchId] = { score: draft, ...predictionParticipants(match) };
       }
       return { ...previous, [roundId]: { ...current, drafts, feedback: undefined } };
     });
@@ -204,12 +230,15 @@ export function useRoundPredictions(
       }
       return {
         ...previous,
-        [roundId]: { ...current, drafts, feedback: { message: "Cofnięto niezapisane zmiany." } },
+        [roundId]: { ...current, drafts, feedback: { kind: "drafts-reset" } },
       };
     });
   }
 
-  function refreshAfterUnknownWrite(error: unknown, message: string) {
+  function refreshAfterUnknownWrite(
+    error: unknown,
+    operation: Extract<PredictionFeedback, { kind: "write-unconfirmed" }>["operation"],
+  ) {
     savedVersions.current.set(roundId, (savedVersions.current.get(roundId) ?? 0) + 1);
     setEditors((previous) => ({
       ...previous,
@@ -218,36 +247,55 @@ export function useRoundPredictions(
         saving: false,
         withdrawing: null,
         loading: true,
-        feedback: {
-          message: sessionRejected(error)
-            ? "Sesja wymagała odświeżenia. Sprawdź typy przed ponownym zapisem."
-            : message,
-        },
+        feedback: sessionRejected(error)
+          ? { kind: "session-refresh" }
+          : { kind: "write-unconfirmed", operation },
       },
     }));
     // Read the stored scores again, since the request may have committed before the response was lost.
     refreshSession();
   }
 
-  async function save(predictions: PlayerPrediction[]) {
+  async function save(predictions: SubmittedPrediction[]) {
     if (!predictions.length || !beginWrite()) return;
     try {
       const result = await savePlayerPredictions(roundId, csrfToken, predictions);
       const clock = serverClock(result.serverNow);
+      const submitted = new Map(predictions.map((prediction) => [prediction.matchId, prediction]));
       const saved = savedScores(
-        result.saved.map((prediction) => ({ ...prediction, points: null })),
+        result.saved.map((prediction) => {
+          const participants = submitted.get(prediction.matchId);
+          return {
+            ...prediction,
+            homeTeamId: participants?.homeTeamId,
+            awayTeamId: participants?.awayTeamId,
+            points: null,
+          };
+        }),
       );
       savedVersions.current.set(roundId, (savedVersions.current.get(roundId) ?? 0) + 1);
       setEditors((previous) => {
         const current = previous[roundId];
         const drafts = { ...current.drafts };
         for (const [id, score] of Object.entries(saved)) {
-          if (drafts[id] && !draftChanged(drafts[id], score)) delete drafts[id];
+          const draft = drafts[id];
+          if (
+            draft &&
+            draft.homeTeamId === score.homeTeamId &&
+            draft.awayTeamId === score.awayTeamId &&
+            !draftChanged(draft.score, score)
+          )
+            delete drafts[id];
         }
         const rejected = { ...current.rejected };
         for (const { matchId, reason } of result.rejected) {
           const match = matches.find(({ id }) => id === matchId);
-          if (match) rejected[matchId] = { reason, kickoffAt: match.kickoffAt };
+          if (match)
+            rejected[matchId] = {
+              reason,
+              kickoffAt: match.kickoffAt,
+              ...predictionParticipants(match),
+            };
         }
         return {
           ...previous,
@@ -260,15 +308,21 @@ export function useRoundPredictions(
             loading: false,
             loadError: false,
             saving: false,
-            feedback: { saved: result.saved.length, rejected: result.rejected.length },
+            feedback: {
+              kind: "saved",
+              saved: result.saved.length,
+              rejected: result.rejected.length,
+            },
           },
         };
       });
+      if (
+        result.rejected.some(({ reason }) => reason === PredictionWriteStatus.ParticipantsChanged)
+      ) {
+        refreshFixtures();
+      }
     } catch (error) {
-      refreshAfterUnknownWrite(
-        error,
-        "Nie udało się potwierdzić zapisu. Sprawdź, które zmiany nadal czekają na zapis.",
-      );
+      refreshAfterUnknownWrite(error, "save");
     } finally {
       pendingWrites.current.delete(roundId);
     }
@@ -283,7 +337,7 @@ export function useRoundPredictions(
   }
 
   async function submitWithdrawal(selected: readonly FootballMatch[], batch: boolean) {
-    const savedMatches = selected.filter(({ id }) => editor.saved[id] !== undefined);
+    const savedMatches = selected.filter((match) => currentSaved(editor.saved[match.id], match));
     const first = savedMatches[0];
     if (!first || !beginWrite(first.id)) return;
     try {
@@ -303,31 +357,28 @@ export function useRoundPredictions(
         const rejected = { ...current.rejected };
         let withdrawn = 0;
         for (const { matchId, status } of results) {
-          if (status === "WITHDRAWN") {
-            if (drafts[matchId] && !draftChanged(drafts[matchId], saved[matchId])) {
+          if (status === PredictionWriteStatus.Withdrawn) {
+            if (drafts[matchId] && !draftChanged(drafts[matchId].score, saved[matchId])) {
               delete drafts[matchId];
             }
             delete saved[matchId];
             delete rejected[matchId];
             withdrawn += 1;
-          } else {
+          } else if (matchById.has(matchId)) {
+            const match = matchById.get(matchId)!;
             rejected[matchId] = {
               reason: status,
-              kickoffAt: matchById.get(matchId)?.kickoffAt ?? null,
+              kickoffAt: match.kickoffAt,
+              ...predictionParticipants(match),
             };
           }
         }
-        const status = results[0]?.status;
-        const missed = results.length - withdrawn;
-        let message = "Mecz nie należy już do tej rundy.";
-        if (batch) {
-          message = `Wycofane typy: ${withdrawn}.`;
-          if (missed > 0) message += ` Typy pozostawione bez zmian: ${missed}.`;
-        } else if (status === "WITHDRAWN") {
-          message = "Typ wycofany.";
-        } else if (status === "LOCKED") {
-          message = "Typowanie jest już zamknięte. Zapisany typ obowiązuje.";
-        }
+        const status = results[0].status;
+        const feedback: PredictionFeedback = batch
+          ? { kind: "batch-withdrawn", withdrawn, missed: results.length - withdrawn }
+          : status === PredictionWriteStatus.Withdrawn
+            ? { kind: "withdrawn" }
+            : { kind: "withdrawal-rejected", reason: status };
         return {
           ...previous,
           [roundId]: {
@@ -340,17 +391,12 @@ export function useRoundPredictions(
             loadError: false,
             saving: false,
             withdrawing: null,
-            feedback: { message },
+            feedback,
           },
         };
       });
     } catch (error) {
-      refreshAfterUnknownWrite(
-        error,
-        batch
-          ? "Nie udało się potwierdzić wycofania. Sprawdź, które typy są nadal zapisane."
-          : "Nie udało się potwierdzić wycofania. Sprawdź, czy typ jest nadal zapisany.",
-      );
+      refreshAfterUnknownWrite(error, batch ? "batch-withdraw" : "withdraw");
     } finally {
       pendingWrites.current.delete(roundId);
     }
@@ -359,9 +405,15 @@ export function useRoundPredictions(
   return {
     editor,
     now,
-    entry: (id: string) => {
-      const saved = editor.saved[id] ?? null;
-      return { saved, draft: editor.drafts[id] ?? draftFromScore(saved) };
+    entry: (match: FootballMatch) => {
+      const stored = editor.saved[match.id];
+      const saved = currentSaved(stored, match);
+      const draft = editor.drafts[match.id];
+      return {
+        saved,
+        previous: saved ? undefined : stored,
+        draft: draft && matchesParticipants(draft, match) ? draft.score : draftFromScore(saved),
+      };
     },
     updateDraft,
     resetDrafts,
@@ -371,7 +423,9 @@ export function useRoundPredictions(
   };
 }
 
-export function useRoundServerTime(
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+function useRoundServerTime(
   clock: ServerClock | null,
   matches: readonly FootballMatch[],
   active: boolean,
@@ -390,7 +444,7 @@ export function useRoundServerTime(
         return kickoff > time ? Math.min(next, kickoff) : next;
       }, Infinity);
       if (Number.isFinite(nextKickoff)) {
-        timer = window.setTimeout(update, Math.min(2_147_483_647, Math.ceil(nextKickoff - time)));
+        timer = window.setTimeout(update, Math.min(MAX_TIMEOUT_MS, Math.ceil(nextKickoff - time)));
       }
     }
     update();

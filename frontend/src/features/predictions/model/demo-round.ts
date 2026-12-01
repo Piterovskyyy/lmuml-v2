@@ -1,6 +1,11 @@
+import { MatchState } from "@/features/matches/model/match-status";
 import type { PredictionScore } from "./prediction-score";
 
-export type DemoScenarioId = "before" | "live" | "finished";
+export enum DemoScenario {
+  Before = "before",
+  Live = "live",
+  Finished = "finished",
+}
 
 type DemoTeam = { name: string; logoUrl: string | null };
 
@@ -11,7 +16,7 @@ export type DemoMatch = {
   kickoffAt: string;
   tournamentRound: string;
   venueCity: string;
-  state: "open" | "live" | "finished";
+  state: MatchState.Scheduled | MatchState.Live | MatchState.Finished;
   elapsedMinutes: number | null;
   score: PredictionScore | null;
   halfTimeScore: PredictionScore | null;
@@ -19,7 +24,8 @@ export type DemoMatch = {
 };
 
 export type DemoRound = {
-  id: DemoScenarioId;
+  id: DemoScenario;
+  number: number;
   label: string;
   snapshotAt: string;
   matches: DemoMatch[];
@@ -89,40 +95,45 @@ const halfTimeScores: PredictionScore[] = [
   { home: 0, away: 1 },
 ];
 
-export const demoRounds: Record<DemoScenarioId, DemoRound> = {
-  before: {
-    id: "before",
+const demoRoundNumber = 4;
+
+export const demoRounds: Record<DemoScenario, DemoRound> = {
+  [DemoScenario.Before]: {
+    id: DemoScenario.Before,
+    number: demoRoundNumber,
     label: "Przed meczami",
     snapshotAt: "2026-11-03T17:00:00Z",
     matches: fixtures.map((fixture, index) => ({
       ...fixture,
-      state: "open",
+      state: MatchState.Scheduled,
       elapsedMinutes: null,
       score: null,
       halfTimeScore: null,
       prediction: initialPredictions[index],
     })),
   },
-  live: {
-    id: "live",
+  [DemoScenario.Live]: {
+    id: DemoScenario.Live,
+    number: demoRoundNumber,
     label: "W trakcie",
     snapshotAt: "2026-11-03T18:15:00Z",
     matches: fixtures.map((fixture, index) => ({
       ...fixture,
-      state: index < 2 ? "live" : "open",
+      state: index < 2 ? MatchState.Live : MatchState.Scheduled,
       elapsedMinutes: index < 2 ? 30 : null,
       score: index < 2 ? { home: index === 0 ? 1 : 0, away: 0 } : null,
       halfTimeScore: null,
       prediction: initialPredictions[index],
     })),
   },
-  finished: {
-    id: "finished",
+  [DemoScenario.Finished]: {
+    id: DemoScenario.Finished,
+    number: demoRoundNumber,
     label: "Po meczach",
     snapshotAt: "2026-11-03T22:00:00Z",
     matches: fixtures.map((fixture, index) => ({
       ...fixture,
-      state: "finished",
+      state: MatchState.Finished,
       elapsedMinutes: 90,
       score: finishedScores[index],
       halfTimeScore: halfTimeScores[index],

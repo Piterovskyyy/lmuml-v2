@@ -8,9 +8,11 @@ import { useMatchDayFilter } from "@/features/matches/model/use-match-day-filter
 
 export function PublishedRoundMatches({
   matches,
+  seasonCode,
   renderMatch,
 }: {
   matches: readonly FootballMatch[];
+  seasonCode?: string;
   renderMatch?: (match: FootballMatch) => ReactNode;
 }) {
   const headingPrefix = useId();
@@ -39,7 +41,11 @@ export function PublishedRoundMatches({
           </div>
           <div className={renderMatch ? "prediction-cards" : "match-day-list"}>
             {day.matches.map((match) =>
-              renderMatch ? renderMatch(match) : <MatchRow key={match.id} match={match} />,
+              renderMatch ? (
+                renderMatch(match)
+              ) : (
+                <MatchRow key={match.id} match={match} seasonCode={seasonCode} />
+              ),
             )}
           </div>
         </section>

@@ -48,7 +48,7 @@
   margin-bottom: 1.4rem;
 }
 
-.published-controls > div {
+.published-controls > div:has(> select) {
   display: grid;
   width: min(28rem, 100%);
   gap: 0.3rem;

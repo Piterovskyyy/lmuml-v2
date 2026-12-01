@@ -1,6 +1,7 @@
 import { ArrowDown, Check, Clock3, Info, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { DemoRound } from "../model/demo-round";
+import { MatchState } from "@/features/matches/model/match-status";
+import { DemoScenario, type DemoRound } from "../model/demo-round";
 import { scoreFromDraft, type PredictionEntry } from "../model/prediction-score";
 
 export function RoundSummary({
@@ -14,9 +15,10 @@ export function RoundSummary({
 }) {
   const saved = round.matches.filter((match) => entries[match.id].saved !== null).length;
   const firstMissing = round.matches.find(
-    (match) => match.state === "open" && scoreFromDraft(entries[match.id].draft) === null,
+    (match) =>
+      match.state === MatchState.Scheduled && scoreFromDraft(entries[match.id].draft) === null,
   );
-  const nextMatch = round.matches.find((match) => match.state === "open");
+  const nextMatch = round.matches.find((match) => match.state === MatchState.Scheduled);
   const nextTime =
     nextMatch &&
     new Intl.DateTimeFormat("pl-PL", {
@@ -89,10 +91,10 @@ export function RoundSummary({
         </ol>
         <p>Liczy się wynik po 90 minutach wraz z doliczonym czasem. Dogrywka i karne są osobno.</p>
       </section>
-      {round.id === "finished" && (
+      {round.id === DemoScenario.Finished && (
         <p className="preview-points-note">
-          <Info aria-hidden="true" size={18} /> Punktację i rozliczanie rundy dodamy po ustaleniu
-          zasad. Tutaj porównasz typy z przykładowymi wynikami.
+          <Info aria-hidden="true" size={18} /> Tutaj porównasz typy z przykładowymi wynikami.
+          Punkty zobaczysz w rozliczonych rundach gry.
         </p>
       )}
     </aside>

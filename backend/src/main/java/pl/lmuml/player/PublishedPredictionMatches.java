@@ -1,12 +1,21 @@
 package pl.lmuml.player;
 
+import java.sql.Types;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
+
 final class PublishedPredictionMatches {
 
     static final String CTE = """
             WITH published_matches AS (
                 SELECT m.id, m.kickoff_at, m.provider_status, m.fulltime_home, m.fulltime_away,
+                       m.home_team_id, m.away_team_id,
                        m.home_goals AS live_home, m.away_goals AS live_away,
                        m.kickoff_at <= CURRENT_TIMESTAMP AS started,
+                       (m.provider_status = ANY(CAST(:settledStatuses AS text[]))
+                           AND m.fulltime_home IS NOT NULL AND m.fulltime_away IS NOT NULL) AS has_regulation_result,
                        r.id AS round_id, r.number AS round_number, r.name AS round_name
                 FROM lmuml.betting_rounds r
                 JOIN lmuml.betting_round_groups g ON g.betting_round_id = r.id AND g.season_id = r.season_id
@@ -17,6 +26,14 @@ final class PublishedPredictionMatches {
             )
             """;
 
+    static JdbcClient.StatementSpec inSeason(JdbcClient jdbc, UUID seasonId, UUID roundId, String query) {
+        return jdbc.sql(CTE + query)
+                .param("seasonId", seasonId)
+                .param("roundId", roundId, Types.OTHER)
+                .param("settledStatuses", new SqlArrayValue("text",
+                        PredictionScoring.SETTLED_STATUS_CODES.toArray(String[]::new)));
+    }
+
     static final String ROUND_REVEAL_CTES = """
             WITH selected_round AS (
                 SELECT id FROM lmuml.betting_rounds WHERE id = :roundId AND published_at IS NOT NULL
@@ -24,6 +41,7 @@ final class PublishedPredictionMatches {
                 SELECT statement_timestamp() AS server_now
             ), round_matches AS (
                 SELECT m.id AS match_id, m.kickoff_at, m.provider_status, m.fulltime_home, m.fulltime_away,
+                       m.home_team_id, m.away_team_id,
                        m.home_goals AS live_home, m.away_goals AS live_away
                 FROM selected_round r
                 JOIN lmuml.betting_round_groups g ON g.betting_round_id = r.id

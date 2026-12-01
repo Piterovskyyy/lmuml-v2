@@ -5,6 +5,12 @@ import { FinishType, MatchState } from "@/features/matches/model/match-status";
 import type { PublishedRounds } from "../api/published-rounds";
 import { PublishedPredictionsPage } from "./PublishedPredictionsPage";
 
+// Radix scrolls the selected option into view when the listbox opens.
+Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+  configurable: true,
+  value: vi.fn(),
+});
+
 const season = {
   id: "10000000-0000-0000-0000-000000000001",
   code: "sample-2024",
@@ -96,6 +102,7 @@ function publishedRounds(): PublishedRounds {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
 });
 
 it("opens the latest round by number and keeps fixtures grouped by their Polish dates", async () => {
@@ -118,7 +125,7 @@ it("opens the latest round by number and keeps fixtures grouped by their Polish 
   expect(screen.getByText(/Mecz finałowy pojawi się/)).toBeInTheDocument();
   expect(await screen.findByRole("link", { name: "Zaloguj się" })).toHaveAttribute(
     "href",
-    "#konto",
+    `#konto?round=${newerId}`,
   );
 
   fireEvent.change(selector, { target: { value: olderId } });
@@ -126,6 +133,31 @@ it("opens the latest round by number and keeps fixtures grouped by their Polish 
   expect(screen.getByRole("article", { name: "Arsenal — Inter" })).toBeInTheDocument();
   expect(screen.queryByText(/Mecz finałowy pojawi się/)).not.toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("opens a shared older round and provides a manual share link when clipboard access fails", async () => {
+  const href = `/?season=${season.code}#typy?round=${olderId}`;
+  window.history.replaceState(null, "", href);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === sessionPath)
+        return Response.json({ authenticated: false, player: null, csrfToken: "guest-csrf" });
+      return Response.json(publishedRounds());
+    }),
+  );
+
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+
+  expect(await screen.findByRole("combobox", { name: "Wybierz rundę" })).toHaveValue(olderId);
+  expect(await screen.findByRole("link", { name: "Zaloguj się" })).toHaveAttribute(
+    "href",
+    `#konto?round=${olderId}`,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Kopiuj link do rundy" }));
+  expect(await screen.findByRole("textbox", { name: "Skopiuj link ręcznie" })).toHaveValue(
+    new URL(href, window.location.origin).href,
+  );
 });
 
 function editableRounds() {
@@ -144,6 +176,42 @@ function editableRounds() {
   published.rounds[1].matches.push(scheduled(fixture(4, "2025-04-30T19:00:00Z", "Milan")));
   return published;
 }
+
+it("starts on all days when switching between previously loaded rounds that share a date", async () => {
+  const rounds = editableRounds();
+  rounds.rounds[0].matches = [
+    fixture(1, "2025-04-29T19:00:00Z", "Arsenal"),
+    fixture(5, "2025-04-30T19:00:00Z", "Monaco"),
+  ];
+  const fetchMock = vi.fn(async (path: string) => {
+    if (path === sessionPath) {
+      return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+    }
+    if (path === apiPath) return Response.json(rounds);
+    return Response.json({ predictions: [], serverNow });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+
+  const selector = await screen.findByRole("combobox", { name: "Wybierz rundę" });
+  await screen.findByRole("form", { name: "Typy w kolejce" });
+  fireEvent.change(selector, { target: { value: olderId } });
+  await screen.findByRole("form", { name: "Typy w kolejce" });
+  fireEvent.change(selector, { target: { value: newerId } });
+
+  const days = await screen.findByRole("combobox", { name: "Dzień meczowy" });
+  fireEvent.keyDown(days, { key: "ArrowDown" });
+  const day = await screen.findByRole("option", { name: /29 kwietnia 2025/ });
+  fireEvent.click(day);
+  expect(days).toHaveTextContent(/29 kwietnia 2025/);
+  expect(screen.queryByRole("article", { name: "Barcelona — Inter" })).not.toBeInTheDocument();
+
+  fireEvent.change(selector, { target: { value: olderId } });
+  expect(await screen.findByRole("article", { name: "Monaco — Inter" })).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Dzień meczowy" })).toHaveTextContent(
+    "Wszystkie dni",
+  );
+});
 
 it("shows the round's revealed outcome counts without fetching data for each card", async () => {
   const rounds = editableRounds();
@@ -350,8 +418,20 @@ it("overwrites ready changes in one request and preserves a newer draft and the 
       headers: expect.objectContaining({ "X-CSRF-TOKEN": "player-csrf" }),
       body: JSON.stringify({
         predictions: [
-          { matchId: bayern.id, homeGoals: 3, awayGoals: 1 },
-          { matchId: barcelona.id, homeGoals: 2, awayGoals: 0 },
+          {
+            matchId: bayern.id,
+            homeGoals: 3,
+            awayGoals: 1,
+            homeTeamId: bayern.homeTeam.id,
+            awayTeamId: bayern.awayTeam.id,
+          },
+          {
+            matchId: barcelona.id,
+            homeGoals: 2,
+            awayGoals: 0,
+            homeTeamId: barcelona.homeTeam.id,
+            awayTeamId: barcelona.awayTeam.id,
+          },
         ],
       }),
     }),
@@ -372,6 +452,90 @@ it("overwrites ready changes in one request and preserves a newer draft and the 
   expect(locked.getByText("1 : 0")).toBeInTheDocument();
   expect(locked.getByText("Mecz został zamknięty przed zapisaniem zmian.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toBeEnabled();
+});
+
+it("refreshes a corrected matchup, keeps the old pick visible and requires a newly entered score", async () => {
+  const original = editableRounds();
+  const corrected = editableRounds();
+  const [bayern] = original.rounds[1].matches;
+  const [newMatch] = corrected.rounds[1].matches;
+  newMatch.homeTeam = {
+    ...newMatch.homeTeam,
+    id: "50000000-0000-0000-0000-000000000009",
+    name: "Dortmund",
+  };
+  const stored = {
+    matchId: bayern.id,
+    homeGoals: 2,
+    awayGoals: 1,
+    points: null,
+    homeTeamId: bayern.homeTeam.id,
+    awayTeamId: bayern.awayTeam.id,
+  };
+  let changed = false;
+  const fetchMock = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path === sessionPath)
+      return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+    if (path === apiPath) return Response.json(changed ? corrected : original);
+    if (options?.method === "POST") {
+      if (changed)
+        return Response.json({
+          saved: [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1 }],
+          rejected: [],
+          serverNow,
+        });
+      changed = true;
+      return Response.json({
+        saved: [],
+        rejected: [{ matchId: bayern.id, reason: "PARTICIPANTS_CHANGED" }],
+        serverNow,
+      });
+    }
+    return Response.json({
+      predictions: [{ ...stored, requiresConfirmation: changed }],
+      serverNow,
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+
+  const previous = await screen.findByRole("textbox", { name: /^Gole: Bayern/ });
+  expect(previous).toHaveValue("2");
+  fireEvent.change(previous, { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+
+  const revised = await screen.findByRole("article", { name: "Dortmund — Inter" });
+  const home = within(revised).getByRole("textbox", { name: /^Gole: Dortmund/ });
+  const away = within(revised).getByRole("textbox", { name: /^Gole: Inter/ });
+  expect(home).toHaveValue("");
+  expect(away).toHaveValue("");
+  expect(
+    await within(revised).findByText(/Poprzedni typ dla wcześniejszych drużyn to 2 : 1/),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Zapisz typy" })).toBeDisabled();
+
+  fireEvent.change(home, { target: { value: "2" } });
+  fireEvent.change(away, { target: { value: "1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+
+  expect(await within(revised).findByText("Typ zapisany")).toBeVisible();
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    predictionsPath,
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({
+        predictions: [
+          {
+            matchId: newMatch.id,
+            homeGoals: 2,
+            awayGoals: 1,
+            homeTeamId: newMatch.homeTeam.id,
+            awayTeamId: newMatch.awayTeam.id,
+          },
+        ],
+      }),
+    }),
+  );
 });
 
 it("reloads the stored scores after a lost save response and keeps a newer edit", async () => {

@@ -34,6 +34,7 @@ import pl.lmuml.player.PlayerUserDetailsService;
 class PlayerSecurityConfiguration {
 
     static final String PLAYER_PATH = "/api/v1/player";
+    private static final String PUBLIC_ROUND_RECAP_PATH = "/api/v1/seasons/*/round-recap";
 
     @Bean
     PasswordEncoder playerPasswordEncoder() {
@@ -45,12 +46,14 @@ class PlayerSecurityConfiguration {
             @Value("${lmuml.player.enabled:false}") boolean enabled,
             ObjectProvider<PlayerUserDetailsService> users, ObjectProvider<PlayerAccounts> accounts,
             @Qualifier("playerPasswordEncoder") PasswordEncoder playerPasswordEncoder) throws Exception {
-        http.securityMatcher(PLAYER_PATH, PLAYER_PATH + "/**")
+        http.securityMatcher(PLAYER_PATH, PLAYER_PATH + "/**", PUBLIC_ROUND_RECAP_PATH)
                 .requestCache(AbstractHttpConfigurer::disable);
 
         if (!enabled) {
             return http.csrf(AbstractHttpConfigurer::disable)
-                    .authorizeHttpRequests(requests -> requests.anyRequest().denyAll())
+                    .authorizeHttpRequests(requests -> requests
+                            .requestMatchers(HttpMethod.GET, PUBLIC_ROUND_RECAP_PATH).permitAll()
+                            .anyRequest().denyAll())
                     .exceptionHandling(exceptions -> exceptions
                             .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.NOT_FOUND))
                             .accessDeniedHandler((request, response, failure) ->
@@ -79,6 +82,7 @@ class PlayerSecurityConfiguration {
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, PLAYER_PATH + "/session",
                                 PLAYER_PATH + "/seasons/*/ranking",
+                                PUBLIC_ROUND_RECAP_PATH,
                                 PLAYER_PATH + "/betting-rounds/*/players-predictions").permitAll()
                         .requestMatchers(HttpMethod.POST, PLAYER_PATH + "/login", PLAYER_PATH + "/register",
                                 PLAYER_PATH + "/password-reset/request", PLAYER_PATH + "/password-reset/confirm").permitAll()

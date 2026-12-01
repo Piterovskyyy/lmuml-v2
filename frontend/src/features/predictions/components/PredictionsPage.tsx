@@ -2,7 +2,9 @@ import { useState } from "react";
 import { m } from "motion/react";
 import { CalendarDays, Check, FlaskConical, LockKeyhole, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { demoRounds, type DemoRound, type DemoScenarioId } from "../model/demo-round";
+import { MatchState } from "@/features/matches/model/match-status";
+import { DemoScenario, demoRounds, type DemoMatch, type DemoRound } from "../model/demo-round";
+import { formatPredictionMatchCount, predictionCopy } from "../model/prediction-copy";
 import {
   draftChanged,
   draftFromScore,
@@ -14,7 +16,7 @@ import { PredictionCard } from "./PredictionCard";
 import { RoundSummary } from "./RoundSummary";
 import "../predictions.css";
 
-function initialEntries(): Record<DemoScenarioId, Record<string, PredictionEntry>> {
+function initialEntries(): Record<DemoScenario, Record<string, PredictionEntry>> {
   const entriesFor = (round: DemoRound) =>
     Object.fromEntries(
       round.matches.map((match) => [
@@ -23,29 +25,36 @@ function initialEntries(): Record<DemoScenarioId, Record<string, PredictionEntry
       ]),
     );
   return {
-    before: entriesFor(demoRounds.before),
-    live: entriesFor(demoRounds.live),
-    finished: entriesFor(demoRounds.finished),
+    [DemoScenario.Before]: entriesFor(demoRounds[DemoScenario.Before]),
+    [DemoScenario.Live]: entriesFor(demoRounds[DemoScenario.Live]),
+    [DemoScenario.Finished]: entriesFor(demoRounds[DemoScenario.Finished]),
   };
 }
 
-const scenarios: { id: DemoScenarioId; label: string }[] = [
-  { id: "before", label: "Przed meczami" },
-  { id: "live", label: "W trakcie" },
-  { id: "finished", label: "Po meczach" },
-];
-const matchStatus = { open: "Zaplanowany", live: "W trakcie", finished: "Zakończony" };
+const scenarios = Object.values(DemoScenario).map((scenario) => demoRounds[scenario]);
+
+const scenarioDescriptions = {
+  [DemoScenario.Before]: "Wpisz wyniki wybranych meczów i zapisz gotowe typy razem.",
+  [DemoScenario.Live]: "Rozpoczęte mecze są zamknięte. Późniejsze nadal możesz typować.",
+  [DemoScenario.Finished]: "Twoje typy i przykładowe wyniki po 90 minutach.",
+} satisfies Record<DemoScenario, string>;
+
+const matchStatus = {
+  [MatchState.Scheduled]: "Zaplanowany",
+  [MatchState.Live]: "W trakcie",
+  [MatchState.Finished]: "Zakończony",
+} satisfies Record<DemoMatch["state"], string>;
 
 export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
-  const [scenario, setScenario] = useState<DemoScenarioId>("before");
+  const [scenario, setScenario] = useState(DemoScenario.Before);
   const [entries, setEntries] = useState(initialEntries);
   const [announcement, setAnnouncement] = useState("");
   const round = demoRounds[scenario];
   const roundEntries = entries[scenario];
-  const openCount = round.matches.filter((match) => match.state === "open").length;
+  const openCount = round.matches.filter((match) => match.state === MatchState.Scheduled).length;
   const changedMatches = round.matches.filter((match) => {
     const entry = roundEntries[match.id];
-    return match.state === "open" && draftChanged(entry.draft, entry.saved);
+    return match.state === MatchState.Scheduled && draftChanged(entry.draft, entry.saved);
   });
   const readyEntries = changedMatches.flatMap(({ id }) => {
     const score = scoreFromDraft(roundEntries[id].draft);
@@ -126,8 +135,8 @@ export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
         </div>
         <div className="round-heading-label">
           <span>Runda</span>
-          <strong>4</strong>
-          <span>6 meczów · Wynik po 90 min</span>
+          <strong>{round.number}</strong>
+          <span>{formatPredictionMatchCount(round.matches.length)} · Wynik po 90 min</span>
         </div>
       </m.div>
       <div className="predictions-layout">
@@ -135,13 +144,7 @@ export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
           <div className="prediction-list-heading">
             <div>
               <h2 id="round-matches-heading">{round.label}</h2>
-              <p>
-                {scenario === "before"
-                  ? "Wpisz wyniki wybranych meczów i zapisz gotowe typy razem."
-                  : scenario === "live"
-                    ? "Rozpoczęte mecze są zamknięte. Późniejsze nadal możesz typować."
-                    : "Twoje typy i przykładowe wyniki po 90 minutach."}
-              </p>
+              <p>{scenarioDescriptions[scenario]}</p>
             </div>
             <span className="prediction-round-state">
               {openCount ? (
@@ -149,7 +152,7 @@ export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
               ) : (
                 <LockKeyhole aria-hidden="true" size={15} />
               )}
-              {openCount ? `${openCount} do typowania` : "Typowanie zamknięte"}
+              {openCount ? `${openCount} do typowania` : predictionCopy.closed}
             </span>
           </div>
           <div className="prediction-date">
@@ -172,13 +175,13 @@ export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
                   <p role="status">
                     {announcement ||
                       (readyEntries.length
-                        ? `Gotowe do zapisania: ${readyEntries.length}.`
+                        ? predictionCopy.readyToSave(readyEntries.length)
                         : "Brak typów do zapisania.")}
                     {incompleteCount > 0 && " Niepełne typy zostają w szkicu."}
                   </p>
                 </div>
                 <Button type="submit" disabled={!readyEntries.length}>
-                  <Check aria-hidden="true" /> Zapisz typy
+                  <Check aria-hidden="true" /> {predictionCopy.save}
                   {readyEntries.length > 0 && ` (${readyEntries.length})`}
                 </Button>
               </div>
@@ -192,12 +195,12 @@ export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
                     context: [match.tournamentRound, match.venueCity],
                     statusLabel:
                       matchStatus[match.state] +
-                      (match.state === "live" && match.elapsedMinutes !== null
+                      (match.state === MatchState.Live && match.elapsedMinutes !== null
                         ? ` · ${match.elapsedMinutes}′`
                         : ""),
-                    scoreLabel: match.state === "finished" ? "Po 90 min" : "Wynik na żywo",
+                    scoreLabel: match.state === MatchState.Finished ? "Po 90 min" : "Wynik na żywo",
                   }}
-                  editable={match.state === "open"}
+                  editable={match.state === MatchState.Scheduled}
                   entry={roundEntries[match.id]}
                   onChange={(draft) => updateDraft(match.id, draft)}
                   savedLabel="Zapisany w podglądzie"

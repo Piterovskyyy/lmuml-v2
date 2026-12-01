@@ -12,6 +12,10 @@ const roundId = "50000000-0000-0000-0000-000000000001";
 const matchId = "30000000-0000-0000-0000-000000000001";
 const predictionsPath = `/betting-rounds/${roundId}/predictions`;
 const prediction = { matchId, homeGoals: 2, awayGoals: 1 };
+const participants = {
+  homeTeamId: "20000000-0000-0000-0000-000000000001",
+  awayTeamId: "20000000-0000-0000-0000-000000000002",
+};
 const playerDisplayName = "Test wdrożenia";
 
 async function request(
@@ -199,7 +203,7 @@ export async function saveRehearsalPrediction(origin) {
       "X-CSRF-TOKEN": authenticatedToken,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ predictions: [prediction] }),
+    body: JSON.stringify({ predictions: [{ ...prediction, ...participants }] }),
   }).then((response) => response.json());
   assert.deepEqual(save.saved, [prediction], "Nie zapisano typu 2:1");
   const read = await playerRequest(predictionsPath).then((response) =>
@@ -210,6 +214,8 @@ export async function saveRehearsalPrediction(origin) {
   );
   assert.equal(stored?.homeGoals, prediction.homeGoals);
   assert.equal(stored?.awayGoals, prediction.awayGoals);
+  assert.equal(stored?.homeTeamId, participants.homeTeamId);
+  assert.equal(stored?.awayTeamId, participants.awayTeamId);
 
   await logoutPlayer(playerRequest, authenticatedToken);
   return credentials;
@@ -227,7 +233,7 @@ export async function readRehearsalProgress(origin, credentials) {
   );
   assert.deepEqual(
     predictions.find((candidate) => candidate.matchId === matchId),
-    { ...prediction, points: 10 },
+    { ...prediction, ...participants, points: 10 },
     "Brak rozliczonego typu 2:1 wartego 10 punktów",
   );
   const ranking = await playerRequest(`/seasons/${seasonCode}/ranking`).then(

@@ -121,8 +121,8 @@ SELECT ('60000000-0000-0000-0000-' || lpad(number::text, 12, '0'))::uuid,
 FROM (VALUES (1, 'Maja z Trybun'), (2, 'Iga Gol'), (3, 'Aleks Trener'),
              (4, 'Kuba z Ławki'), (5, 'Hania Gwizdek'), (6, 'Leon Futbol')) AS players(number, name);
 
-INSERT INTO lmuml.player_predictions (player_id, match_id, home_goals, away_goals)
-SELECT player.id, match.id,
+INSERT INTO lmuml.player_predictions (player_id, match_id, home_team_id, away_team_id, home_goals, away_goals)
+SELECT player.id, match.id, match.home_team_id, match.away_team_id,
        CASE WHEN player.email = 'demo-1@example.test' THEN match.home_goals
             ELSE (match.api_football_id + player.number) % 4 END,
        CASE WHEN player.email = 'demo-1@example.test' THEN match.away_goals

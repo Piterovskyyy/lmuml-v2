@@ -52,6 +52,10 @@ Kolejki są uporządkowane od najwyższego numeru. Mecze w kolejce są uporządk
 
 `GET /api/v1/player/betting-rounds/{roundId}/predictions` zwraca zapisane typy zalogowanego gracza, `serverNow` i zbiorczy `outcomeCounts`. Każdy wpis rozkładu zawiera `matchId` oraz liczbę wskazań na gospodarzy (`home`), remis (`draw`) i gości (`away`).
 
+Własny typ zawiera zapisane `homeTeamId` i `awayTeamId`. Jeśli para w katalogu się zmieniła, wpis zachowuje wcześniejszy wynik, zwraca `requiresConfirmation: true` i `points: null`. Taki zapis jest dostępny dla właściciela. Ranking, statystyki, podsumowanie, typy innych graczy i rozkład 1/X/2 go pomijają.
+
+`POST /api/v1/player/betting-rounds/{roundId}/predictions` wymaga `matchId`, `homeTeamId`, `awayTeamId`, `homeGoals` i `awayGoals` dla każdego typu. Identyfikatory tworzą uporządkowaną parę z listy meczów. Gdy para otwartego meczu się zmieniła, odpowiedź `rejected` zwraca `PARTICIPANTS_CHANGED` dla tego meczu. Pozostałe poprawne typy są zapisywane. Po odświeżeniu terminarza gracz może ponownie wpisać wynik do terminu zamknięcia.
+
 Rozkład obejmuje mecze z opublikowanej rundy, które spełniają regułę ujawnienia stosowaną w „Typach graczy” i mają co najmniej jeden zapisany typ. Frontend pobiera te liczby razem z własnymi typami.
 
 Podczas meczu typ może zawierać `provisionalPoints`, czyli podgląd punktów wyliczony na podstawie bieżącego rezultatu. Pole `points` zawiera rozliczone punkty.
@@ -127,6 +131,12 @@ Publiczny `GET /api/v1/seasons/{seasonCode}/prediction-statistics` zwraca `seaso
 `GET /api/v1/player/seasons/{seasonCode}/statistics` wymaga sesji i odczytuje tylko jej gracza. Zwraca `seasonName`, `totals` z `points`, `settledPredictions`, `exactScores` i `correctOutcomes`, oraz `rounds`. Każda rozliczona runda ma `id`, `number`, `name` i te same cztery miary. Rundy są uporządkowane według numeru, a sezon bez rozliczonych typów gracza ma zerowe sumy i pustą listę.
 
 Oba odczyty używają [reguły punktacji](../decisions/0007-prediction-score-and-deadline.md) i rozliczają tylko mecze znanego terminu, który już upłynął. Pokazują dane bieżącego importu z `Cache-Control: no-store`. Kod sezonu w nieprawidłowym formacie daje 400, brak sezonu 404. Prywatny odczyt bez sesji daje 401.
+
+## Podsumowanie rundy
+
+`GET /api/v1/seasons/{seasonCode}/round-recap` zwraca `{ "recap": null }`, jeśli żadna opublikowana runda sezonu nie ma kompletu rozliczalnych spotkań. W przeciwnym razie `recap` zawiera jej `round` (`id`, `number`, `name`), zwycięzców `winners` (`displayName`, `points`) oraz `biggestClimbers` (`displayName`, `placesGained`). Awans porównuje klasyfikację sezonu przed uwzględnieniem rundy i po niej. Gracze bez wcześniejszego miejsca nie mają obliczanego awansu. Pełne remisy obejmują wszystkich współzwycięzców i graczy z równym największym awansem.
+
+`personal` zwraca `points` i `bestMatch` (`matchId`, `homeTeamName`, `awayTeamName`, `points`) dla bieżącego gracza z rozliczonym typem. Dla gości albo graczy bez rozliczonego typu ma wartość `null`. Odpowiedź jest oznaczona `Cache-Control: no-store` i `Vary: Cookie`. Nieznany sezon zwraca `404`.
 
 ## Model odpowiedzi dla Reacta
 

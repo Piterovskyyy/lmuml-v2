@@ -1,20 +1,20 @@
 package pl.lmuml.player;
 
+import java.util.List;
 import java.util.Optional;
 
 final class PredictionScoring {
+
+    static final List<String> SETTLED_STATUS_CODES = List.of("FT", "AET", "PEN");
 
     private PredictionScoring() {}
 
     static Optional<Settlement> settle(int predictedHome, int predictedAway, String status,
             Integer actualHome, Integer actualAway) {
-        if (actualHome == null || actualAway == null) {
+        if (actualHome == null || actualAway == null || status == null || !SETTLED_STATUS_CODES.contains(status)) {
             return Optional.empty();
         }
-        return switch (status) {
-            case "FT", "AET", "PEN" -> Optional.of(settlement(predictedHome, predictedAway, actualHome, actualAway));
-            case null, default -> Optional.empty();
-        };
+        return Optional.of(settlement(predictedHome, predictedAway, actualHome, actualAway));
     }
 
     static long points(int predictedHome, int predictedAway, int actualHome, int actualAway) {

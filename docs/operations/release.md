@@ -32,3 +32,5 @@ Use the `@sha256:…` references from the manifest to pull the pair. Keep the ma
 Publishing ends at the registry and manifest. Deployment is a separate operation covered by the [deployment plan](deployment-plan.md). The web image defaults to Caddy with a local certificate authority. Public HTTPS requires the target proxy and certificate configuration.
 
 An image rollback can restore the previous backend and frontend when that backend supports the current database schema. Applied Flyway migrations and player writes remain in place. Rehearse schema compatibility and database recovery separately before relying on either procedure.
+
+V26 requires the matching backend and frontend for prediction writes. The updated client submits both team IDs, and the backend persists them with the pick. Treat a rollback to a pre-V26 writer as a database recovery scenario and account for predictions recorded after migration.

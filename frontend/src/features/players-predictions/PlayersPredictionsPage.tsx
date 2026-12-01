@@ -1,21 +1,28 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { RefreshCw, Search, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PlayerAccountError } from "@/features/account/api/player-account";
 import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
-import { fetchPlayersPredictions, type PlayersPredictions } from "./api/players-predictions";
+import { predictionCopy } from "@/features/predictions/model/prediction-copy";
+import { commonCopy } from "@/lib/common-copy";
+import { normalizedSearch } from "@/lib/normalize-search";
+import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
+import { PlayersPredictionsReadStatus, usePlayersPredictions } from "./api/use-players-predictions";
 import { MatchPredictionDistributions } from "./components/MatchPredictionDistributions";
 import { PlayerPredictionsCard } from "./components/PlayerPredictionsCard";
 import "./players-predictions.css";
 
-type ReadState = {
-  roundId: string;
-  status: "loading" | "ready" | "error" | "unavailable" | "missing";
-  data?: PlayersPredictions;
-};
+enum PlayersPredictionsView {
+  Players = "players",
+  Matches = "matches",
+}
+
+const viewLabels = {
+  [PlayersPredictionsView.Players]: "Według gracza",
+  [PlayersPredictionsView.Matches]: "Rozkład typów",
+} satisfies Record<PlayersPredictionsView, string>;
 
 const refreshStates = new Set([
   MatchState.Scheduled,
@@ -25,15 +32,6 @@ const refreshStates = new Set([
   MatchState.Finished,
   MatchState.Awarded,
 ]);
-
-function normalizedSearch(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/ł/gi, "l")
-    .toLowerCase()
-    .trim();
-}
 
 export function PlayersPredictionsPage({
   seasonCode,
@@ -54,48 +52,18 @@ export function PlayersPredictionsPage({
   } = usePublishedRounds(seasonCode);
   const [selectedRoundId, setSelectedRoundId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<"players" | "matches">("players");
+  const [view, setView] = useState(PlayersPredictionsView.Players);
   const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<ReadState>();
   const rounds = season?.rounds ?? [];
   const round = rounds.find(({ id }) => id === selectedRoundId) ?? rounds[0];
-  const roundId = round?.id;
-  const current = state?.roundId === roundId ? state : undefined;
+  const { current, reload: reloadPicks } = usePlayersPredictions(round?.id);
   const data = current?.data;
-
-  useEffect(() => {
-    if (!roundId) return;
-    const controller = new AbortController();
-    setState((previous) => ({
-      roundId,
-      status: "loading",
-      data: previous?.roundId === roundId ? previous.data : undefined,
-    }));
-    void fetchPlayersPredictions(roundId, controller.signal).then(
-      (received) => {
-        if (!controller.signal.aborted) setState({ roundId, status: "ready", data: received });
-      },
-      (error: unknown) => {
-        if (controller.signal.aborted) return;
-        const status = error instanceof PlayerAccountError ? error.status : undefined;
-        if (status === 401 || status === 403) setState({ roundId, status: "unavailable" });
-        else if (status === 400 || status === 404) setState({ roundId, status: "missing" });
-        else
-          setState((previous) => ({
-            roundId,
-            status: "error",
-            data: previous?.roundId === roundId ? previous.data : undefined,
-          }));
-      },
-    );
-    return () => controller.abort();
-  }, [roundId, attempt]);
+  const loading = current?.status === PlayersPredictionsReadStatus.Loading;
 
   function refresh() {
-    if (current?.status === "loading") return;
+    if (loading) return;
     reloadRounds();
-    setAttempt((value) => value + 1);
+    reloadPicks();
   }
 
   const kickoffs = useMemo(
@@ -106,12 +74,12 @@ export function PlayersPredictionsPage({
     [round],
   );
   useMatchdayRefresh(kickoffs, refresh, {
-    enabled: Boolean(data) && current?.status !== "loading",
+    enabled: Boolean(data) && !loading,
   });
-  const normalizedQuery = normalizedSearch(query);
+  const normalizedQuery = normalizedSearch(query.trim());
   const players =
     data?.players.filter(({ displayName }) =>
-      normalizedSearch(displayName).includes(normalizedQuery),
+      normalizedSearch(displayName.trim()).includes(normalizedQuery),
     ) ?? [];
 
   return (
@@ -125,7 +93,7 @@ export function PlayersPredictionsPage({
           <UsersRound aria-hidden="true" />
         </span>
         <div>
-          <h1 id="players-predictions-heading">Typy graczy</h1>
+          <h1 id="players-predictions-heading">{PLAYER_PAGES[AppPage.PlayerPredictions].label}</h1>
           <p>{season?.season.name ?? "Porównaj typy w swojej rundzie."}</p>
         </div>
       </header>
@@ -133,7 +101,7 @@ export function PlayersPredictionsPage({
 
       {loadingRounds && !season && (
         <p className="shared-predictions-message" role="status">
-          Wczytuję rundy…
+          {predictionCopy.loadingRounds}
         </p>
       )}
       {roundsFailed && (
@@ -146,7 +114,7 @@ export function PlayersPredictionsPage({
                 : "Nie udało się wczytać rund."}
           </p>
           <Button variant="outline" onClick={reloadRounds}>
-            Spróbuj ponownie
+            {commonCopy.retry}
           </Button>
         </div>
       )}
@@ -159,7 +127,7 @@ export function PlayersPredictionsPage({
         <>
           <div className="players-predictions-controls">
             <div>
-              <label htmlFor={roundSelectId}>Wybierz rundę</label>
+              <label htmlFor={roundSelectId}>{predictionCopy.selectRound}</label>
               <select
                 id={roundSelectId}
                 value={round.id}
@@ -172,33 +140,29 @@ export function PlayersPredictionsPage({
                 ))}
               </select>
             </div>
-            <Button
-              variant="outline"
-              aria-disabled={current?.status === "loading"}
-              onClick={refresh}
-            >
-              <RefreshCw aria-hidden="true" size={17} /> Odśwież
+            <Button variant="outline" aria-disabled={loading} onClick={refresh}>
+              <RefreshCw aria-hidden="true" size={17} /> {commonCopy.refresh}
             </Button>
           </div>
-          {(!current || (current.status === "loading" && !data)) && (
+          {(!current || (loading && !data)) && (
             <p className="shared-predictions-message" role="status">
               Wczytuję typy graczy…
             </p>
           )}
-          {current?.status === "unavailable" && (
+          {current?.status === PlayersPredictionsReadStatus.Unavailable && (
             <div className="shared-predictions-message">
               <p role="alert">Typy graczy są chwilowo niedostępne.</p>
               <Button variant="outline" onClick={refresh}>
-                Spróbuj ponownie
+                {commonCopy.retry}
               </Button>
             </div>
           )}
-          {current?.status === "missing" && (
+          {current?.status === PlayersPredictionsReadStatus.Missing && (
             <p className="shared-predictions-message" role="alert">
               Ta runda jest niedostępna. Wybierz inną rundę.
             </p>
           )}
-          {current?.status === "error" && (
+          {current?.status === PlayersPredictionsReadStatus.Error && (
             <div className="shared-predictions-message">
               <p role="alert">
                 {data
@@ -206,7 +170,7 @@ export function PlayersPredictionsPage({
                   : "Nie udało się wczytać typów graczy."}
               </p>
               <Button variant="outline" onClick={refresh}>
-                Spróbuj ponownie
+                {commonCopy.retry}
               </Button>
             </div>
           )}
@@ -218,29 +182,29 @@ export function PlayersPredictionsPage({
             >
               <Button
                 type="button"
-                variant={view === "players" ? "default" : "outline"}
-                aria-pressed={view === "players"}
-                onClick={() => setView("players")}
+                variant={view === PlayersPredictionsView.Players ? "default" : "outline"}
+                aria-pressed={view === PlayersPredictionsView.Players}
+                onClick={() => setView(PlayersPredictionsView.Players)}
               >
-                Według gracza
+                {viewLabels[PlayersPredictionsView.Players]}
               </Button>
               <Button
                 type="button"
-                variant={view === "matches" ? "default" : "outline"}
-                aria-pressed={view === "matches"}
-                onClick={() => setView("matches")}
+                variant={view === PlayersPredictionsView.Matches ? "default" : "outline"}
+                aria-pressed={view === PlayersPredictionsView.Matches}
+                onClick={() => setView(PlayersPredictionsView.Matches)}
               >
-                Rozkład typów
+                {viewLabels[PlayersPredictionsView.Matches]}
               </Button>
             </div>
           )}
-          {data && view === "matches" && (
+          {data && view === PlayersPredictionsView.Matches && (
             <MatchPredictionDistributions matches={round.matches} data={data} />
           )}
-          {data && view === "players" && (
+          {data && view === PlayersPredictionsView.Players && (
             <>
               <div className="players-predictions-search">
-                <label htmlFor={searchId}>Szukaj gracza</label>
+                <label htmlFor={searchId}>{commonCopy.playerSearchLabel}</label>
                 <div>
                   <Search aria-hidden="true" size={18} />
                   <Input
@@ -248,7 +212,7 @@ export function PlayersPredictionsPage({
                     type="search"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Wpisz nazwę gracza"
+                    placeholder={commonCopy.playerSearchPlaceholder}
                   />
                 </div>
               </div>
@@ -262,12 +226,13 @@ export function PlayersPredictionsPage({
                     : "Nie znaleziono gracza o tej nazwie."}
                 </p>
               )}
-              <div className="shared-players-list" aria-busy={current?.status === "loading"}>
+              <div className="shared-players-list" aria-busy={loading}>
                 {players.map((player) => (
                   <PlayerPredictionsCard
                     key={player.id}
                     player={player}
                     matches={round.matches}
+                    seasonCode={seasonCode}
                     serverNow={data.serverNow}
                     expanded={expandedPlayerId === player.id}
                     detailsId={`${playerDetailsId}-${player.id}`}
