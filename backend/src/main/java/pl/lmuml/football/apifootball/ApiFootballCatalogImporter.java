@@ -21,15 +21,25 @@ final class ApiFootballCatalogImporter {
     }
 
     ImportResult importSnapshots(ApiFootballSnapshot leagues, ApiFootballSnapshot fixtures) {
-        ApiFootballImportBatch batch = mapper.map(leagues, fixtures);
+        return importPrepared(prepare(leagues, fixtures));
+    }
+
+    PreparedCatalog prepare(ApiFootballSnapshot leagues, ApiFootballSnapshot fixtures) {
+        return new PreparedCatalog(leagues, fixtures, mapper.map(leagues, fixtures));
+    }
+
+    ImportResult importPrepared(PreparedCatalog prepared) {
         return transaction.execute(status -> {
             // Consistent lock order and rejection of stale input before catalog writes.
-            snapshots.save(leagues);
-            snapshots.save(fixtures);
+            snapshots.save(prepared.leagues());
+            snapshots.save(prepared.fixtures());
+            var batch = prepared.batch();
             catalog.write(batch);
             return new ImportResult(1, 1, batch.teams().size(), batch.matches().size());
         });
     }
+
+    record PreparedCatalog(ApiFootballSnapshot leagues, ApiFootballSnapshot fixtures, ApiFootballImportBatch batch) {}
 
     record ImportResult(int competitions, int seasons, int teams, int matches) {}
 }

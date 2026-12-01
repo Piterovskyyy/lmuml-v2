@@ -20,6 +20,8 @@ public final class ManualSeasonSyncStore {
             """;
     private static final String WORKER_AVAILABLE =
             "b.worker_seen_at >= statement_timestamp() - interval '2 minutes'";
+    private static final String CLAIM_STILL_ACTIVE =
+            "started_at >= statement_timestamp() - interval '10 minutes'";
     private static final String UTC_DAY = "(statement_timestamp() AT TIME ZONE 'UTC')::date";
     private static final int DAILY_REQUEST_LIMIT = 4;
 
@@ -93,9 +95,9 @@ public final class ManualSeasonSyncStore {
     private void expireAbandonedRequests() {
         jdbc.sql("""
                 UPDATE lmuml.manual_season_sync_requests SET state = 'FAILED', finished_at = statement_timestamp()
-                WHERE (state = 'RUNNING' AND started_at < statement_timestamp() - interval '10 minutes')
+                WHERE (state = 'RUNNING' AND NOT (%s))
                    OR (state = 'QUEUED' AND requested_at < statement_timestamp() - interval '5 minutes')
-                """).update();
+                """.formatted(CLAIM_STILL_ACTIVE)).update();
     }
 
     private Optional<Job> reserve(Candidate candidate) {
@@ -121,11 +123,38 @@ public final class ManualSeasonSyncStore {
         return Optional.of(job);
     }
 
-    public void complete(Job job, State state) {
-        jdbc.sql("""
+    public boolean completeImport(Job job, Runnable writeImport) {
+        return Boolean.TRUE.equals(transaction.execute(status -> {
+            var claim = jdbc.sql("""
+                    SELECT request_id FROM lmuml.manual_season_sync_requests
+                    WHERE request_id = :id AND state = 'RUNNING' AND %s
+                    FOR NO KEY UPDATE
+                    """.formatted(CLAIM_STILL_ACTIVE))
+                    .param("id", job.id()).query(UUID.class).optional();
+            if (claim.isEmpty()) return false;
+
+            // Hold the claim until the importer and its success status commit together.
+            writeImport.run();
+            if (finish(job, State.SUCCEEDED) != 1) {
+                throw new IllegalStateException("The manual synchronization claim expired during its import.");
+            }
+            return true;
+        }));
+    }
+
+    public void completeWithoutImport(Job job, State state) {
+        if (state != State.FAILED && state != State.LIMITED) {
+            throw new IllegalArgumentException("Only failure and quota outcomes may finish without an import.");
+        }
+        finish(job, state);
+    }
+
+    private int finish(Job job, State state) {
+        return jdbc.sql("""
                 UPDATE lmuml.manual_season_sync_requests SET state = :state, finished_at = statement_timestamp()
                 WHERE request_id = :id AND state = 'RUNNING'
-                """).param("state", state.name()).param("id", job.id()).update();
+                  AND (:state <> 'SUCCEEDED' OR %s)
+                """.formatted(CLAIM_STILL_ACTIVE)).param("state", state.name()).param("id", job.id()).update();
     }
 
     public enum Kind {
