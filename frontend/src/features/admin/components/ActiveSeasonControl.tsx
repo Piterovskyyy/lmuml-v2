@@ -44,7 +44,6 @@ export function ActiveSeasonControl({
     setError("");
     try {
       const result = await adminApi.setActiveSeason(csrfToken, season.code);
-      if (result.seasonCode !== season.code) throw new Error("Unexpected active season");
       setActiveCode(result.seasonCode);
     } catch (failure) {
       if (isAdminSessionError(failure)) {

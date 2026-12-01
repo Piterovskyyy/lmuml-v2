@@ -270,6 +270,26 @@ describe("App navigation", () => {
     expect(window.location.hash).toBe("#ranking");
   });
 
+  it("keeps focus on the active page when the season loads after using the skip link", async () => {
+    window.history.replaceState(null, "", "/#ranking");
+    let resolveSeason: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSeason = resolve;
+      }),
+    );
+    render(<App />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Wczytuję sezon");
+    fireEvent.click(screen.getByRole("link", { name: "Przejdź do treści" }));
+    expect(screen.getByRole("main")).toHaveFocus();
+
+    resolveSeason(Response.json({ seasonCode: "liga-2026" }));
+    await screen.findByRole("heading", { name: "Ranking testowy" });
+    expect(screen.getByRole("main")).toHaveFocus();
+    expect(window.location.hash).toBe("#ranking");
+  });
+
   it("keeps readability settings across navigation", async () => {
     render(<App />);
     await screen.findByText("api-football-2-2024");

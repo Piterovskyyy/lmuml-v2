@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { ClipboardCopy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { commonCopy } from "@/lib/common-copy";
 import type { PlayerRanking, RankingScope } from "@/features/ranking/api/player-ranking";
 import { RankingScopeSelect } from "@/features/ranking/components/RankingScopeSelect";
 import {
@@ -131,7 +132,7 @@ function RankingPreview({ workspace, onSessionExpired }: Props) {
             Nie udało się pobrać rankingu.
           </p>
           <Button type="button" variant="outline" onClick={refresh}>
-            Spróbuj ponownie
+            {commonCopy.retry}
           </Button>
         </div>
       )}

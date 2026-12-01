@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
+import { HttpStatus } from "@/lib/http-status";
 import {
   adminApi,
   AdminApiError,
@@ -18,7 +19,17 @@ const dateTime = new Intl.DateTimeFormat("pl-PL", {
   timeZone: DISPLAY_TIME_ZONE,
 });
 
-type LoadState = { status: "loading" | "error" } | { status: "ready"; data: SeasonSyncStatus };
+enum LoadStatus {
+  Loading = "loading",
+  Ready = "ready",
+  Error = "error",
+}
+
+type LoadState =
+  | { status: LoadStatus.Loading | LoadStatus.Error; data?: SeasonSyncStatus }
+  | { status: LoadStatus.Ready; data: SeasonSyncStatus };
+
+const pollIntervalMs = 4_000;
 
 const manualActions = [
   { kind: ManualSyncKind.Results, label: "Pobierz wyniki" },
@@ -31,7 +42,7 @@ const manualStates = {
   [ManualSyncState.Succeeded]: "Ukończono",
   [ManualSyncState.Failed]: "Pobranie nieudane",
   [ManualSyncState.Limited]: "Osiągnięto limit zapytań",
-};
+} satisfies Record<ManualSyncState, string>;
 
 function isSyncPending(state: ManualSyncState | undefined) {
   return state === ManualSyncState.Queued || state === ManualSyncState.Running;
@@ -85,44 +96,55 @@ export function SeasonSyncStatusPanel({
   onSessionExpired: () => void;
 }) {
   const headingId = useId();
-  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [state, setState] = useState<LoadState>({ status: LoadStatus.Loading });
   const [reload, setReload] = useState(0);
   const [sending, setSending] = useState<ManualSyncKind | null>(null);
   const [message, setMessage] = useState("");
-  const manual = state.status === "ready" ? state.data.manual : undefined;
+  const pendingWrite = useRef(false);
+  const awaitingQueueStatus = useRef(false);
+  const manual = state.data?.manual;
 
   useEffect(() => {
     const controller = new AbortController();
     void adminApi
       .seasonSyncStatus(seasonCode, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setState({ status: "ready", data });
+        if (controller.signal.aborted) return;
+        awaitingQueueStatus.current = false;
+        setState({ status: LoadStatus.Ready, data });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         if (isAdminSessionError(error)) onSessionExpired();
-        else setState({ status: "error" });
+        else setState((previous) => ({ status: LoadStatus.Error, data: previous.data }));
       });
     return () => controller.abort();
   }, [onSessionExpired, reload, seasonCode]);
 
-  useEffect(() => {
-    if (!manual?.available || !manual.requests.some(({ state }) => isSyncPending(state))) return;
-    const timeout = window.setTimeout(() => setReload((value) => value + 1), 4_000);
-    return () => window.clearTimeout(timeout);
-  }, [manual]);
-
-  function refresh() {
-    setState({ status: "loading" });
+  const refresh = useCallback(() => {
+    setState((previous) => ({ status: LoadStatus.Loading, data: previous.data }));
     setReload((value) => value + 1);
-  }
+  }, []);
+
+  const hasPendingSync =
+    manual?.available && manual.requests.some(({ state }) => isSyncPending(state));
+  useEffect(() => {
+    if ((!hasPendingSync && !awaitingQueueStatus.current) || state.status === LoadStatus.Loading)
+      return;
+    const timeout = window.setTimeout(refresh, pollIntervalMs);
+    return () => window.clearTimeout(timeout);
+  }, [hasPendingSync, refresh, state]);
 
   async function queue(kind: ManualSyncKind) {
-    if (sending || !manual?.available) return;
+    if (pendingWrite.current || state.status !== LoadStatus.Ready || !manual?.available) return;
+    const latest = manual.requests.find((request) => request.kind === kind);
+    if (isSyncPending(latest?.state)) return;
+    pendingWrite.current = true;
     setSending(kind);
     setMessage("");
     try {
       await adminApi.queueManualSync(csrfToken, seasonCode, kind);
+      awaitingQueueStatus.current = true;
       setMessage("Dodano synchronizację do kolejki.");
       refresh();
     } catch (error) {
@@ -131,12 +153,13 @@ export function SeasonSyncStatusPanel({
         return;
       }
       setMessage(
-        error instanceof AdminApiError && error.status === 409
+        error instanceof AdminApiError && error.status === HttpStatus.Conflict
           ? "To pobranie jest już w kolejce lub trwa."
           : "Nie udało się zlecić pobrania. Odśwież status i spróbuj ponownie.",
       );
       refresh();
     } finally {
+      pendingWrite.current = false;
       setSending(null);
     }
   }
@@ -148,17 +171,17 @@ export function SeasonSyncStatusPanel({
         <Button
           type="button"
           variant="outline"
-          disabled={state.status === "loading"}
+          disabled={state.status === LoadStatus.Loading}
           onClick={refresh}
         >
           <RefreshCw aria-hidden="true" /> Odśwież status
         </Button>
       </div>
       <div aria-live="polite" aria-atomic="true">
-        {state.status === "loading" && (
+        {state.status === LoadStatus.Loading && !state.data && (
           <p className="admin-muted">Sprawdzam status synchronizacji…</p>
         )}
-        {state.status === "ready" && <SyncFacts {...state.data} />}
+        {state.data && <SyncFacts {...state.data} />}
       </div>
       {manual && (
         <div className="admin-manual-sync">
@@ -169,7 +192,12 @@ export function SeasonSyncStatusPanel({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={!manual.available || sending !== null || isSyncPending(latest?.state)}
+                  disabled={
+                    state.status !== LoadStatus.Ready ||
+                    !manual.available ||
+                    sending !== null ||
+                    isSyncPending(latest?.state)
+                  }
                   onClick={() => void queue(kind)}
                 >
                   {sending === kind ? "Zlecam pobranie…" : label}
@@ -191,9 +219,11 @@ export function SeasonSyncStatusPanel({
         </div>
       )}
       {message && <p role="status">{message}</p>}
-      {state.status === "error" && (
+      {state.status === LoadStatus.Error && (
         <p className="admin-error" role="alert">
-          Nie udało się wczytać statusu synchronizacji. Spróbuj ponownie.
+          {state.data
+            ? "Nie udało się odświeżyć statusu synchronizacji. Pokazuję ostatni odczyt."
+            : "Nie udało się wczytać statusu synchronizacji. Spróbuj ponownie."}
         </p>
       )}
     </section>

@@ -1,6 +1,7 @@
 import type { FormEvent } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { passwordSubmitLabels } from "../account-presentation";
 import { PlayerNewPasswordFields } from "./PlayerNewPasswordFields";
 
 type PlayerPasswordResetFormProps = {
@@ -42,7 +43,7 @@ export function PlayerPasswordResetForm({
       <div className="player-account-form-actions">
         {validLink && (
           <Button type="submit" disabled={disabled}>
-            {saving ? "Zapisywanie…" : "Zapisz nowe hasło"}
+            {saving ? passwordSubmitLabels.pending : passwordSubmitLabels.idle}
             <ArrowRight aria-hidden="true" />
           </Button>
         )}

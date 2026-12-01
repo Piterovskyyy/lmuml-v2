@@ -2,16 +2,21 @@ import { useId, useState, type FormEvent } from "react";
 import { CalendarDays, CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
 import type { AdminRound, MatchGroup, RoundWorkspace, SaveDraft } from "../api/admin-rounds";
+
+const minimumRoundNumber = 1;
+const maximumRoundNumber = 9999;
+const unknownKickoffLabel = "Termin do ustalenia";
 
 const polishDate = new Intl.DateTimeFormat("pl-PL", {
   dateStyle: "medium",
-  timeZone: "Europe/Warsaw",
+  timeZone: DISPLAY_TIME_ZONE,
 });
 const polishKickoff = new Intl.DateTimeFormat("pl-PL", {
   dateStyle: "short",
   timeStyle: "short",
-  timeZone: "Europe/Warsaw",
+  timeZone: DISPLAY_TIME_ZONE,
 });
 
 function GroupChoice({
@@ -55,7 +60,7 @@ function GroupChoice({
                 : "Blok przypisany do rundy"
               : group.matches.length === 0
                 ? "Rezerwacja finału. Spotkanie dodasz, gdy pojawi się w terminarzu."
-                : `${group.matches.length} spotk. · ${dates.join(", ") || "Termin do ustalenia"}`}
+                : `${group.matches.length} spotk. · ${dates.join(", ") || unknownKickoffLabel}`}
           </span>
         </span>
       </label>
@@ -73,7 +78,7 @@ function GroupChoice({
                     {polishKickoff.format(new Date(match.kickoffAt))}
                   </time>
                 ) : (
-                  <span className="admin-muted">Termin do ustalenia</span>
+                  <span className="admin-muted">{unknownKickoffLabel}</span>
                 )}
               </li>
             ))}
@@ -99,7 +104,9 @@ export function RoundBuilder({
   const matchCount = groups.reduce((total, group) => total + group.matches.length, 0);
   const selectedNumber = Number(number);
   const validNumber =
-    Number.isInteger(selectedNumber) && selectedNumber >= 1 && selectedNumber <= 9999;
+    Number.isInteger(selectedNumber) &&
+    selectedNumber >= minimumRoundNumber &&
+    selectedNumber <= maximumRoundNumber;
   const numberTaken = workspace.rounds.some((round) => round.number === selectedNumber);
   const canSave = !busy && validNumber && !numberTaken && matchCount > 0;
 
@@ -137,8 +144,8 @@ export function RoundBuilder({
         Numer rundy
         <Input
           type="number"
-          min={1}
-          max={9999}
+          min={minimumRoundNumber}
+          max={maximumRoundNumber}
           value={number}
           required
           disabled={busy}

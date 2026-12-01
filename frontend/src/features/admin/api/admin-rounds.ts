@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isAccessDeniedStatus } from "@/lib/http-status";
 import { activeSeasonSchema } from "@/features/matches/api/active-season";
 import {
   matchesRankingScope,
@@ -6,6 +7,8 @@ import {
   rankingScopeParams,
   type RankingScope,
 } from "@/features/ranking/api/player-ranking";
+
+export const ADMIN_USERNAME = "admin";
 
 export enum RoundStatus {
   Draft = "DRAFT",
@@ -101,7 +104,7 @@ export class AdminApiError extends Error {
 }
 
 export function isAdminSessionError(error: unknown): boolean {
-  return error instanceof AdminApiError && [401, 403].includes(error.status);
+  return error instanceof AdminApiError && isAccessDeniedStatus(error.status);
 }
 
 async function request(path: string, options?: RequestInit): Promise<Response> {
@@ -145,10 +148,19 @@ export const adminApi = {
     change(`seasons/${encodeURIComponent(seasonCode)}/sync-status/${kind}`, csrfToken, "POST"),
   setActiveSeason: async (csrfToken: string, seasonCode: string) => {
     const response = await change("seasons/active", csrfToken, "PUT", { seasonCode });
-    return activeSeasonSchema.parse(await response.json());
+    const active = activeSeasonSchema.parse(await response.json());
+    if (active.seasonCode !== seasonCode) throw new Error("Unexpected active season");
+    return active;
   },
-  rounds: (seasonCode: string, signal?: AbortSignal) =>
-    read(`rounds?${new URLSearchParams({ season: seasonCode })}`, workspaceSchema, signal),
+  rounds: async (seasonCode: string, signal?: AbortSignal) => {
+    const workspace = await read(
+      `rounds?${new URLSearchParams({ season: seasonCode })}`,
+      workspaceSchema,
+      signal,
+    );
+    if (workspace.season.code !== seasonCode) throw new Error("Unexpected round workspace season");
+    return workspace;
+  },
   ranking: async (seasonCode: string, scope: RankingScope, signal?: AbortSignal) => {
     const query = rankingScopeParams(scope).toString();
     const path = `seasons/${encodeURIComponent(seasonCode)}/ranking`;
@@ -157,7 +169,7 @@ export const adminApi = {
     return ranking;
   },
   login: (csrfToken: string, password: string) =>
-    change("login", csrfToken, "POST", new URLSearchParams({ username: "admin", password })),
+    change("login", csrfToken, "POST", new URLSearchParams({ username: ADMIN_USERNAME, password })),
   logout: (csrfToken: string) => change("logout", csrfToken, "POST"),
   save: (csrfToken: string, draft: SaveDraft) => change("rounds", csrfToken, "POST", draft),
   publish: (csrfToken: string, id: string) => change(`rounds/${id}/publish`, csrfToken, "POST"),

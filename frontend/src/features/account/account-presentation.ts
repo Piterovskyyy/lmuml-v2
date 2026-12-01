@@ -1,0 +1,114 @@
+import { HttpStatus } from "@/lib/http-status";
+import { passwordPolicyError } from "./password-policy";
+
+export enum AccountMode {
+  Login = "login",
+  Register = "register",
+  ForgotPassword = "forgot",
+}
+
+export enum AccountAction {
+  Login = "login",
+  Register = "register",
+  ChangePassword = "password",
+  RequestPasswordReset = "reset-request",
+  ConfirmPasswordReset = "reset-confirm",
+  Logout = "logout",
+}
+
+export const minimumNameLength = 2;
+export const maximumNameLength = 40;
+
+const signIn = "Zaloguj się";
+const createAccount = "Załóż konto";
+
+export const accountForms = {
+  [AccountMode.Login]: {
+    title: signIn,
+    description: "Wpisz e-mail i hasło do konta.",
+    submit: signIn,
+    pending: "Logowanie…",
+    action: AccountAction.Login,
+  },
+  [AccountMode.Register]: {
+    title: createAccount,
+    description: "Podaj e-mail i nazwę, pod którą będziesz grać.",
+    submit: createAccount,
+    pending: "Tworzenie konta…",
+    action: AccountAction.Register,
+  },
+  [AccountMode.ForgotPassword]: {
+    title: "Odzyskaj dostęp",
+    description: "Wpisz adres e-mail użyty przy zakładaniu konta.",
+    submit: "Wyślij link do ustawienia hasła",
+    pending: "Wysyłanie…",
+    action: AccountAction.RequestPasswordReset,
+  },
+} satisfies Record<
+  AccountMode,
+  { title: string; description: string; submit: string; pending: string; action: AccountAction }
+>;
+
+export const passwordSubmitLabels = {
+  pending: "Zapisywanie…",
+  idle: "Zapisz nowe hasło",
+};
+
+const passwordRecoveryUnavailable =
+  "Odzyskiwanie hasła jest chwilowo niedostępne. Spróbuj później.";
+
+const actionMessages: Record<
+  AccountAction,
+  {
+    fallback: string;
+    byStatus?: Partial<Record<number, string>>;
+  }
+> = {
+  [AccountAction.Login]: {
+    fallback: "Nie udało się zalogować. Spróbuj ponownie.",
+    byStatus: { [HttpStatus.Unauthorized]: "Nieprawidłowy e-mail lub hasło." },
+  },
+  [AccountAction.Register]: {
+    fallback: "Nie udało się potwierdzić rejestracji. Spróbuj się zalogować lub ponów próbę.",
+    byStatus: {
+      [HttpStatus.Conflict]:
+        "Nie udało się utworzyć konta dla tego adresu. Jeśli masz konto, zaloguj się.",
+      [HttpStatus.BadRequest]: "Sprawdź e-mail, nazwę gracza i hasło.",
+    },
+  },
+  [AccountAction.ChangePassword]: {
+    fallback: "Nie udało się potwierdzić zmiany hasła. Sprawdź stan konta i spróbuj ponownie.",
+    byStatus: {
+      [HttpStatus.BadRequest]: passwordPolicyError,
+      [HttpStatus.UnprocessableContent]: "Obecne hasło jest nieprawidłowe.",
+      [HttpStatus.Unauthorized]: "Sesja wygasła. Zaloguj się ponownie.",
+      [HttpStatus.Conflict]: "Hasło zmieniło się w trakcie zapisu. Sprawdź stan konta.",
+    },
+  },
+  [AccountAction.RequestPasswordReset]: {
+    fallback: "Nie udało się poprosić o link. Spróbuj ponownie.",
+    byStatus: {
+      [HttpStatus.NotFound]: passwordRecoveryUnavailable,
+      [HttpStatus.ServiceUnavailable]: passwordRecoveryUnavailable,
+    },
+  },
+  [AccountAction.ConfirmPasswordReset]: {
+    fallback:
+      "Nie udało się potwierdzić zapisu. Spróbuj zalogować się nowym hasłem lub poproś o nowy link.",
+    byStatus: {
+      [HttpStatus.NotFound]: passwordRecoveryUnavailable,
+      [HttpStatus.ServiceUnavailable]: passwordRecoveryUnavailable,
+      [HttpStatus.BadRequest]:
+        "Link jest nieprawidłowy, wygasł lub został już użyty. Poproś o nowy.",
+    },
+  },
+  [AccountAction.Logout]: {
+    fallback: "Nie udało się wylogować. Spróbuj ponownie.",
+  },
+};
+
+export function actionError(action: AccountAction, status?: number): string {
+  if (status === HttpStatus.TooManyRequests) return "Za dużo prób. Spróbuj ponownie później.";
+  const { fallback, byStatus } = actionMessages[action];
+  return (status === undefined ? undefined : byStatus?.[status]) ?? fallback;
+}

@@ -1,94 +1,45 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, LogOut, UserRound } from "lucide-react";
+import { LogOut, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { commonCopy } from "@/lib/common-copy";
+import { HttpStatus } from "@/lib/http-status";
+import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
+import { readPredictionReturnHash } from "@/lib/player-routes";
+import {
+  AccountAction,
+  AccountMode,
+  actionError,
+  maximumNameLength,
+  minimumNameLength,
+} from "../account-presentation";
 import {
   PlayerAccountError,
   playerAccountApi,
   type PlayerPasswordChange,
   type PlayerSession,
 } from "../api/player-account";
-import {
-  isValidPlayerPassword,
-  maximumPasswordLength,
-  newPasswordError,
-  passwordLengthHint,
-  passwordPolicyError,
-} from "../password-policy";
+import { isValidPlayerPassword, newPasswordError, passwordPolicyError } from "../password-policy";
 import { consumePasswordResetLink } from "../password-reset-link";
 import { PlayerPasswordForm } from "./PlayerPasswordForm";
-import { PlayerPrivacyNotice } from "./PlayerPrivacyNotice";
+import { PlayerCredentialsForm } from "./PlayerCredentialsForm";
 import { PlayerPasswordResetForm } from "./PlayerPasswordResetForm";
 import "../player-account.css";
 
 type SessionState =
   { status: "loading" | "disabled" | "error" } | { status: "ready"; session: PlayerSession };
-type AccountMode = "login" | "register" | "forgot";
-type AccountAction =
-  "login" | "register" | "password" | "reset-request" | "reset-confirm" | "logout";
 type Feedback = { kind: "error" | "success"; text: string; focusPassword?: true };
 
-const minimumNameLength = 2;
-const maximumNameLength = 40;
-const accountForms = {
-  login: {
-    title: "Zaloguj się",
-    description: "Wpisz e-mail i hasło do konta.",
-    submit: "Zaloguj się",
-    pending: "Logowanie…",
-    action: "login",
-  },
-  register: {
-    title: "Załóż konto",
-    description: "Podaj e-mail i nazwę, pod którą będziesz grać.",
-    submit: "Załóż konto",
-    pending: "Tworzenie konta…",
-    action: "register",
-  },
-  forgot: {
-    title: "Odzyskaj dostęp",
-    description: "Wpisz adres e-mail użyty przy zakładaniu konta.",
-    submit: "Wyślij link do ustawienia hasła",
-    pending: "Wysyłanie…",
-    action: "reset-request",
-  },
-} as const;
-
-function actionError(action: AccountAction, status?: number) {
-  if (status === 429) return "Za dużo prób. Spróbuj ponownie później.";
-  if (action === "login") {
-    return status === 401
-      ? "Nieprawidłowy e-mail lub hasło."
-      : "Nie udało się zalogować. Spróbuj ponownie.";
-  }
-  if (action === "register") {
-    if (status === 409)
-      return "Nie udało się utworzyć konta dla tego adresu. Jeśli masz konto, zaloguj się.";
-    if (status === 400) return "Sprawdź e-mail, nazwę gracza i hasło.";
-    return "Nie udało się potwierdzić rejestracji. Spróbuj się zalogować lub ponów próbę.";
-  }
-  if (action === "password") {
-    if (status === 400) return passwordPolicyError;
-    if (status === 422) return "Obecne hasło jest nieprawidłowe.";
-    if (status === 401) return "Sesja wygasła. Zaloguj się ponownie.";
-    if (status === 409) return "Hasło zmieniło się w trakcie zapisu. Sprawdź stan konta.";
-    return "Nie udało się potwierdzić zmiany hasła. Sprawdź stan konta i spróbuj ponownie.";
-  }
-  if (action === "reset-request" || action === "reset-confirm") {
-    if (status === 503 || status === 404) {
-      return "Odzyskiwanie hasła jest chwilowo niedostępne. Spróbuj później.";
-    }
-    if (action === "reset-request") return "Nie udało się poprosić o link. Spróbuj ponownie.";
-    if (status === 400)
-      return "Link jest nieprawidłowy, wygasł lub został już użyty. Poproś o nowy.";
-    return "Nie udało się potwierdzić zapisu. Spróbuj zalogować się nowym hasłem lub poproś o nowy link.";
-  }
-  return "Nie udało się wylogować. Spróbuj ponownie.";
-}
+const playerNameError =
+  "Nazwa gracza musi mieć od " +
+  minimumNameLength +
+  " do " +
+  maximumNameLength +
+  " znaków i nie może zawierać znaków sterujących.";
 
 export function PlayerAccountPage() {
+  const returnHash = readPredictionReturnHash(usePlayerHash());
   const [state, setState] = useState<SessionState>({ status: "loading" });
-  const [mode, setMode] = useState<AccountMode>("login");
+  const [mode, setMode] = useState<AccountMode>(AccountMode.Login);
   const [resetToken, setResetToken] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [working, setWorking] = useState<AccountAction | null>(null);
@@ -110,7 +61,9 @@ export function PlayerAccountPage() {
       if (!signal?.aborted) {
         setState({
           status:
-            error instanceof PlayerAccountError && error.status === 404 ? "disabled" : "error",
+            error instanceof PlayerAccountError && error.status === HttpStatus.NotFound
+              ? "disabled"
+              : "error",
         });
       }
       return null;
@@ -140,7 +93,7 @@ export function PlayerAccountPage() {
   }, [feedback, working]);
 
   useEffect(() => {
-    if (mode === "forgot" && resetToken === null && state.status === "ready") {
+    if (mode === AccountMode.ForgotPassword && resetToken === null && state.status === "ready") {
       emailField.current?.focus();
     }
   }, [mode, resetToken, state.status]);
@@ -149,7 +102,7 @@ export function PlayerAccountPage() {
     if (
       !focusOnReturn.current ||
       working ||
-      mode !== "login" ||
+      mode !== AccountMode.Login ||
       resetToken !== null ||
       state.status !== "ready"
     ) {
@@ -168,7 +121,7 @@ export function PlayerAccountPage() {
 
   function returnToAccount() {
     focusOnReturn.current = true;
-    changeMode("login");
+    changeMode(AccountMode.Login);
   }
 
   async function submit(
@@ -186,13 +139,15 @@ export function PlayerAccountPage() {
     } catch (error) {
       const status = error instanceof PlayerAccountError ? error.status : undefined;
       const passwordSessionMayHaveChanged =
-        action === "password" && (status === 401 || status === 409);
-      if (status === 403 || passwordSessionMayHaveChanged) {
+        action === AccountAction.ChangePassword &&
+        (status === HttpStatus.Unauthorized || status === HttpStatus.Conflict);
+      if (status === HttpStatus.Forbidden || passwordSessionMayHaveChanged) {
         const refreshed = await loadSession();
         if (refreshed) {
-          const passwordSessionEnded = action === "password" && !refreshed.authenticated;
+          const passwordSessionEnded =
+            action === AccountAction.ChangePassword && !refreshed.authenticated;
           let message = actionError(action, status);
-          if (status === 403) message = "Odświeżono sesję. Spróbuj ponownie.";
+          if (status === HttpStatus.Forbidden) message = "Odświeżono sesję. Spróbuj ponownie.";
           if (passwordSessionEnded) message = "Zaloguj się ponownie, aby zmienić hasło.";
           setFeedback({
             kind: "error",
@@ -204,7 +159,8 @@ export function PlayerAccountPage() {
         setFeedback({
           kind: "error",
           text: actionError(action, status),
-          focusPassword: action === "login" && status === 401 ? true : undefined,
+          focusPassword:
+            action === AccountAction.Login && status === HttpStatus.Unauthorized ? true : undefined,
         });
       }
     } finally {
@@ -214,10 +170,9 @@ export function PlayerAccountPage() {
   }
 
   const session = state.status === "ready" ? state.session : null;
-  const registering = mode === "register";
-  const requestingReset = mode === "forgot";
+  const registering = mode === AccountMode.Register;
+  const requestingReset = mode === AccountMode.ForgotPassword;
   const confirmingReset = resetToken !== null;
-  const accountForm = accountForms[mode];
   const backLabel = session?.authenticated ? "Wróć do konta" : "Wróć do logowania";
 
   function submitForm(event: FormEvent<HTMLFormElement>) {
@@ -227,7 +182,7 @@ export function PlayerAccountPage() {
     if (!normalizedEmail) return;
     if (requestingReset) {
       void submit(
-        "reset-request",
+        AccountAction.RequestPasswordReset,
         () => playerAccountApi.requestPasswordReset(session.csrfToken, normalizedEmail),
         () => {
           setFeedback({
@@ -256,7 +211,7 @@ export function PlayerAccountPage() {
       ) {
         setFeedback({
           kind: "error",
-          text: "Nazwa gracza musi mieć od 2 do 40 znaków i nie może zawierać znaków sterujących.",
+          text: playerNameError,
         });
         return;
       }
@@ -272,7 +227,7 @@ export function PlayerAccountPage() {
     if (passwordField.current) passwordField.current.value = "";
     if (registering) {
       void submit(
-        "register",
+        AccountAction.Register,
         () =>
           playerAccountApi.register(session.csrfToken, {
             email: normalizedEmail,
@@ -282,7 +237,7 @@ export function PlayerAccountPage() {
           }),
         () => {
           setEmail(normalizedEmail);
-          setMode("login");
+          setMode(AccountMode.Login);
           setFeedback({
             kind: "success",
             text: "Konto zostało utworzone. Zaloguj się, używając swojego hasła.",
@@ -292,7 +247,7 @@ export function PlayerAccountPage() {
       );
     } else {
       void submit(
-        "login",
+        AccountAction.Login,
         () => playerAccountApi.login(session.csrfToken, normalizedEmail, password),
         async () => {
           const refreshed = await loadSession();
@@ -301,6 +256,12 @@ export function PlayerAccountPage() {
               kind: "error",
               text: "Nie udało się rozpocząć sesji. Sprawdź ustawienia plików cookie i spróbuj ponownie.",
             });
+          } else if (
+            refreshed?.authenticated &&
+            returnHash &&
+            readPredictionReturnHash(window.location.hash) === returnHash
+          ) {
+            writePlayerHash(returnHash, true);
           }
         },
       );
@@ -318,13 +279,13 @@ export function PlayerAccountPage() {
       return;
     }
     void submit(
-      "reset-confirm",
+      AccountAction.ConfirmPasswordReset,
       () => playerAccountApi.confirmPasswordReset(session.csrfToken, resetToken, newPassword),
       async () => {
         const refreshed = await loadSession();
         focusOnReturn.current = refreshed !== null;
         setResetToken((activeToken) => (activeToken === resetToken ? null : activeToken));
-        setMode("login");
+        setMode(AccountMode.Login);
         setFeedback({
           kind: "success",
           text: refreshed?.authenticated
@@ -338,9 +299,9 @@ export function PlayerAccountPage() {
   function changePassword(change: PlayerPasswordChange) {
     if (!session?.authenticated || pending.current) return;
     setEmail(session.player.email);
-    setMode("login");
+    setMode(AccountMode.Login);
     void submit(
-      "password",
+      AccountAction.ChangePassword,
       () => playerAccountApi.changePassword(session.csrfToken, change),
       async () => {
         const refreshed = await loadSession();
@@ -358,15 +319,15 @@ export function PlayerAccountPage() {
   function signOut() {
     if (!session?.authenticated) return;
     void submit(
-      "logout",
+      AccountAction.Logout,
       () => playerAccountApi.logout(session.csrfToken),
       async () => {
         const refreshed = await loadSession();
         if (refreshed?.authenticated) {
-          setFeedback({ kind: "error", text: actionError("logout") });
+          setFeedback({ kind: "error", text: actionError(AccountAction.Logout) });
         } else if (refreshed) {
           setEmail("");
-          setMode("login");
+          setMode(AccountMode.Login);
           setFeedback({ kind: "success", text: "Wylogowano Cię." });
         }
       },
@@ -395,18 +356,18 @@ export function PlayerAccountPage() {
               ref={loginModeButton}
               type="button"
               variant="ghost"
-              aria-pressed={mode === "login"}
+              aria-pressed={mode === AccountMode.Login}
               disabled={!!working}
-              onClick={() => mode !== "login" && changeMode("login")}
+              onClick={() => mode !== AccountMode.Login && changeMode(AccountMode.Login)}
             >
               Logowanie
             </Button>
             <Button
               type="button"
               variant="ghost"
-              aria-pressed={mode === "register"}
+              aria-pressed={mode === AccountMode.Register}
               disabled={!!working}
-              onClick={() => mode !== "register" && changeMode("register")}
+              onClick={() => mode !== AccountMode.Register && changeMode(AccountMode.Register)}
             >
               Rejestracja
             </Button>
@@ -428,7 +389,7 @@ export function PlayerAccountPage() {
             <>
               <p role="alert">Nie udało się sprawdzić sesji. Spróbuj ponownie.</p>
               <Button type="button" variant="outline" onClick={() => void loadSession()}>
-                Spróbuj ponownie
+                {commonCopy.retry}
               </Button>
             </>
           )}
@@ -436,9 +397,9 @@ export function PlayerAccountPage() {
             <PlayerPasswordResetForm
               validLink={Boolean(resetToken)}
               disabled={!!working}
-              saving={working === "reset-confirm"}
+              saving={working === AccountAction.ConfirmPasswordReset}
               onSave={confirmPasswordReset}
-              onRequestLink={() => changeMode("forgot")}
+              onRequestLink={() => changeMode(AccountMode.ForgotPassword)}
               onCancel={returnToAccount}
               backLabel={backLabel}
             />
@@ -457,102 +418,37 @@ export function PlayerAccountPage() {
                 </div>
               </div>
               <div className="player-account-details-actions">
+                {returnHash && (
+                  <Button asChild variant="outline">
+                    <a href={returnHash}>Wróć do rundy</a>
+                  </Button>
+                )}
                 <PlayerPasswordForm
                   email={session.player.email}
                   disabled={!!working}
-                  saving={working === "password"}
+                  saving={working === AccountAction.ChangePassword}
                   onSave={changePassword}
                 />
                 <Button type="button" variant="ghost" disabled={!!working} onClick={signOut}>
                   <LogOut aria-hidden="true" />
-                  {working === "logout" ? "Wylogowywanie…" : "Wyloguj się"}
+                  {working === AccountAction.Logout ? "Wylogowywanie…" : "Wyloguj się"}
                 </Button>
               </div>
             </section>
           )}
           {session && !confirmingReset && (!session.authenticated || requestingReset) && (
-            <form
-              className="player-account-form"
+            <PlayerCredentialsForm
+              mode={mode}
+              working={working}
+              email={email}
+              onEmailChange={setEmail}
+              emailField={emailField}
+              passwordField={passwordField}
               onSubmit={submitForm}
-              aria-labelledby="player-account-form-title"
-            >
-              <div className="player-account-form-heading">
-                <h2 id="player-account-form-title">{accountForm.title}</h2>
-                <p>{accountForm.description}</p>
-              </div>
-              <label>
-                Adres e-mail
-                <Input
-                  ref={emailField}
-                  name="email"
-                  type="email"
-                  autoComplete={mode === "login" ? "username" : "email"}
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  maxLength={254}
-                  required
-                  disabled={!!working}
-                />
-              </label>
-              {registering && (
-                <label>
-                  Nazwa gracza
-                  <Input
-                    name="displayName"
-                    autoComplete="nickname"
-                    maxLength={maximumNameLength * 2}
-                    required
-                    disabled={!!working}
-                  />
-                </label>
-              )}
-              {!requestingReset && (
-                <div className="player-account-password-field">
-                  <label htmlFor="player-password">Hasło</label>
-                  <Input
-                    ref={passwordField}
-                    id="player-password"
-                    name="password"
-                    type="password"
-                    autoComplete={registering ? "new-password" : "current-password"}
-                    maxLength={maximumPasswordLength * 2}
-                    aria-describedby={registering ? "player-password-hint" : undefined}
-                    required
-                    disabled={!!working}
-                  />
-                  {mode === "login" && (
-                    <Button
-                      className="player-account-forgot"
-                      type="button"
-                      variant="link"
-                      disabled={!!working}
-                      onClick={() => changeMode("forgot")}
-                    >
-                      Nie pamiętam hasła
-                    </Button>
-                  )}
-                  {registering && <p id="player-password-hint">{passwordLengthHint}</p>}
-                </div>
-              )}
-              {registering && <PlayerPrivacyNotice disabled={!!working} />}
-              <div className="player-account-form-actions">
-                <Button type="submit" disabled={!!working}>
-                  {working === accountForm.action ? accountForm.pending : accountForm.submit}
-                  <ArrowRight aria-hidden="true" />
-                </Button>
-                {requestingReset && (
-                  <Button
-                    className="player-account-back"
-                    type="button"
-                    variant="ghost"
-                    disabled={!!working}
-                    onClick={returnToAccount}
-                  >
-                    <ArrowLeft aria-hidden="true" /> {backLabel}
-                  </Button>
-                )}
-              </div>
-            </form>
+              onForgotPassword={() => changeMode(AccountMode.ForgotPassword)}
+              onCancel={returnToAccount}
+              backLabel={backLabel}
+            />
           )}
         </div>
       </div>

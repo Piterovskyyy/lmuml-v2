@@ -31,6 +31,36 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
+it.each([
+  [`#konto?round=${signedIn.player.id}`, `#typy?round=${signedIn.player.id}`],
+  ["#konto?round=https%3A%2F%2Fexample.test", "#konto?round=https%3A%2F%2Fexample.test"],
+])("returns only to a round from the account hash %s after login", async (hash, expectedHash) => {
+  window.history.replaceState(null, "", `/?season=demo-2026${hash}`);
+  let session: PlayerSession = signedOut;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url === `${accountPath}/login`) {
+        session = signedIn;
+        return new Response(null, { status: 204 });
+      }
+      return Response.json(session);
+    }),
+  );
+  render(<PlayerAccountPage />);
+
+  const login = await screen.findByRole("button", { name: "Zaloguj się" });
+  fireEvent.change(screen.getByLabelText("Adres e-mail"), {
+    target: { value: signedIn.player.email },
+  });
+  fireEvent.change(screen.getByLabelText("Hasło"), { target: { value: testPassword } });
+  fireEvent.click(login);
+
+  await screen.findByRole("heading", { name: "Cześć, Gracz testowy!" });
+  expect(window.location.hash).toBe(expectedHash);
+  expect(window.location.search).toBe("?season=demo-2026");
+});
+
 it.each([6, 100])("registers a password with %i emoji and returns to login", async (emojiCount) => {
   const registrationPassword = ` ${"🏆".repeat(emojiCount)} `;
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {

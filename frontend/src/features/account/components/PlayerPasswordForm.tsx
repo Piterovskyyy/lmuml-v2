@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { passwordSubmitLabels } from "../account-presentation";
 import { Input } from "@/components/ui/input";
 import type { PlayerPasswordChange } from "../api/player-account";
 import { maximumPasswordLength, newPasswordError } from "../password-policy";
@@ -74,7 +75,7 @@ export function PlayerPasswordForm({ email, disabled, saving, onSave }: PlayerPa
             </div>
           )}
           <Button type="submit" disabled={disabled}>
-            {saving ? "Zapisywanie…" : "Zapisz nowe hasło"}
+            {saving ? passwordSubmitLabels.pending : passwordSubmitLabels.idle}
           </Button>
         </form>
       )}
