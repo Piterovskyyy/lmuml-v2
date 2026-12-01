@@ -35,7 +35,7 @@ public final class PlayerPrincipal extends User {
         return displayName;
     }
 
-    long credentialVersion() {
+    public long credentialVersion() {
         return credentialVersion;
     }
 }
