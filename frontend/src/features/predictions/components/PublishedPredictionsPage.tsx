@@ -1,6 +1,18 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import { Clock, ListOrdered, RefreshCw, UserRound } from "lucide-react";
+import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
+import { commonCopy } from "@/lib/common-copy";
+import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
+import {
+  AppPage,
+  PLAYER_PAGES,
+  predictionSignInHref,
+  readPlayerRouteId,
+  roundHash,
+  roundHref,
+} from "@/lib/player-routes";
+import { predictionCopy } from "../model/prediction-copy";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { usePredictionSession } from "../api/use-prediction-session";
 import { usePublishedRounds } from "../api/use-published-rounds";
@@ -15,11 +27,13 @@ export function PublishedPredictionsPage({
   seasonCode: string;
   active?: boolean;
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const hash = usePlayerHash();
+  const selectedId = readPlayerRouteId(hash, PLAYER_PAGES[AppPage.Predictions].href, "round");
   const roundSelectId = useId();
   const { data, loading, failed, seasonMissing, reload } = usePublishedRounds(seasonCode);
   const rounds = data ? [...data.rounds].sort((a, b) => b.number - a.number) : [];
-  const round = rounds.find(({ id }) => id === selectedId) ?? rounds[0];
+  const selectedRound = rounds.find(({ id }) => id === selectedId);
+  const round = selectedRound ?? rounds[0];
   const { state: sessionState, player, refresh } = usePredictionSession(active && Boolean(round));
   const canShowPredictions = active && sessionState.status === "ready" && Boolean(player);
   const kickoffs = useMemo(
@@ -49,7 +63,7 @@ export function PublishedPredictionsPage({
 
       {loading && !data && (
         <p className="published-message" role="status">
-          Wczytuję rundy…
+          {predictionCopy.loadingRounds}
         </p>
       )}
       {failed && (
@@ -63,7 +77,7 @@ export function PublishedPredictionsPage({
           </p>
           {!data && (
             <Button type="button" variant="outline" onClick={reload}>
-              Spróbuj ponownie
+              {commonCopy.retry}
             </Button>
           )}
         </div>
@@ -71,14 +85,21 @@ export function PublishedPredictionsPage({
 
       {data && (
         <section aria-labelledby="published-current-heading">
+          {selectedId !== undefined && !selectedRound && (
+            <p className="published-message" role="status">
+              Runda z linku jest niedostępna w tym sezonie.
+            </p>
+          )}
           <div className="published-controls">
             {round && (
               <div>
-                <label htmlFor={roundSelectId}>Wybierz rundę</label>
+                <label htmlFor={roundSelectId}>{predictionCopy.selectRound}</label>
                 <select
                   id={roundSelectId}
                   value={round.id}
-                  onChange={(event) => setSelectedId(event.target.value)}
+                  onChange={(event) =>
+                    writePlayerHash(roundHash(AppPage.Predictions, event.target.value))
+                  }
                 >
                   {rounds.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -88,8 +109,14 @@ export function PublishedPredictionsPage({
                 </select>
               </div>
             )}
+            {round && (
+              <CopyLinkButton
+                href={roundHref(AppPage.Predictions, seasonCode, round.id)}
+                label="Kopiuj link do rundy"
+              />
+            )}
             <Button type="button" variant="outline" disabled={loading} onClick={reload}>
-              <RefreshCw aria-hidden="true" /> {loading ? "Odświeżam…" : "Odśwież"}
+              <RefreshCw aria-hidden="true" /> {loading ? "Odświeżam…" : commonCopy.refresh}
             </Button>
           </div>
           {round ? (
@@ -109,8 +136,8 @@ export function PublishedPredictionsPage({
                     <div className="published-sign-in">
                       <p>Zaloguj się, aby zapisywać i zmieniać swoje typy.</p>
                       <Button asChild>
-                        <a href="#konto">
-                          <UserRound aria-hidden="true" /> Zaloguj się
+                        <a href={predictionSignInHref(round.id)}>
+                          <UserRound aria-hidden="true" /> {predictionCopy.signIn}
                         </a>
                       </Button>
                     </div>
@@ -124,20 +151,26 @@ export function PublishedPredictionsPage({
                     <div className="published-message">
                       <p role="alert">Nie udało się sprawdzić sesji gracza.</p>
                       <Button type="button" variant="outline" onClick={refresh}>
-                        Spróbuj ponownie
+                        {commonCopy.retry}
                       </Button>
                     </div>
                   )}
-                  <PublishedRoundMatches key={round.id} matches={round.matches} />
+                  <PublishedRoundMatches
+                    key={round.id}
+                    matches={round.matches}
+                    seasonCode={seasonCode}
+                  />
                 </>
               )}
               {player && (
                 <PlayerRoundPredictions
                   key={player.player.id}
                   round={round}
+                  seasonCode={seasonCode}
                   active={canShowPredictions}
                   csrfToken={player.csrfToken}
                   refreshSession={refresh}
+                  refreshFixtures={reload}
                 />
               )}
             </>

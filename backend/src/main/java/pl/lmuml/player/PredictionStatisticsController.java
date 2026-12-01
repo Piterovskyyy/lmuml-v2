@@ -5,6 +5,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -23,9 +24,11 @@ import pl.lmuml.football.seasons.SeasonCode;
 final class PredictionStatisticsController {
 
     private final PredictionStatisticsQuery query;
+    private final RoundRecapQuery recaps;
 
-    PredictionStatisticsController(PredictionStatisticsQuery query) {
+    PredictionStatisticsController(PredictionStatisticsQuery query, RoundRecapQuery recaps) {
         this.query = query;
+        this.recaps = recaps;
     }
 
     @GetMapping("/api/v1/seasons/{seasonCode}/prediction-statistics")
@@ -33,6 +36,15 @@ final class PredictionStatisticsController {
         validateSeasonCode(seasonCode);
         var statistics = query.findPublic(seasonCode).orElseThrow(PredictionStatisticsController::seasonNotFound);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(statistics);
+    }
+
+    @GetMapping("/api/v1/seasons/{seasonCode}/round-recap")
+    ResponseEntity<RoundRecapQuery.Response> roundRecap(@AuthenticationPrincipal PlayerPrincipal player,
+            @PathVariable String seasonCode) {
+        validateSeasonCode(seasonCode);
+        var recap = recaps.find(seasonCode, player == null ? null : player.id())
+                .orElseThrow(PredictionStatisticsController::seasonNotFound);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).varyBy(HttpHeaders.COOKIE).body(recap);
     }
 
     @GetMapping("/api/v1/player/seasons/{seasonCode}/statistics")

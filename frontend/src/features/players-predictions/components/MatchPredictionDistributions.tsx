@@ -15,7 +15,7 @@ import {
 import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchDayFilter } from "@/features/matches/model/use-match-day-filter";
 import type { PlayersPredictions } from "../api/players-predictions";
-import { canRevealPrediction } from "../model/prediction-visibility";
+import { canRevealPrediction } from "@/features/predictions/model/prediction-availability";
 import "./match-prediction-distributions.css";
 
 function countRevealedOutcomes(matches: readonly FootballMatch[], data: PlayersPredictions) {

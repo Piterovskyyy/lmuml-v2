@@ -61,19 +61,17 @@ class PredictionStatisticsQuery {
     }
 
     private JdbcClient.StatementSpec predictions(UUID seasonId, UUID playerId) {
-        return jdbc.sql(PublishedPredictionMatches.CTE + """
+        return PublishedPredictionMatches.inSeason(jdbc, seasonId, null, """
                 SELECT m.round_id, m.round_number, m.round_name, prediction.player_id,
                        p.display_name, prediction.home_goals, prediction.away_goals,
                        m.provider_status, m.fulltime_home, m.fulltime_away
                 FROM published_matches m
-                JOIN lmuml.player_predictions prediction ON prediction.match_id = m.id
+                JOIN lmuml.current_player_predictions prediction ON prediction.match_id = m.id
                 JOIN lmuml.players p ON p.id = prediction.player_id
                 WHERE m.started
                   AND (CAST(:playerId AS uuid) IS NULL OR prediction.player_id = :playerId)
                 ORDER BY m.round_number
                 """)
-                .param("seasonId", seasonId)
-                .param("roundId", null, Types.OTHER)
                 .param("playerId", playerId, Types.OTHER);
     }
 

@@ -8,8 +8,12 @@ import { TeamCrest } from "@/components/football/TeamCrest";
 import { Input } from "@/components/ui/input";
 import { formatKickoffTime } from "@/features/matches/model/match-presentation";
 import { cn } from "@/lib/utils";
+import { predictionCopy } from "../model/prediction-copy";
 import {
   draftChanged,
+  isPredictionGoalDraft,
+  PREDICTION_GOAL_DIGITS,
+  PREDICTION_GOAL_PATTERN,
   scoreFromDraft,
   type PredictionDraft,
   type PredictionEntry,
@@ -59,19 +63,19 @@ export function PredictionCard({
   const complete = scoreFromDraft(entry.draft) !== null;
   const incomplete = dirty && !complete;
   const status = !editable
-    ? "Typowanie zamknięte"
+    ? predictionCopy.closed
     : dirty
       ? "Niezapisane zmiany"
       : entry.saved
         ? savedLabel
-        : "Brak typu";
+        : predictionCopy.noPick;
   const StatusIcon = !editable ? LockKeyhole : dirty ? PencilLine : entry.saved ? Check : Clock3;
   const time = formatKickoffTime(match.kickoffAt);
   const label = `${match.homeTeam.name} — ${match.awayTeam.name}`;
   const hintId = `${match.id}-hint`;
 
-  function change(side: "home" | "away", value: string) {
-    if (/^\d{0,2}$/.test(value)) onChange({ ...entry.draft, [side]: value });
+  function change(side: keyof PredictionDraft, value: string) {
+    if (isPredictionGoalDraft(value)) onChange({ ...entry.draft, [side]: value });
   }
 
   return (
@@ -100,10 +104,10 @@ export function PredictionCard({
                 <Input
                   id={`${match.id}-home`}
                   aria-label={`Gole: ${match.homeTeam.name}, mecz ${label}`}
-                  aria-describedby={incomplete ? hintId : undefined}
+                  aria-describedby={incomplete || rejection ? hintId : undefined}
                   inputMode="numeric"
-                  pattern="[0-9]{1,2}"
-                  maxLength={2}
+                  pattern={PREDICTION_GOAL_PATTERN}
+                  maxLength={PREDICTION_GOAL_DIGITS}
                   autoComplete="off"
                   placeholder="–"
                   value={entry.draft.home}
@@ -112,10 +116,10 @@ export function PredictionCard({
                 <span aria-hidden="true">:</span>
                 <Input
                   aria-label={`Gole: ${match.awayTeam.name}, mecz ${label}`}
-                  aria-describedby={incomplete ? hintId : undefined}
+                  aria-describedby={incomplete || rejection ? hintId : undefined}
                   inputMode="numeric"
-                  pattern="[0-9]{1,2}"
-                  maxLength={2}
+                  pattern={PREDICTION_GOAL_PATTERN}
+                  maxLength={PREDICTION_GOAL_DIGITS}
                   autoComplete="off"
                   placeholder="–"
                   value={entry.draft.away}
@@ -162,7 +166,9 @@ export function PredictionCard({
               <StatusIcon aria-hidden="true" size={15} /> {status}
             </span>
             {rejection ? (
-              <span className="prediction-rejection">{rejection}</span>
+              <span id={hintId} className="prediction-rejection">
+                {rejection}
+              </span>
             ) : editable ? (
               <span id={hintId}>
                 {incomplete ? "Uzupełnij oba pola wyniku." : `Możesz zmienić typ do ${time}.`}

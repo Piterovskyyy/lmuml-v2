@@ -8,6 +8,14 @@ const hiddenStates = new Set([
   MatchState.Unknown,
 ]);
 
+export function canEditPrediction(match: FootballMatch, serverTime: number) {
+  return (
+    match.status.state === MatchState.Scheduled &&
+    match.kickoffAt !== null &&
+    Date.parse(match.kickoffAt) > serverTime
+  );
+}
+
 // The response supplies the clock and only the picks that the server has revealed.
 export function canRevealPrediction(match: FootballMatch, serverNow: string | number) {
   const timestamp = typeof serverNow === "string" ? Date.parse(serverNow) : serverNow;

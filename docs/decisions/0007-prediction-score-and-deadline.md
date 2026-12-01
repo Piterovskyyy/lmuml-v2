@@ -18,6 +18,8 @@ Gracz może zapisać dowolny komplet uzupełnionych typów z opublikowanej kolej
 
 Zapis wymaga statusu `NS` oraz terminu w przyszłości. Przy przełożeniu istniejący typ pozostaje w bazie. Edycja staje się ponownie dostępna, gdy dostawca potwierdzi nowy termin w przyszłości i przywróci status `NS`.
 
+Typ zachowuje uporządkowaną parę gospodarza i gościa. Jeśli para pod tym samym identyfikatorem meczu się zmieni, typ pozostaje widoczny właścicielowi i wypada z rozliczeń oraz publicznych odczytów. W otwartym meczu gracz może wpisać wynik dla nowej obsady. Jeśli dostawca przywróci pierwotną parę w tej samej kolejności, zapis znów odpowiada obsadzie. V26 przypisuje historycznym typom parę widoczną podczas migracji. Starszy schemat przechowywał wyłącznie powiązanie z meczem, więc taka migracja nie odtworzy obsady sprzed wcześniejszej korekty.
+
 ## Punktacja meczu
 
 Punktacja zachowuje regułę dotychczasowej gry. Dokładny typ daje 10 punktów. Baza wynosi 10 punktów za trafienie zwycięzcy lub remisu i 5 punktów za nietrafienie. Od bazy odejmujemy bezwzględną różnicę bramek każdej drużyny. Wynik punktowy może być ujemny. Przy wyniku meczu 2:1 typ 1:0 daje 8 punktów, a typ 1:1 daje 4 punkty.

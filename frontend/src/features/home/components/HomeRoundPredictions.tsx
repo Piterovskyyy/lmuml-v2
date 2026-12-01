@@ -1,3 +1,5 @@
+import { AppPage, PLAYER_PAGES, predictionSignInHref } from "@/lib/player-routes";
+import { commonCopy } from "@/lib/common-copy";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +11,15 @@ import { usePublishedRounds } from "@/features/predictions/api/use-published-rou
 import { PlayerRoundPredictions } from "@/features/predictions/components/PlayerRoundPredictions";
 import "@/features/predictions/published-rounds.css";
 
+const quickPickCopy = {
+  open: "Typuj rundę",
+  collapse: "Zwiń typowanie",
+  signIn: "Zaloguj się, by typować",
+} as const;
+
 type Round = PublishedRounds["rounds"][number];
+const EMPTY_ROUNDS: readonly Round[] = [];
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 const kickoffFormat = new Intl.DateTimeFormat("pl-PL", {
   timeZone: DISPLAY_TIME_ZONE,
@@ -40,6 +50,41 @@ function nextOpenRound(rounds: readonly Round[], now: number) {
   return next;
 }
 
+function useNextOpenRound(rounds: readonly Round[]) {
+  const initial = useMemo(() => nextOpenRound(rounds, Date.now()), [rounds]);
+  const [snapshot, setSnapshot] = useState<{
+    rounds: readonly Round[];
+    next: ReturnType<typeof nextOpenRound>;
+  }>();
+
+  useEffect(() => {
+    let timer: number | undefined;
+
+    function update() {
+      window.clearTimeout(timer);
+      const now = Date.now();
+      const next = nextOpenRound(rounds, now);
+      setSnapshot({ rounds, next });
+      if (next) {
+        timer = window.setTimeout(update, Math.min(MAX_TIMEOUT_MS, next.kickoff - now));
+      }
+    }
+
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") update();
+    }
+
+    update();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [rounds]);
+
+  return snapshot?.rounds === rounds ? snapshot.next : initial;
+}
+
 export function HomeRoundPredictions({
   seasonCode,
   session,
@@ -48,17 +93,33 @@ export function HomeRoundPredictions({
   session: ReturnType<typeof usePredictionSession>;
 }) {
   const { data, loading, failed, reload } = usePublishedRounds(seasonCode);
-  const next = useMemo(() => nextOpenRound(data?.rounds ?? [], Date.now()), [data]);
+  const next = useNextOpenRound(data?.rounds ?? EMPTY_ROUNDS);
   const round = next?.round;
   const { state, player, refresh } = session;
   const id = useId();
   const editorId = `${id}-editor`;
   const heading = useRef<HTMLHeadingElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const [editor, setEditor] = useState<{ roundId: string; expanded: boolean }>();
-  const hasOpened = Boolean(round && editor?.roundId === round.id);
-  const expanded = hasOpened && Boolean(editor?.expanded) && Boolean(player);
+  const predictionsLink = useRef<HTMLAnchorElement>(null);
+  // The summary advances at kickoff while the open editor stays on the chosen round.
+  const [editor, setEditor] = useState<{ round: Round; expanded: boolean }>();
+  const openedRound = editor?.round;
+  const refreshedRound = data?.rounds.find(({ id }) => id === openedRound?.id);
+  const editorRound = useMemo(() => {
+    if (!openedRound || !refreshedRound) return openedRound;
+    const openedMatches = new Set(openedRound.matches.map(({ id }) => id));
+    return {
+      ...refreshedRound,
+      matches: refreshedRound.matches.filter(({ id }) => openedMatches.has(id)),
+    };
+  }, [openedRound, refreshedRound]);
+  const expanded = Boolean(editor?.expanded && player);
   const editorActive = expanded && state.status === "ready";
+
+  function collapseEditor() {
+    setEditor((previous) => previous && { ...previous, expanded: false });
+    (round ? toggle.current : predictionsLink.current)?.focus();
+  }
 
   useEffect(() => {
     if (expanded) {
@@ -96,7 +157,7 @@ export function HomeRoundPredictions({
                 : "Nie udało się pobrać rund typowania."}
             </p>
             <Button type="button" variant="outline" onClick={reload}>
-              Spróbuj ponownie
+              {commonCopy.retry}
             </Button>
           </div>
         )}
@@ -105,31 +166,34 @@ export function HomeRoundPredictions({
           <div className="home-round-actions">
             <p role="alert">Nie udało się sprawdzić sesji gracza.</p>
             <Button type="button" variant="outline" onClick={refresh}>
-              Spróbuj ponownie
+              {commonCopy.retry}
             </Button>
           </div>
         )}
         <div className="home-round-actions">
-          {round &&
+          {(round || expanded) &&
             (state.status === "ready" || expanded) &&
             (player ? (
               <Button
                 ref={toggle}
                 type="button"
                 aria-expanded={expanded}
-                aria-controls={editorId}
-                onClick={() => setEditor({ roundId: round.id, expanded: !expanded })}
+                aria-controls={editor ? editorId : undefined}
+                onClick={() => {
+                  if (expanded) collapseEditor();
+                  else if (round) setEditor({ round, expanded: true });
+                }}
               >
-                {expanded ? "Zwiń typowanie" : "Typuj rundę"}
+                {expanded ? quickPickCopy.collapse : quickPickCopy.open}
                 <ChevronDown aria-hidden="true" />
               </Button>
             ) : (
               <Button asChild variant="outline">
-                <a href="#konto">Zaloguj się, by typować</a>
+                <a href={predictionSignInHref(round?.id)}>{quickPickCopy.signIn}</a>
               </Button>
             ))}
           <Button asChild variant="ghost">
-            <a href="#typy">
+            <a ref={predictionsLink} href={PLAYER_PAGES[AppPage.Predictions].href}>
               Moje typy <ArrowRight aria-hidden="true" />
             </a>
           </Button>
@@ -148,7 +212,7 @@ export function HomeRoundPredictions({
           )}
         </div>
       </section>
-      {round && player && (
+      {editorRound && player && (
         <section
           className="home-round-editor"
           id={editorId}
@@ -161,35 +225,28 @@ export function HomeRoundPredictions({
             ref={heading}
             tabIndex={-1}
           >
-            Typy w rundzie {round.number}
+            Typy w rundzie {editorRound.number}
           </h2>
           {state.status === "checking" && <p role="status">Sprawdzam sesję gracza…</p>}
           {state.status === "error" && (
             <div className="home-round-actions">
               <p role="alert">Nie udało się sprawdzić sesji gracza.</p>
               <Button type="button" variant="outline" onClick={refresh}>
-                Spróbuj ponownie
+                {commonCopy.retry}
               </Button>
             </div>
           )}
-          {hasOpened && (
-            <PlayerRoundPredictions
-              key={player.player.id}
-              round={round}
-              active={editorActive}
-              csrfToken={player.csrfToken}
-              refreshSession={refresh}
-            />
-          )}
+          <PlayerRoundPredictions
+            key={player.player.id}
+            round={editorRound}
+            seasonCode={seasonCode}
+            active={editorActive}
+            csrfToken={player.csrfToken}
+            refreshSession={refresh}
+            refreshFixtures={reload}
+          />
           <div className="home-round-editor-actions">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setEditor({ roundId: round.id, expanded: false });
-                toggle.current?.focus();
-              }}
-            >
+            <Button type="button" variant="outline" onClick={collapseEditor}>
               <ChevronUp aria-hidden="true" /> Zwiń panel typowania
             </Button>
           </div>

@@ -95,7 +95,7 @@ describe("prediction preview", () => {
     expect(screen.queryByRole("button", { name: /Zapisz typ/ })).not.toBeInTheDocument();
     expect(screen.getAllByText("Po 90 min")).toHaveLength(6);
     expect(screen.getAllByText("Do przerwy")).toHaveLength(6);
-    expect(screen.getByText(/Punktację i rozliczanie rundy dodamy/)).toBeInTheDocument();
+    expect(screen.getByText(/Punkty zobaczysz w rozliczonych rundach gry/)).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("value", "6");
   });
 

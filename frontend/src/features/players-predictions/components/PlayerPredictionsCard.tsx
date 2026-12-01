@@ -16,17 +16,20 @@ import {
   statusLabel,
 } from "@/features/matches/model/match-presentation";
 import type { PlayersPredictions, SharedPrediction } from "../api/players-predictions";
-import { canRevealPrediction } from "../model/prediction-visibility";
+import { canRevealPrediction } from "@/features/predictions/model/prediction-availability";
+import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 
 const pointsFormat = new Intl.NumberFormat("pl-PL");
 
 function SharedPredictionMatch({
   match,
   prediction,
+  seasonCode,
   serverNow,
 }: {
   match: FootballMatch;
   prediction: SharedPrediction | undefined;
+  seasonCode: string;
   serverNow: string;
 }) {
   const revealed = canRevealPrediction(match, serverNow);
@@ -44,7 +47,7 @@ function SharedPredictionMatch({
         <span>
           {formatKickoffTime(match.kickoffAt)} · {statusLabel(match)}
         </span>
-        <MatchDetailsDialog match={match}>
+        <MatchDetailsDialog match={match} seasonCode={seasonCode}>
           <Button
             variant="ghost"
             size="icon"
@@ -82,7 +85,7 @@ function SharedPredictionMatch({
       </dl>
       {!prediction && (
         <p className="shared-match-note">
-          {revealed ? "Brak typu" : "Typy dostępne po rozpoczęciu meczu"}
+          {revealed ? predictionCopy.noPick : "Typy dostępne po rozpoczęciu meczu"}
         </p>
       )}
       {prediction && prediction.points === null && provisionalPoints === undefined && (
@@ -95,6 +98,7 @@ function SharedPredictionMatch({
 export function PlayerPredictionsCard({
   player,
   matches,
+  seasonCode,
   serverNow,
   expanded,
   detailsId,
@@ -102,6 +106,7 @@ export function PlayerPredictionsCard({
 }: {
   player: PlayersPredictions["players"][number];
   matches: readonly FootballMatch[];
+  seasonCode: string;
   serverNow: string;
   expanded: boolean;
   detailsId: string;
@@ -156,6 +161,7 @@ export function PlayerPredictionsCard({
                   <SharedPredictionMatch
                     key={match.id}
                     match={match}
+                    seasonCode={seasonCode}
                     prediction={
                       canRevealPrediction(match, serverNow) ? predictions.get(match.id) : undefined
                     }

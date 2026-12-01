@@ -26,11 +26,11 @@ class PlayersPredictionsQuery {
                 SELECT prediction.player_id, prediction.match_id, prediction.home_goals, prediction.away_goals,
                        m.kickoff_at, m.provider_status, m.fulltime_home, m.fulltime_away, m.live_home, m.live_away
                 FROM revealed_matches m
-                JOIN lmuml.player_predictions prediction ON prediction.match_id = m.match_id
+                JOIN lmuml.current_player_predictions prediction ON prediction.match_id = m.match_id
             ), participants AS (
                 SELECT DISTINCT p.id, p.display_name
                 FROM lmuml.players p
-                JOIN lmuml.player_predictions prediction ON prediction.player_id = p.id
+                JOIN lmuml.current_player_predictions prediction ON prediction.player_id = p.id
                 JOIN round_matches m ON m.match_id = prediction.match_id
                 WHERE :signedIn OR EXISTS (
                     SELECT 1 FROM revealed_predictions revealed WHERE revealed.player_id = p.id

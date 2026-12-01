@@ -1,12 +1,8 @@
 import { z } from "zod";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 
-const scoreSchema = z.number().int().min(0).max(99);
-const predictionSchema = z.object({
-  matchId: z.guid(),
-  homeGoals: scoreSchema,
-  awayGoals: scoreSchema,
-});
+import { PredictionWriteStatus } from "../model/prediction-status";
+import { predictionSchema, scoredPredictionSchema } from "./prediction-contract";
 const serverNow = z.iso.datetime({ offset: true });
 const outcomeCountSchema = z.object({
   matchId: z.guid(),
@@ -15,21 +11,25 @@ const outcomeCountSchema = z.object({
   away: z.number().int().nonnegative(),
 });
 const roundPredictionsSchema = z.object({
-  predictions: z.array(
-    predictionSchema.extend({
-      points: z.number().int().nullable(),
-      provisionalPoints: z.number().int().optional(),
-    }),
-  ),
+  predictions: z.array(scoredPredictionSchema),
   outcomeCounts: z.array(outcomeCountSchema).default([]),
   serverNow,
 });
+const withdrawalStatus = z.enum([
+  PredictionWriteStatus.Withdrawn,
+  PredictionWriteStatus.Locked,
+  PredictionWriteStatus.NotInRound,
+]);
+const rejectionReason = z.enum([
+  PredictionWriteStatus.Locked,
+  PredictionWriteStatus.NotInRound,
+  PredictionWriteStatus.ParticipantsChanged,
+]);
 const savedPredictionsSchema = z.object({
   saved: z.array(predictionSchema),
-  rejected: z.array(z.object({ matchId: z.guid(), reason: z.enum(["LOCKED", "NOT_IN_ROUND"]) })),
+  rejected: z.array(z.object({ matchId: z.guid(), reason: rejectionReason })),
   serverNow,
 });
-const withdrawalStatus = z.enum(["WITHDRAWN", "LOCKED", "NOT_IN_ROUND"]);
 const withdrawnPredictionSchema = z.object({
   status: withdrawalStatus,
   serverNow,
@@ -40,6 +40,8 @@ const withdrawnPredictionsSchema = z.object({
 });
 
 export type PlayerPrediction = z.infer<typeof predictionSchema>;
+export type PredictionParticipants = { homeTeamId: string; awayTeamId: string };
+export type SubmittedPrediction = PlayerPrediction & PredictionParticipants;
 export type ScoredPlayerPrediction = z.infer<typeof roundPredictionsSchema>["predictions"][number];
 export type MatchPredictionOutcome = z.infer<typeof outcomeCountSchema>;
 export type PredictionRejection = z.infer<typeof savedPredictionsSchema>["rejected"][number];
@@ -69,7 +71,7 @@ export async function fetchPlayerPredictions(roundId: string, signal: AbortSigna
 export async function savePlayerPredictions(
   roundId: string,
   csrfToken: string,
-  predictions: PlayerPrediction[],
+  predictions: SubmittedPrediction[],
 ) {
   const payload = await request(roundId, {
     method: "POST",

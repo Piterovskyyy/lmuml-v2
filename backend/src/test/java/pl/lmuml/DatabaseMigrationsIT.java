@@ -65,7 +65,7 @@ class DatabaseMigrationsIT {
 
     @Test
     void createsEmptyTablesAndDoesNotRepeatMigrationOrRemoveExistingData() {
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(25);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(26);
         for (String table : new String[] {"competitions", "seasons", "teams", "matches",
                 "api_football_snapshots", "season_standings", "betting_rounds",
                 "betting_round_groups", "betting_round_matches", "players", "player_predictions", "active_season",
@@ -85,7 +85,7 @@ class DatabaseMigrationsIT {
         assertThat(migrator.queryForObject("SELECT count(*) FROM lmuml.matches", Integer.class)).isEqualTo(3);
         assertThat(migrator.queryForObject(
                 "SELECT count(*) FROM lmuml.flyway_schema_history WHERE version IS NOT NULL AND success",
-                Integer.class)).isEqualTo(25);
+                Integer.class)).isEqualTo(26);
         assertThat(runtime.queryForObject(
                 "SELECT has_table_privilege(current_user, 'lmuml.player_predictions', 'DELETE')", Boolean.class))
                 .isTrue();
@@ -436,7 +436,8 @@ class DatabaseMigrationsIT {
                 "V17__bind_match_statistics_to_teams.sql", "V18__add_match_events.sql", "V19__add_match_lineups.sql",
                 "V20__add_match_player_statistics.sql", "V21__link_match_lineup_players_to_events.sql",
                 "V22__track_season_sync_attempts.sql", "V23__track_automatic_match_detail_attempts.sql",
-                "V24__grant_player_prediction_withdrawal.sql", "V25__queue_manual_season_sync.sql"}) {
+                "V24__grant_player_prediction_withdrawal.sql", "V25__queue_manual_season_sync.sql",
+                "V26__bind_predictions_to_ordered_teams.sql"}) {
             try (var input = new ClassPathResource("db/migration/" + name).getInputStream()) {
                 Files.copy(input, changedMigrations.resolve(name));
             }

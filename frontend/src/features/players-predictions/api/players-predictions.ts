@@ -1,13 +1,7 @@
 import { z } from "zod";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 
-const predictionSchema = z.object({
-  matchId: z.guid(),
-  homeGoals: z.number().int().min(0).max(99),
-  awayGoals: z.number().int().min(0).max(99),
-  points: z.number().int().nullable(),
-  provisionalPoints: z.number().int().optional(),
-});
+import { scoredPredictionSchema } from "@/features/predictions/api/prediction-contract";
 
 const playersPredictionsSchema = z.object({
   roundId: z.guid(),
@@ -17,13 +11,13 @@ const playersPredictionsSchema = z.object({
       id: z.guid(),
       displayName: z.string().min(1),
       isCurrentPlayer: z.boolean(),
-      predictions: z.array(predictionSchema),
+      predictions: z.array(scoredPredictionSchema),
     }),
   ),
 });
 
 export type PlayersPredictions = z.infer<typeof playersPredictionsSchema>;
-export type SharedPrediction = z.infer<typeof predictionSchema>;
+export type SharedPrediction = z.infer<typeof scoredPredictionSchema>;
 
 export async function fetchPlayersPredictions(roundId: string, signal: AbortSignal) {
   const response = await fetch(

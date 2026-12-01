@@ -35,7 +35,7 @@ import static pl.lmuml.player.PlayerPredictionsStore.*;
 final class PlayerPredictionsController {
 
     private static final int MAX_BATCH_SIZE = 256;
-    private static final Pattern MATCH_ID = Pattern.compile(
+    private static final Pattern UUID_PATTERN = Pattern.compile(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
     private final PlayerPredictionsStore store;
@@ -52,7 +52,7 @@ final class PlayerPredictionsController {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     SaveResult save(@AuthenticationPrincipal PlayerPrincipal player, @PathVariable UUID roundId,
             @RequestBody JsonNode body) {
-        List<Prediction> predictions = parsePredictions(body.path("predictions"));
+        List<SubmittedPrediction> predictions = parsePredictions(body.path("predictions"));
         return store.save(player.id(), roundId, predictions).orElseThrow(PlayerPredictionsController::roundNotFound);
     }
 
@@ -82,25 +82,40 @@ final class PlayerPredictionsController {
         return store.withdraw(player.id(), roundId, matchId).orElseThrow(PlayerPredictionsController::roundNotFound);
     }
 
-    private static List<Prediction> parsePredictions(JsonNode values) {
+    private static List<SubmittedPrediction> parsePredictions(JsonNode values) {
         if (!values.isArray() || values.isEmpty() || values.size() > MAX_BATCH_SIZE) {
             throw requestError(HttpStatus.BAD_REQUEST, "Podaj od 1 do %d typów.".formatted(MAX_BATCH_SIZE));
         }
         var ids = new HashSet<UUID>();
-        var predictions = new ArrayList<Prediction>(values.size());
+        var predictions = new ArrayList<SubmittedPrediction>(values.size());
         for (JsonNode value : values) {
             UUID id = matchId(value.path("matchId"));
             if (!ids.add(id)) {
                 throw requestError(HttpStatus.BAD_REQUEST, "Podaj tylko jeden typ dla każdego meczu.");
             }
-            predictions.add(new Prediction(id, goals(value.path("homeGoals")), goals(value.path("awayGoals"))));
+            int homeGoals = goals(value.path("homeGoals"));
+            int awayGoals = goals(value.path("awayGoals"));
+            UUID homeTeamId = teamId(value.path("homeTeamId"));
+            UUID awayTeamId = teamId(value.path("awayTeamId"));
+            if (homeTeamId.equals(awayTeamId)) {
+                throw requestError(HttpStatus.BAD_REQUEST, "Wskaż dwie różne drużyny.");
+            }
+            predictions.add(new SubmittedPrediction(id, homeTeamId, awayTeamId, homeGoals, awayGoals));
         }
         return predictions;
     }
 
     private static UUID matchId(JsonNode value) {
-        if (!value.isString() || !MATCH_ID.matcher(value.asString()).matches()) {
-            throw requestError(HttpStatus.BAD_REQUEST, "Podaj poprawny identyfikator meczu.");
+        return identifier(value, "Podaj poprawny identyfikator meczu.");
+    }
+
+    private static UUID teamId(JsonNode value) {
+        return identifier(value, "Podaj poprawne identyfikatory obu drużyn.");
+    }
+
+    private static UUID identifier(JsonNode value, String message) {
+        if (!value.isString() || !UUID_PATTERN.matcher(value.asString()).matches()) {
+            throw requestError(HttpStatus.BAD_REQUEST, message);
         }
         return UUID.fromString(value.asString());
     }
