@@ -2,12 +2,29 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { MatchState } from "../model/match-status";
 import { useMatchdayRefresh } from "../model/use-matchday-refresh";
 import { useSeasonUpdates } from "../model/use-season-updates";
-import { ApiError, fetchSeasonMatches, type SeasonMatchesResponse } from "./season-matches";
+import {
+  ApiError,
+  ApiErrorKind,
+  fetchSeasonMatches,
+  type SeasonMatchesResponse,
+} from "./season-matches";
+
+export enum SeasonMatchesStatus {
+  Loading = "loading",
+  Ready = "ready",
+  Error = "error",
+}
 
 type SeasonState =
-  | { status: "loading"; data?: SeasonMatchesResponse }
-  | { status: "ready"; data: SeasonMatchesResponse }
-  | { status: "error"; error: ApiError; data?: SeasonMatchesResponse };
+  | { status: SeasonMatchesStatus.Loading; data?: SeasonMatchesResponse }
+  | { status: SeasonMatchesStatus.Ready; data: SeasonMatchesResponse }
+  | { status: SeasonMatchesStatus.Error; error: ApiError; data?: SeasonMatchesResponse };
+
+type SeasonSnapshot = {
+  seasonCode: string;
+  attempt: number;
+  state: Exclude<SeasonState, { status: SeasonMatchesStatus.Loading }>;
+};
 
 const refreshableStates = new Set([
   MatchState.Scheduled,
@@ -21,35 +38,50 @@ const refreshableStates = new Set([
 export function useSeasonMatches(
   seasonCode: string,
   active: boolean,
-  { streamUpdates = false }: { streamUpdates?: boolean } = {},
+  {
+    streamUpdates = false,
+    onResultsRefresh,
+  }: {
+    streamUpdates?: boolean;
+    onResultsRefresh?: () => void;
+  } = {},
 ) {
-  const [state, setState] = useState<SeasonState>({ status: "loading" });
+  const [snapshot, setSnapshot] = useState<SeasonSnapshot>();
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((previous) => previous + 1), []);
 
   useEffect(() => {
     const controller = new AbortController();
-    setState((previous) => ({
-      status: "loading",
-      data: previous.data?.season.code === seasonCode ? previous.data : undefined,
-    }));
     fetchSeasonMatches(seasonCode, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setState({ status: "ready", data });
+        if (controller.signal.aborted) return;
+        setSnapshot({
+          seasonCode,
+          attempt,
+          state: { status: SeasonMatchesStatus.Ready, data },
+        });
       })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setState((previous) => ({
-            status: "error",
-            error: error instanceof ApiError ? error : new ApiError(null, "network"),
-            data: previous.data,
-          }));
-        }
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setSnapshot((previous) => ({
+          seasonCode,
+          attempt,
+          state: {
+            status: SeasonMatchesStatus.Error,
+            error: error instanceof ApiError ? error : new ApiError(null, ApiErrorKind.Network),
+            data: previous?.seasonCode === seasonCode ? previous.state.data : undefined,
+          },
+        }));
       });
     return () => controller.abort();
   }, [seasonCode, attempt]);
 
-  const currentSeason = state.data?.season.code === seasonCode ? state.data : undefined;
+  const currentSnapshot = snapshot?.seasonCode === seasonCode ? snapshot : undefined;
+  const state: SeasonState =
+    currentSnapshot?.attempt === attempt
+      ? currentSnapshot.state
+      : { status: SeasonMatchesStatus.Loading, data: currentSnapshot?.state.data };
+  const currentSeason = state.data;
   const matches = currentSeason?.matches;
   const kickoffs = useMemo(
     () =>
@@ -62,10 +94,15 @@ export function useSeasonMatches(
     enabled: active && streamUpdates,
     fixturesCapturedAt: currentSeason?.fixturesCapturedAt,
     standingsCapturedAt: currentSeason ? (currentSeason.standings?.capturedAt ?? null) : undefined,
+    onFixturesChanged: onResultsRefresh,
   });
-  useMatchdayRefresh(kickoffs, reload, {
-    enabled: state.status !== "loading",
-    active: active && (!streaming || state.status === "error"),
+  function refreshMatchday() {
+    reload();
+    onResultsRefresh?.();
+  }
+  useMatchdayRefresh(kickoffs, refreshMatchday, {
+    enabled: state.status !== SeasonMatchesStatus.Loading,
+    active: active && (!streaming || state.status === SeasonMatchesStatus.Error),
   });
 
   return { state, reload };

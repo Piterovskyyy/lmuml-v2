@@ -1,9 +1,16 @@
 import type { ZodType } from "zod";
-import { ApiError } from "./season-matches";
+import { ApiError, ApiErrorKind } from "./season-matches";
+
+export enum MatchDetailResource {
+  Events = "events",
+  Statistics = "statistics",
+  Lineups = "lineups",
+  PlayerStatistics = "player-statistics",
+}
 
 export async function fetchMatchDetails<T extends { matchId: string }>(
   matchId: string,
-  resource: "events" | "statistics" | "lineups" | "player-statistics",
+  resource: MatchDetailResource,
   schema: ZodType<T>,
   signal: AbortSignal,
 ): Promise<T | null> {
@@ -17,7 +24,7 @@ export async function fetchMatchDetails<T extends { matchId: string }>(
 
   const result = schema.safeParse(await response.json());
   if (!result.success || result.data.matchId !== matchId) {
-    throw new ApiError(null, "invalid-response");
+    throw new ApiError(null, ApiErrorKind.InvalidResponse);
   }
   return result.data;
 }

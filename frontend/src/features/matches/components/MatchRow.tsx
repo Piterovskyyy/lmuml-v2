@@ -13,7 +13,7 @@ import { TeamCrest } from "@/components/football/TeamCrest";
 import { FinishType, MatchState } from "../model/match-status";
 import { MatchDetailsDialog } from "./MatchDetailsDialog";
 
-export function MatchRow({ match }: { match: FootballMatch }) {
+export function MatchRow({ match, seasonCode }: { match: FootballMatch; seasonCode?: string }) {
   const live = [MatchState.Live, MatchState.Break].includes(match.status.state);
   const finishType = match.status.finishType;
   const hasExtraTime =
@@ -50,7 +50,7 @@ export function MatchRow({ match }: { match: FootballMatch }) {
             {finishType === FinishType.Penalties ? "Karne" : "Dogrywka"}
           </span>
         )}
-        <MatchDetailsDialog match={match}>
+        <MatchDetailsDialog match={match} seasonCode={seasonCode}>
           <Button
             variant="ghost"
             size="icon"

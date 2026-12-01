@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { fetchMatchDetails } from "./match-details";
+import { fetchMatchDetails, MatchDetailResource } from "./match-details";
 
 export enum MatchEventKind {
   Goal = "GOAL",
@@ -17,12 +17,17 @@ export enum MatchEventKind {
   Unknown = "UNKNOWN",
 }
 
+export enum MatchEventSide {
+  Home = "HOME",
+  Away = "AWAY",
+}
+
 const kindSchema = z.enum(MatchEventKind);
 const minuteSchema = z.number().int().nonnegative();
 const eventSchema = z.object({
   minute: minuteSchema,
   addedTime: minuteSchema.nullable(),
-  side: z.enum(["HOME", "AWAY"]).nullable(),
+  side: z.enum(MatchEventSide).nullable(),
   kind: z.string().transform((kind) => kindSchema.safeParse(kind).data ?? MatchEventKind.Unknown),
   playerName: z.string().trim().min(1).nullable(),
   relatedPlayerName: z.string().trim().min(1).nullable(),
@@ -40,5 +45,5 @@ export function fetchMatchEvents(
   matchId: string,
   signal: AbortSignal,
 ): Promise<MatchEvents | null> {
-  return fetchMatchDetails(matchId, "events", matchEventsSchema, signal);
+  return fetchMatchDetails(matchId, MatchDetailResource.Events, matchEventsSchema, signal);
 }

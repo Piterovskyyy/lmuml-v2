@@ -1,12 +1,13 @@
 import { FinishType, MatchState } from "../model/match-status";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { domAnimation, LazyMotion } from "motion/react";
 import type { FootballMatch, SeasonMatchesResponse } from "../api/season-matches";
 import { TournamentStage } from "../model/competition-stage";
 import { buildKnockoutBracket } from "../model/knockout-bracket";
 import { KnockoutBracket } from "./KnockoutBracket";
 import { MatchRow } from "./MatchRow";
-import { MatchBrowser } from "./MatchesPage";
+import { MatchBrowser, MatchesPage } from "./MatchesPage";
 
 function fixture(index: number, overrides: Partial<FootballMatch> = {}): FootballMatch {
   const suffix = String(index).padStart(12, "0");
@@ -62,6 +63,45 @@ function matchWithState(index: number, state: MatchState): FootballMatch {
     status: { state, finishType: null, elapsedMinutes: null, extraMinutes: null },
   });
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+it("opens a shared match outside the visible page and closes onto the match list", async () => {
+  const data = season(Array.from({ length: 28 }, (_, index) => fixture(index + 1)));
+  const target = data.matches[27];
+  const href = `/?season=${data.season.code}#mecze?match=${target.id}`;
+  window.history.replaceState(null, "", href);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) =>
+      path === `/api/v1/seasons/${data.season.code}/matches`
+        ? Response.json(data)
+        : new Response(null, { status: 404 }),
+    ),
+  );
+
+  render(
+    <LazyMotion features={domAnimation}>
+      <MatchesPage seasonCode={data.season.code} reduceMotion />
+    </LazyMotion>,
+  );
+
+  const modal = await screen.findByRole("dialog", { name: "FC Północ 28 — Goście 28" });
+  fireEvent.click(within(modal).getByRole("button", { name: "Kopiuj link do meczu" }));
+  expect(await within(modal).findByRole("textbox", { name: "Skopiuj link ręcznie" })).toHaveValue(
+    new URL(href, window.location.origin).href,
+  );
+  fireEvent.click(within(modal).getByRole("button", { name: "Zamknij" }));
+  await waitFor(() => expect(modal).not.toBeInTheDocument());
+  expect(window.location.hash).toBe("#mecze");
+  await waitFor(() => expect(screen.getByRole("heading", { name: /Mecze sezonu/ })).toHaveFocus());
+  expect(
+    screen.queryByRole("article", { name: "FC Północ 28 — Goście 28" }),
+  ).not.toBeInTheDocument();
+});
 
 describe("MatchBrowser", () => {
   it("searches Polish team names and recovers from no results by clearing all filters", () => {
@@ -151,6 +191,24 @@ describe("MatchBrowser", () => {
     expect(screen.getAllByRole("article")).toHaveLength(24);
     expect(screen.getByText("Wyświetlono 24 z 51 meczów")).toBeInTheDocument();
     expect(upcomingFilter).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("orders kickoff instants consistently across time offsets", () => {
+    render(
+      <MatchBrowser
+        data={season([
+          fixture(1, { kickoffAt: "2026-10-25T20:00:00+02:00" }),
+          fixture(2, { kickoffAt: "2026-10-25T19:00:00Z" }),
+          fixture(3, { kickoffAt: null }),
+        ])}
+      />,
+    );
+
+    expect(screen.getAllByRole("article").map((row) => row.getAttribute("aria-label"))).toEqual([
+      "FC Północ 2 — Goście 2",
+      "FC Północ 1 — Goście 1",
+      "FC Północ 3 — Goście 3",
+    ]);
   });
 
   it("explains an empty season without presenting it as a failed search", () => {

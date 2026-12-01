@@ -1,11 +1,11 @@
 import type { FootballMatch, SeasonStandings } from "../api/season-matches";
 import {
   isLeagueMatch,
-  isResolvedMatch,
   leaguePhaseComplete,
   LEAGUE_GAMES_PER_TEAM,
   LEAGUE_TEAM_COUNT,
 } from "./competition-stage";
+import { completedLeagueScore, leaguePoints } from "./league-score";
 
 type Team = FootballMatch["homeTeam"];
 
@@ -38,14 +38,13 @@ function recordResult(row: Totals, goalsFor: number, goalsAgainst: number, away:
   row.played += 1;
   row.goalsFor += goalsFor;
   row.goalsAgainst += goalsAgainst;
+  row.points += leaguePoints(goalsFor, goalsAgainst);
   if (away) row.awayGoals += goalsFor;
   if (goalsFor > goalsAgainst) {
     row.won += 1;
-    row.points += 3;
     if (away) row.awayWins += 1;
   } else if (goalsFor === goalsAgainst) {
     row.drawn += 1;
-    row.points += 1;
   } else {
     row.lost += 1;
   }
@@ -94,11 +93,8 @@ export function buildLeagueTable(
   for (const match of league) {
     const home = totalsFor(match.homeTeam);
     const away = totalsFor(match.awayTeam);
-    if (!isResolvedMatch(match)) continue;
-    const regulation = match.scores.regulationTime;
-    const score =
-      regulation.home !== null && regulation.away !== null ? regulation : match.scores.total;
-    if (score.home === null || score.away === null) continue;
+    const score = completedLeagueScore(match);
+    if (!score) continue;
     countedMatches += 1;
     recordResult(home, score.home, score.away, false);
     recordResult(away, score.away, score.home, true);

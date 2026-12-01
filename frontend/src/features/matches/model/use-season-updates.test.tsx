@@ -149,3 +149,31 @@ it("keeps polling after a policy close until the tab is active again", () => {
   act(() => document.dispatchEvent(new Event("visibilitychange")));
   expect(sockets).toHaveLength(2);
 });
+
+it("signals a fixture change only once when standings change while REST is catching up", () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const sockets = mockWebSocket();
+  const refresh = vi.fn();
+  const onFixturesChanged = vi.fn();
+  renderHook(() =>
+    useSeasonUpdates("demo-2026", refresh, {
+      enabled: true,
+      fixturesCapturedAt: baseline,
+      standingsCapturedAt: baseline,
+      onFixturesChanged,
+    }),
+  );
+
+  act(() => sockets[0].fixtures(baseline, second));
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(onFixturesChanged).not.toHaveBeenCalled();
+
+  act(() => sockets[0].fixtures(second, second));
+  expect(onFixturesChanged).toHaveBeenCalledOnce();
+  act(() => sockets[0].fixtures(second, third));
+  expect(refresh).toHaveBeenCalledTimes(3);
+  expect(onFixturesChanged).toHaveBeenCalledOnce();
+
+  act(() => sockets[0].fixtures(third, third));
+  expect(onFixturesChanged).toHaveBeenCalledTimes(2);
+});

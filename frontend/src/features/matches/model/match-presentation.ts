@@ -1,9 +1,17 @@
+import { normalizedSearch } from "@/lib/normalize-search";
 import type { FootballMatch, ScorePair } from "../api/season-matches";
 import { FinishType, MatchState } from "./match-status";
 
 export const DISPLAY_TIME_ZONE = "Europe/Warsaw";
 
-export type MatchFilter = "all" | "finished" | "upcoming" | "live";
+export enum MatchFilter {
+  All = "all",
+  Finished = "finished",
+  Upcoming = "upcoming",
+  Live = "live",
+}
+
+export const UNKNOWN_MATCH_DAY = "unknown";
 
 export interface MatchDateGroup {
   key: string;
@@ -97,7 +105,7 @@ export function groupMatchesByDate(
   for (const match of matches) {
     const date = match.kickoffAt ? new Date(match.kickoffAt) : null;
     const hasDate = date !== null && Number.isFinite(date.getTime());
-    let key = "unknown";
+    let key = UNKNOWN_MATCH_DAY;
     if (hasDate) {
       const parts = dayFormatter.formatToParts(date);
       const part = (type: Intl.DateTimeFormatPartTypes) =>
@@ -113,37 +121,31 @@ export function groupMatchesByDate(
     groups.set(key, group);
   }
   return [...groups.values()].sort((a, b) => {
-    if (a.key === "unknown") return b.key === "unknown" ? 0 : 1;
-    if (b.key === "unknown") return -1;
+    if (a.key === UNKNOWN_MATCH_DAY) return b.key === UNKNOWN_MATCH_DAY ? 0 : 1;
+    if (b.key === UNKNOWN_MATCH_DAY) return -1;
     return a.key.localeCompare(b.key);
   });
-}
-
-export function normalizedSearch(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/ł/gi, "l")
-    .toLocaleLowerCase("pl-PL");
 }
 
 export function filterMatches(
   matches: readonly FootballMatch[],
   query: string,
-  filter: MatchFilter = "all",
+  filter: MatchFilter = MatchFilter.All,
 ): FootballMatch[] {
   const terms = normalizedSearch(query.trim()).split(/\s+/).filter(Boolean);
   return matches.filter((match) => {
     const { state } = match.status;
     const matchesFilter =
-      filter === "all" ||
-      (filter === "finished" && state === MatchState.Finished) ||
-      (filter === "upcoming" &&
+      filter === MatchFilter.All ||
+      (filter === MatchFilter.Finished && state === MatchState.Finished) ||
+      (filter === MatchFilter.Upcoming &&
         [MatchState.Scheduled, MatchState.TimeUnconfirmed].includes(state)) ||
-      (filter === "live" && [MatchState.Live, MatchState.Break].includes(state));
+      (filter === MatchFilter.Live && [MatchState.Live, MatchState.Break].includes(state));
     const searchable = normalizedSearch(
       `${match.homeTeam.name} ${match.awayTeam.name} ${match.tournamentRound ?? ""}`,
     );
     return matchesFilter && terms.every((term) => searchable.includes(term));
   });
 }
+
+export { normalizedSearch };

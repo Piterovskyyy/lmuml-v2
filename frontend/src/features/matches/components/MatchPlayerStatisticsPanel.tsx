@@ -1,14 +1,12 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ChevronDown, Users } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  fetchMatchPlayerStatistics,
-  type MatchPlayerStatistics,
-  type PlayerStatistics,
-} from "../api/match-player-statistics";
+import { fetchMatchPlayerStatistics, type PlayerStatistics } from "../api/match-player-statistics";
 import type { FootballMatch } from "../api/season-matches";
-import { DISPLAY_TIME_ZONE, normalizedSearch } from "../model/match-presentation";
+import { matchStatisticsLabels } from "../model/match-statistics-labels";
+import { MatchDetailStatus, useMatchDetail } from "../api/use-match-detail";
+import { MatchDetailCaptureTime, MatchDetailError, MatchStatValue } from "./MatchDetailFeedback";
+import { normalizedSearch } from "@/lib/normalize-search";
 import { matchPlayerPositionLabels } from "../model/match-player-position";
 import { MatchTeamSelector } from "./MatchTeamSelector";
 import "./match-player-statistics.css";
@@ -16,36 +14,13 @@ import "./match-player-statistics.css";
 const metrics = [
   { key: "goals", label: "Bramki" },
   { key: "assists", label: "Asysty" },
-  { key: "shotsTotal", label: "Strzały" },
-  { key: "shotsOnTarget", label: "Strzały celne" },
+  { key: "shotsTotal", label: matchStatisticsLabels.shotsTotal },
+  { key: "shotsOnTarget", label: matchStatisticsLabels.shotsOnTarget },
   { key: "passesTotal", label: "Podania" },
   { key: "keyPasses", label: "Kluczowe podania" },
   { key: "tackles", label: "Odbiory" },
-  { key: "saves", label: "Obrony bramkarza" },
+  { key: "saves", label: matchStatisticsLabels.saves },
 ] as const satisfies readonly { key: keyof PlayerStatistics; label: string }[];
-
-const statNumber = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2 });
-const capturedDate = new Intl.DateTimeFormat("pl-PL", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: DISPLAY_TIME_ZONE,
-});
-
-type State =
-  | { status: "loading" | "unavailable" | "error" }
-  | { status: "ready"; data: MatchPlayerStatistics };
-
-function StatValue({ value, suffix = "" }: { value: number | null; suffix?: string }) {
-  if (value === null) {
-    return (
-      <>
-        <span className="sr-only">brak danych</span>
-        <span aria-hidden="true">—</span>
-      </>
-    );
-  }
-  return statNumber.format(value) + suffix;
-}
 
 function PlayerStatisticsCard({ player, group }: { player: PlayerStatistics; group: string }) {
   const position = matchPlayerPositionLabels[player.position];
@@ -63,10 +38,10 @@ function PlayerStatisticsCard({ player, group }: { player: PlayerStatistics; gro
         <span className="match-player-stat-highlights">
           <span>
             <span className="sr-only">Czas gry: </span>
-            <StatValue value={player.minutes} suffix=" min" />
+            <MatchStatValue value={player.minutes} suffix=" min" />
           </span>
           <span className="match-player-stat-rating">
-            Ocena <StatValue value={player.rating} />
+            Ocena <MatchStatValue value={player.rating} />
           </span>
         </span>
         <ChevronDown size={16} aria-hidden="true" />
@@ -76,7 +51,7 @@ function PlayerStatisticsCard({ player, group }: { player: PlayerStatistics; gro
           <div key={key}>
             <dt>{label}</dt>
             <dd>
-              <StatValue value={player[key]} />
+              <MatchStatValue value={player[key]} />
             </dd>
           </div>
         ))}
@@ -131,30 +106,16 @@ function PlayerStatisticsList({ players }: { players: readonly PlayerStatistics[
 }
 
 export function MatchPlayerStatisticsPanel({ match }: { match: FootballMatch }) {
-  const [state, setState] = useState<State>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
   const [side, setSide] = useState<"home" | "away">("home");
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
   const { id: matchId } = match;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchMatchPlayerStatistics(matchId, controller.signal)
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setState(data ? { status: "ready", data } : { status: "unavailable" });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState({ status: "error" });
-      });
-    return () => controller.abort();
-  }, [matchId, attempt]);
+  const { state, reload } = useMatchDetail(matchId, fetchMatchPlayerStatistics);
 
   function retry() {
     panel.current?.focus({ preventScroll: true });
-    setState({ status: "loading" });
-    setAttempt((current) => current + 1);
+    reload();
   }
 
   return (
@@ -167,34 +128,22 @@ export function MatchPlayerStatisticsPanel({ match }: { match: FootballMatch }) 
       <h3 className="match-panel-title" id={headingId}>
         <Users size={20} aria-hidden="true" /> Statystyki zawodników
       </h3>
-      {state.status === "loading" && (
+      {state.status === MatchDetailStatus.Loading && (
         <p className="match-panel-message" role="status">
           Wczytuję statystyki zawodników…
         </p>
       )}
-      {state.status === "unavailable" && (
+      {state.status === MatchDetailStatus.Unavailable && (
         <p className="match-panel-message">Brak zapisanych statystyk zawodników do tego meczu.</p>
       )}
-      {state.status === "error" && (
-        <div className="match-panel-error">
-          <p className="match-panel-message" role="status">
-            Nie udało się wczytać statystyk zawodników.
-          </p>
-          <Button type="button" variant="outline" onClick={retry}>
-            Ponów próbę
-          </Button>
-        </div>
+      {state.status === MatchDetailStatus.Error && (
+        <MatchDetailError message="Nie udało się wczytać statystyk zawodników." retry={retry} />
       )}
-      {state.status === "ready" && (
+      {state.status === MatchDetailStatus.Ready && (
         <>
           <MatchTeamSelector match={match} side={side} onChange={setSide} />
           <PlayerStatisticsList key={side} players={state.data[side]} />
-          <p className="match-panel-message">
-            Pobrano{" "}
-            <time dateTime={state.data.capturedAt}>
-              {capturedDate.format(new Date(state.data.capturedAt))}
-            </time>
-          </p>
+          <MatchDetailCaptureTime capturedAt={state.data.capturedAt} />
         </>
       )}
     </section>

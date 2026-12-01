@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { fetchMatchDetails } from "./match-details";
+import { fetchMatchDetails, MatchDetailResource } from "./match-details";
 import { matchPlayerSchema } from "./match-player";
 
 const count = z.number().int().nonnegative().nullable();
@@ -29,5 +29,10 @@ export function fetchMatchPlayerStatistics(
   matchId: string,
   signal: AbortSignal,
 ): Promise<MatchPlayerStatistics | null> {
-  return fetchMatchDetails(matchId, "player-statistics", matchPlayerStatisticsSchema, signal);
+  return fetchMatchDetails(
+    matchId,
+    MatchDetailResource.PlayerStatistics,
+    matchPlayerStatisticsSchema,
+    signal,
+  );
 }
