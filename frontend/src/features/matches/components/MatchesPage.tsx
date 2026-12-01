@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState } from "react";
 import { m } from "motion/react";
 import {
   ArrowDown,
@@ -14,6 +14,14 @@ import {
   Trophy,
   X,
 } from "lucide-react";
+import { commonCopy } from "@/lib/common-copy";
+import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
+import {
+  COMPETITION_HREFS,
+  CompetitionView,
+  readCompetitionView,
+  readPlayerRouteId,
+} from "@/lib/player-routes";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,7 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ApiError, type SeasonMatchesResponse } from "../api/season-matches";
-import { useSeasonMatches } from "../api/use-season-matches";
+import { SeasonMatchesStatus, useSeasonMatches } from "../api/use-season-matches";
 import { competitionPhase, CompetitionPhase } from "../model/competition-stage";
 import { buildKnockoutBracket } from "../model/knockout-bracket";
 import { buildLeagueTable } from "../model/league-table";
@@ -33,13 +41,15 @@ import {
   DISPLAY_TIME_ZONE,
   filterMatches,
   groupMatchesByDate,
-  type MatchFilter,
+  MatchFilter,
+  UNKNOWN_MATCH_DAY,
 } from "../model/match-presentation";
 import { MatchState } from "../model/match-status";
 import { roundLabel } from "../model/round-label";
 import { readSeasonCode } from "../model/season-selection";
 import { ALL_MATCH_DAYS, useMatchDayFilter } from "../model/use-match-day-filter";
 import { MatchDaySelect } from "./MatchDaySelect";
+import { MatchDetailsDialog } from "./MatchDetailsDialog";
 import { MatchRow } from "./MatchRow";
 import { KnockoutBracket } from "./KnockoutBracket";
 import { LeagueTable } from "./LeagueTable";
@@ -53,42 +63,29 @@ const captureDateTime = new Intl.DateTimeFormat("pl-PL", {
   timeZone: DISPLAY_TIME_ZONE,
 });
 
-enum CompetitionView {
-  Matches = "#mecze",
-  Table = "#tabela",
-  Bracket = "#drabinka",
-}
-
-function readView(): CompetitionView | null {
-  switch (window.location.hash) {
-    case "#o-wynikach":
-    case CompetitionView.Matches:
-      return CompetitionView.Matches;
-    case CompetitionView.Table:
-      return CompetitionView.Table;
-    case CompetitionView.Bracket:
-      return CompetitionView.Bracket;
-    default:
-      return null;
-  }
-}
-
-function subscribeToView(onChange: () => void) {
-  window.addEventListener("hashchange", onChange);
-  return () => window.removeEventListener("hashchange", onChange);
-}
-
 const competitionViews = [
-  { view: CompetitionView.Matches, label: "Mecze i wyniki" },
+  { view: CompetitionView.Fixtures, label: "Mecze i wyniki" },
   { view: CompetitionView.Bracket, label: "Drabinka" },
-  { view: CompetitionView.Table, label: "Tabela" },
+  { view: CompetitionView.Standings, label: "Tabela" },
 ];
-const filters: { value: MatchFilter; label: string }[] = [
-  { value: "all", label: "Wszystkie" },
-  { value: "finished", label: "Zakończone" },
-  { value: "upcoming", label: "Nadchodzące" },
-  { value: "live", label: "Na żywo" },
+const statusOptions = [
+  { value: MatchFilter.All, label: "Wszystkie" },
+  { value: MatchFilter.Finished, label: "Zakończone" },
+  { value: MatchFilter.Upcoming, label: "Nadchodzące" },
+  { value: MatchFilter.Live, label: "Na żywo" },
 ];
+
+enum MatchOrder {
+  Ascending = "oldest",
+  Descending = "newest",
+}
+
+const orderOptions = [
+  { value: MatchOrder.Descending, label: "Od najnowszych" },
+  { value: MatchOrder.Ascending, label: "Od najstarszych" },
+];
+const ALL_TOURNAMENT_ROUNDS = "all";
+const allTournamentRoundsLabel = "Wszystkie rundy";
 
 export function MatchesPage({
   reduceMotion,
@@ -102,7 +99,12 @@ export function MatchesPage({
   const { state, reload } = useSeasonMatches(seasonCode, active, { streamUpdates: true });
   const data = state.data;
   const fixturesCapturedAt = data?.fixturesCapturedAt;
-  const requestedView = useSyncExternalStore(subscribeToView, readView);
+  const hash = usePlayerHash();
+  const requestedView = readCompetitionView(hash) ?? CompetitionView.Overview;
+  const fixturesHash = COMPETITION_HREFS[CompetitionView.Fixtures];
+  const requestedMatchId = readPlayerRouteId(hash, fixturesHash, "match");
+  const linkedMatch = active && data?.matches.find(({ id }) => id === requestedMatchId);
+  const matchesHeading = useRef<HTMLHeadingElement>(null);
   const competition = useMemo(() => {
     const matches = data?.matches ?? [];
     const phase = competitionPhase(matches);
@@ -112,7 +114,7 @@ export function MatchesPage({
     };
   }, [data]);
   const availableViews = competitionViews.filter(({ view }) => {
-    if (view === CompetitionView.Table) return competition.table.rows.length > 0;
+    if (view === CompetitionView.Standings) return competition.table.rows.length > 0;
     if (view === CompetitionView.Bracket) return competition.bracket.length > 0;
     return true;
   });
@@ -121,8 +123,8 @@ export function MatchesPage({
     : competition.bracket.length > 0
       ? CompetitionView.Bracket
       : competition.table.rows.length > 0
-        ? CompetitionView.Table
-        : CompetitionView.Matches;
+        ? CompetitionView.Standings
+        : CompetitionView.Fixtures;
   const seasonLabel = data
     ? `${data.season.startYear}/${String(data.season.startYear + 1).slice(-2)}`
     : "Sezon";
@@ -136,13 +138,13 @@ export function MatchesPage({
       variant="ghost"
       className="refresh-button"
       onClick={() => {
-        if (state.status !== "loading") reload();
+        if (state.status !== SeasonMatchesStatus.Loading) reload();
       }}
-      aria-disabled={state.status === "loading"}
+      aria-disabled={state.status === SeasonMatchesStatus.Loading}
       aria-label="Odśwież mecze"
     >
       <RefreshCw aria-hidden="true" size={17} />
-      <span>Odśwież</span>
+      <span>{commonCopy.refresh}</span>
     </Button>
   );
 
@@ -168,7 +170,7 @@ export function MatchesPage({
             Od pierwszego gwizdka do wielkiego finału.
             <br className="desktop-break" /> Twój sezon, w jednym miejscu.
           </p>
-          <a className="hero-link" href="#mecze">
+          <a className="hero-link" href={COMPETITION_HREFS[CompetitionView.Fixtures]}>
             Zobacz mecze <ArrowDown aria-hidden="true" size={17} />
           </a>
         </m.div>
@@ -226,48 +228,55 @@ export function MatchesPage({
               {availableViews.map((item) => (
                 <a
                   key={item.view}
-                  href={item.view}
+                  href={COMPETITION_HREFS[item.view]}
                   aria-current={view === item.view ? "page" : undefined}
                 >
                   {item.label}
                 </a>
               ))}
             </nav>
-            {view !== CompetitionView.Matches && refreshButton}
+            {view !== CompetitionView.Fixtures && refreshButton}
           </div>
         )}
-        {state.status === "error" && data && (
+        {state.status === SeasonMatchesStatus.Error && data && (
           <div className="refresh-notice" role="alert">
             <p>Nie udało się odświeżyć meczów. Pokazujemy poprzednio wczytane dane.</p>
             <Button variant="outline" onClick={reload}>
-              Spróbuj ponownie
+              {commonCopy.retry}
             </Button>
           </div>
         )}
-        {view === CompetitionView.Table && <LeagueTable table={competition.table} />}
-        {view === CompetitionView.Bracket && <KnockoutBracket rounds={competition.bracket} />}
-        <div hidden={view !== CompetitionView.Matches}>
+        {view === CompetitionView.Standings && <LeagueTable table={competition.table} />}
+        {view === CompetitionView.Bracket && (
+          <KnockoutBracket rounds={competition.bracket} seasonCode={seasonCode} />
+        )}
+        <div hidden={view !== CompetitionView.Fixtures}>
           <div className="content-layout">
             <section
               className="matches-section"
               id="mecze"
               aria-labelledby="matches-heading"
-              aria-busy={state.status === "loading"}
+              aria-busy={state.status === SeasonMatchesStatus.Loading}
             >
               <div className="matches-heading-row">
                 <div>
                   <div className="section-kicker">
                     <span className="line-accent" /> Na boisku
                   </div>
-                  <h2 id="matches-heading">
+                  <h2 id="matches-heading" ref={matchesHeading} tabIndex={-1}>
                     Mecze sezonu <span>{data?.matches.length ?? "—"}</span>
                   </h2>
                 </div>
-                {view === CompetitionView.Matches && refreshButton}
+                {view === CompetitionView.Fixtures && refreshButton}
               </div>
-              {state.status === "loading" && !data && <LoadingMatches />}
-              {state.status === "error" && !data && (
+              {state.status === SeasonMatchesStatus.Loading && !data && <LoadingMatches />}
+              {state.status === SeasonMatchesStatus.Error && !data && (
                 <LoadError error={state.error} retry={reload} />
+              )}
+              {active && data && requestedMatchId !== undefined && !linkedMatch && (
+                <p className="refresh-notice" role="status">
+                  Mecz z linku jest niedostępny w tym sezonie. Poniżej znajdziesz terminarz.
+                </p>
               )}
               {data && <MatchBrowser data={data} />}
             </section>
@@ -285,15 +294,28 @@ export function MatchesPage({
           </div>
         </div>
       </div>
+      {linkedMatch && (
+        <MatchDetailsDialog
+          key={linkedMatch.id}
+          match={linkedMatch}
+          seasonCode={seasonCode}
+          onClose={() => writePlayerHash(fixturesHash, true)}
+          restoreFocus={() => {
+            if (window.location.hash === fixturesHash) {
+              matchesHeading.current?.focus();
+            }
+          }}
+        />
+      )}
     </main>
   );
 }
 
 export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<MatchFilter>("all");
-  const [round, setRound] = useState("all");
-  const [order, setOrder] = useState("newest");
+  const [status, setStatus] = useState(MatchFilter.All);
+  const [round, setRound] = useState(ALL_TOURNAMENT_ROUNDS);
+  const [order, setOrder] = useState(MatchOrder.Descending);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const rounds = [
     ...new Set(
@@ -304,14 +326,14 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
   ];
   const filtered = useMemo(() => {
     const result = filterMatches(data.matches, query, status).filter(
-      (match) => round === "all" || match.tournamentRound === round,
+      (match) => round === ALL_TOURNAMENT_ROUNDS || match.tournamentRound === round,
     );
     return result.sort((a, b) => {
       if (a.kickoffAt === null) return b.kickoffAt === null ? a.id.localeCompare(b.id) : 1;
       if (b.kickoffAt === null) return -1;
       return (
-        (order === "newest" ? -1 : 1) * a.kickoffAt.localeCompare(b.kickoffAt) ||
-        a.id.localeCompare(b.id)
+        (order === MatchOrder.Descending ? -1 : 1) *
+          (Date.parse(a.kickoffAt) - Date.parse(b.kickoffAt)) || a.id.localeCompare(b.id)
       );
     });
   }, [data.matches, query, status, round, order]);
@@ -319,17 +341,24 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
   const { day, selectDay, visibleDays } = useMatchDayFilter(allDays);
   const scopedMatches = day === ALL_MATCH_DAYS ? filtered : (visibleDays[0]?.matches ?? []);
   const groups = groupMatchesByDate(scopedMatches.slice(0, visibleCount));
-  if (order === "newest")
+  if (order === MatchOrder.Descending)
     groups.sort((a, b) =>
-      a.key === "unknown" ? 1 : b.key === "unknown" ? -1 : b.key.localeCompare(a.key),
+      a.key === UNKNOWN_MATCH_DAY
+        ? 1
+        : b.key === UNKNOWN_MATCH_DAY
+          ? -1
+          : b.key.localeCompare(a.key),
     );
   const activeFilters =
-    query !== "" || status !== "all" || round !== "all" || day !== ALL_MATCH_DAYS;
+    query !== "" ||
+    status !== MatchFilter.All ||
+    round !== ALL_TOURNAMENT_ROUNDS ||
+    day !== ALL_MATCH_DAYS;
   const reset = () => {
     setQuery("");
-    setStatus("all");
-    setRound("all");
-    setOrder("newest");
+    setStatus(MatchFilter.All);
+    setRound(ALL_TOURNAMENT_ROUNDS);
+    setOrder(MatchOrder.Descending);
     selectDay(ALL_MATCH_DAYS);
     setVisibleCount(PAGE_SIZE);
   };
@@ -376,10 +405,10 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
         >
           <SelectTrigger className="round-select" aria-label="Runda turnieju">
             <SlidersHorizontal aria-hidden="true" size={15} />
-            <SelectValue placeholder="Wszystkie rundy" />
+            <SelectValue placeholder={allTournamentRoundsLabel} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Wszystkie rundy</SelectItem>
+            <SelectItem value={ALL_TOURNAMENT_ROUNDS}>{allTournamentRoundsLabel}</SelectItem>
             {rounds.map((value) => (
               <SelectItem key={value} value={value}>
                 {roundLabel(value)}
@@ -399,7 +428,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
       />
       <div className="filter-and-sort">
         <div className="status-filters" role="group" aria-label="Status meczów">
-          {filters.map((filter) => (
+          {statusOptions.map((filter) => (
             <Button
               key={filter.value}
               variant="ghost"
@@ -407,11 +436,17 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
               aria-pressed={status === filter.value}
               onClick={() => {
                 setStatus(filter.value);
-                setOrder(filter.value === "upcoming" ? "oldest" : "newest");
+                setOrder(
+                  filter.value === MatchFilter.Upcoming
+                    ? MatchOrder.Ascending
+                    : MatchOrder.Descending,
+                );
                 setVisibleCount(PAGE_SIZE);
               }}
             >
-              {filter.value === "live" && <span className="live-dot" aria-hidden="true" />}
+              {filter.value === MatchFilter.Live && (
+                <span className="live-dot" aria-hidden="true" />
+              )}
               {filter.label}
             </Button>
           ))}
@@ -419,7 +454,9 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
         <Select
           value={order}
           onValueChange={(value) => {
-            setOrder(value);
+            const order = orderOptions.find((option) => option.value === value);
+            if (!order) return;
+            setOrder(order.value);
             setVisibleCount(PAGE_SIZE);
           }}
         >
@@ -428,8 +465,11 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="newest">Od najnowszych</SelectItem>
-            <SelectItem value="oldest">Od najstarszych</SelectItem>
+            {orderOptions.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>
@@ -475,7 +515,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
               </div>
               <div className="match-day-list">
                 {group.matches.map((match) => (
-                  <MatchRow key={match.id} match={match} />
+                  <MatchRow key={match.id} match={match} seasonCode={data.season.code} />
                 ))}
               </div>
             </section>
@@ -526,7 +566,7 @@ function LoadError({ error, retry }: { error: ApiError; retry: () => void }) {
           : "Dane są chwilowo niedostępne. Możesz spróbować ponownie za moment."}
       </p>
       <Button onClick={retry}>
-        <RefreshCw aria-hidden="true" /> Spróbuj ponownie
+        <RefreshCw aria-hidden="true" /> {commonCopy.retry}
       </Button>
     </div>
   );

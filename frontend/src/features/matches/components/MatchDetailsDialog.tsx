@@ -1,7 +1,9 @@
 import { useRef, useState, type ReactElement } from "react";
 import { ChartNoAxesColumn, ListOrdered, Users } from "lucide-react";
 import { Tabs } from "radix-ui";
+import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { TeamCrest } from "@/components/football/TeamCrest";
+import { matchHref } from "@/lib/player-routes";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +34,12 @@ const kickoffDate = new Intl.DateTimeFormat("pl-PL", {
   timeZone: DISPLAY_TIME_ZONE,
 });
 
+enum MatchDetailTab {
+  Events = "events",
+  Statistics = "statistics",
+  Lineups = "lineups",
+}
+
 const matchDetailStates = new Set([
   MatchState.Finished,
   MatchState.Live,
@@ -42,11 +50,18 @@ const matchDetailStates = new Set([
 export function MatchDetailsDialog({
   match,
   children,
+  seasonCode,
+  onClose,
+  restoreFocus,
 }: {
   match: FootballMatch;
-  children: ReactElement;
-}) {
-  const [open, setOpen] = useState(false);
+  seasonCode?: string;
+} & (
+  | { children: ReactElement; onClose?: never; restoreFocus?: never }
+  | { children?: never; onClose: () => void; restoreFocus: () => void }
+)) {
+  const [triggeredOpen, setTriggeredOpen] = useState(false);
+  const open = Boolean(onClose) || triggeredOpen;
   const scrollRef = useRef<HTMLDivElement>(null);
   const panelsRef = useRef<HTMLDivElement>(null);
   const hasDetailsTabs = matchDetailStates.has(match.status.state);
@@ -96,15 +111,18 @@ export function MatchDetailsDialog({
         Wynik po 90 minutach obejmuje doliczony czas gry. Nie obejmuje dogrywki ani serii karnych.
         Kreska oznacza brak danych.
       </p>
+      {seasonCode && (
+        <CopyLinkButton href={matchHref(seasonCode, match.id)} label="Kopiuj link do meczu" />
+      )}
       {open && hasDetailsTabs && (
         <div ref={panelsRef} className="match-detail-panels">
-          <Tabs.Content value="events">
+          <Tabs.Content value={MatchDetailTab.Events}>
             <MatchEventsPanel match={match} />
           </Tabs.Content>
-          <Tabs.Content value="statistics">
+          <Tabs.Content value={MatchDetailTab.Statistics}>
             <MatchStatisticsPanel match={match} onScopeChange={scrollToDetails} />
           </Tabs.Content>
-          <Tabs.Content value="lineups">
+          <Tabs.Content value={MatchDetailTab.Lineups}>
             <MatchLineupsPanel match={match} />
           </Tabs.Content>
         </div>
@@ -116,9 +134,28 @@ export function MatchDetailsDialog({
   );
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="match-dialog" data-match-tabs={hasDetailsTabs || undefined}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (onClose) {
+          if (!next) onClose();
+        } else {
+          setTriggeredOpen(next);
+        }
+      }}
+    >
+      {children && <DialogTrigger asChild>{children}</DialogTrigger>}
+      <DialogContent
+        className="match-dialog"
+        data-match-tabs={hasDetailsTabs || undefined}
+        onCloseAutoFocus={
+          restoreFocus &&
+          ((event) => {
+            event.preventDefault();
+            restoreFocus();
+          })
+        }
+      >
         <DialogHeader className="match-dialog-header">
           <span className="eyebrow">{roundLabel(match.tournamentRound)}</span>
           <DialogTitle>
@@ -135,22 +172,22 @@ export function MatchDetailsDialog({
         {hasDetailsTabs ? (
           <Tabs.Root
             key={match.id}
-            defaultValue="events"
+            defaultValue={MatchDetailTab.Events}
             activationMode="manual"
             onValueChange={scrollToDetails}
             className="match-detail-sections"
           >
             <div className="match-detail-navigation">
               <Tabs.List className="match-detail-tabs" aria-label="Dane meczowe">
-                <Tabs.Trigger value="events">
+                <Tabs.Trigger value={MatchDetailTab.Events}>
                   <ListOrdered size={16} aria-hidden="true" />
                   Przebieg
                 </Tabs.Trigger>
-                <Tabs.Trigger value="statistics">
+                <Tabs.Trigger value={MatchDetailTab.Statistics}>
                   <ChartNoAxesColumn size={16} aria-hidden="true" />
                   Statystyki
                 </Tabs.Trigger>
-                <Tabs.Trigger value="lineups">
+                <Tabs.Trigger value={MatchDetailTab.Lineups}>
                   <Users size={16} aria-hidden="true" />
                   Składy
                 </Tabs.Trigger>

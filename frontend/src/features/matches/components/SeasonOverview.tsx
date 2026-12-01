@@ -1,3 +1,4 @@
+import { CompetitionView, COMPETITION_HREFS } from "@/lib/player-routes";
 import { ArrowDown, CalendarDays, CircleCheck, Flag, Shield, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SeasonMatchesResponse } from "../api/season-matches";
@@ -99,7 +100,7 @@ export function SeasonOverview({ data }: { data: SeasonMatchesResponse }) {
             </div>
           </div>
           <Button variant="outline" asChild className="w-full">
-            <a href="#mecze">
+            <a href={COMPETITION_HREFS[CompetitionView.Fixtures]}>
               Przeglądaj mecze <ArrowDown aria-hidden="true" size={16} />
             </a>
           </Button>

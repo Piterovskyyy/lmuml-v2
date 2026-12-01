@@ -1,74 +1,39 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 import { ChartNoAxesColumn } from "lucide-react";
 import { Tabs } from "radix-ui";
-import { Button } from "@/components/ui/button";
 import { fetchMatchStatistics, type MatchStatistics } from "../api/match-statistics";
 import type { FootballMatch } from "../api/season-matches";
-import { DISPLAY_TIME_ZONE } from "../model/match-presentation";
+import { matchStatisticsLabels } from "../model/match-statistics-labels";
+import { MatchDetailStatus, useMatchDetail } from "../api/use-match-detail";
+import { MatchDetailCaptureTime, MatchDetailError, MatchStatValue } from "./MatchDetailFeedback";
 import { MatchPlayerStatisticsPanel } from "./MatchPlayerStatisticsPanel";
 
 const metrics = [
   { key: "possessionPercent", label: "Posiadanie piłki", suffix: "%" },
-  { key: "shotsTotal", label: "Strzały" },
-  { key: "shotsOnTarget", label: "Strzały celne" },
+  { key: "shotsTotal", label: matchStatisticsLabels.shotsTotal },
+  { key: "shotsOnTarget", label: matchStatisticsLabels.shotsOnTarget },
   { key: "corners", label: "Rzuty rożne" },
   { key: "fouls", label: "Faule" },
-  { key: "saves", label: "Obrony bramkarza" },
+  { key: "saves", label: matchStatisticsLabels.saves },
 ] as const satisfies readonly {
   key: keyof MatchStatistics["home"];
   label: string;
   suffix?: string;
 }[];
 
-const statNumber = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2 });
-const capturedDate = new Intl.DateTimeFormat("pl-PL", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: DISPLAY_TIME_ZONE,
-});
-
-type State =
-  { status: "loading" | "unavailable" | "error" } | { status: "ready"; data: MatchStatistics };
-
-function StatValue({ value, suffix = "" }: { value: number | null; suffix?: string }) {
-  if (value === null) {
-    return (
-      <>
-        <span className="sr-only">brak danych</span>
-        <span aria-hidden="true">—</span>
-      </>
-    );
-  }
-  return statNumber.format(value) + suffix;
-}
-
 function MatchTeamStatisticsPanel({ match }: { match: FootballMatch }) {
-  const [state, setState] = useState<State>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
   const { id: matchId, homeTeam, awayTeam } = match;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchMatchStatistics(matchId, controller.signal)
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setState(data ? { status: "ready", data } : { status: "unavailable" });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState({ status: "error" });
-      });
-    return () => controller.abort();
-  }, [matchId, attempt]);
+  const { state, reload } = useMatchDetail(matchId, fetchMatchStatistics);
 
   function retry() {
     panel.current?.focus({ preventScroll: true });
-    setState({ status: "loading" });
-    setAttempt((current) => current + 1);
+    reload();
   }
 
-  const data = state.status === "ready" ? state.data : null;
+  const data = state.status === MatchDetailStatus.Ready ? state.data : null;
   const availableMetrics = data
     ? metrics.filter(({ key }) => data.home[key] !== null || data.away[key] !== null)
     : [];
@@ -78,23 +43,16 @@ function MatchTeamStatisticsPanel({ match }: { match: FootballMatch }) {
       <h3 className="match-panel-title" id={headingId}>
         <ChartNoAxesColumn size={20} aria-hidden="true" /> Statystyki meczu
       </h3>
-      {state.status === "loading" && (
+      {state.status === MatchDetailStatus.Loading && (
         <p className="match-panel-message" role="status">
           Wczytuję statystyki…
         </p>
       )}
-      {(state.status === "unavailable" || (data && !availableMetrics.length)) && (
+      {(state.status === MatchDetailStatus.Unavailable || (data && !availableMetrics.length)) && (
         <p className="match-panel-message">Brak zapisanych statystyk do tego meczu.</p>
       )}
-      {state.status === "error" && (
-        <div className="match-panel-error">
-          <p className="match-panel-message" role="status">
-            Nie udało się wczytać statystyk.
-          </p>
-          <Button type="button" variant="outline" onClick={retry}>
-            Ponów próbę
-          </Button>
-        </div>
+      {state.status === MatchDetailStatus.Error && (
+        <MatchDetailError message="Nie udało się wczytać statystyk." retry={retry} />
       )}
       {data && availableMetrics.length > 0 && (
         <>
@@ -114,7 +72,7 @@ function MatchTeamStatisticsPanel({ match }: { match: FootballMatch }) {
                   <dd>
                     <strong>
                       <span className="sr-only">{homeTeam.name}: </span>
-                      <StatValue value={home} suffix={suffix} />
+                      <MatchStatValue value={home} suffix={suffix} />
                     </strong>
                     <span className="match-statistics-bar" aria-hidden="true">
                       {comparable && (
@@ -126,21 +84,23 @@ function MatchTeamStatisticsPanel({ match }: { match: FootballMatch }) {
                     </span>
                     <strong>
                       <span className="sr-only">{awayTeam.name}: </span>
-                      <StatValue value={away} suffix={suffix} />
+                      <MatchStatValue value={away} suffix={suffix} />
                     </strong>
                   </dd>
                 </div>
               );
             })}
           </dl>
-          <p className="match-panel-message">
-            Pobrano{" "}
-            <time dateTime={data.capturedAt}>{capturedDate.format(new Date(data.capturedAt))}</time>
-          </p>
+          <MatchDetailCaptureTime capturedAt={data.capturedAt} />
         </>
       )}
     </section>
   );
+}
+
+enum StatisticsScope {
+  Teams = "teams",
+  Players = "players",
 }
 
 export function MatchStatisticsPanel({
@@ -153,18 +113,18 @@ export function MatchStatisticsPanel({
   return (
     <Tabs.Root
       className="match-statistic-sections"
-      defaultValue="teams"
+      defaultValue={StatisticsScope.Teams}
       activationMode="manual"
       onValueChange={onScopeChange}
     >
       <Tabs.List className="match-statistic-tabs" aria-label="Zakres statystyk">
-        <Tabs.Trigger value="teams">Drużyny</Tabs.Trigger>
-        <Tabs.Trigger value="players">Zawodnicy</Tabs.Trigger>
+        <Tabs.Trigger value={StatisticsScope.Teams}>Drużyny</Tabs.Trigger>
+        <Tabs.Trigger value={StatisticsScope.Players}>Zawodnicy</Tabs.Trigger>
       </Tabs.List>
-      <Tabs.Content value="teams">
+      <Tabs.Content value={StatisticsScope.Teams}>
         <MatchTeamStatisticsPanel match={match} />
       </Tabs.Content>
-      <Tabs.Content value="players">
+      <Tabs.Content value={StatisticsScope.Players}>
         <MatchPlayerStatisticsPanel match={match} />
       </Tabs.Content>
     </Tabs.Root>

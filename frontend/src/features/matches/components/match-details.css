@@ -19,14 +19,13 @@
 }
 
 .match-dialog-scroll {
-  --match-dialog-scroll-top: 0.5rem;
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 1rem;
   min-block-size: 0;
   min-width: 0;
-  padding: var(--match-dialog-scroll-top) var(--match-dialog-padding) var(--match-dialog-padding);
+  padding: 0.5rem var(--match-dialog-padding) var(--match-dialog-padding);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -75,8 +74,6 @@
 }
 
 .match-detail-panels {
-  /* Keep the start of a short or loading panel aligned below the tabs. */
-  min-block-size: calc(100% + var(--match-dialog-scroll-top));
   padding-block-start: 0.25rem;
 }
 

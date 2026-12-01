@@ -100,12 +100,17 @@ export type FootballMatch = z.infer<typeof matchSchema>;
 export type MatchItem = FootballMatch;
 export type MatchStatus = FootballMatch["status"];
 export type ScorePair = z.infer<typeof scoreSchema>;
-export type ApiErrorKind = "http" | "network" | "timeout" | "invalid-response";
+export enum ApiErrorKind {
+  Http = "http",
+  Network = "network",
+  Timeout = "timeout",
+  InvalidResponse = "invalid-response",
+}
 
 export class ApiError extends Error {
   constructor(
     readonly status: number | null,
-    readonly kind: ApiErrorKind = "http",
+    readonly kind = ApiErrorKind.Http,
   ) {
     super("Nie udało się pobrać meczów.");
     this.name = "ApiError";
@@ -116,7 +121,9 @@ export async function fetchSeasonMatches(
   seasonCode: string,
   signal?: AbortSignal,
 ): Promise<SeasonMatchesResponse> {
-  return fetchSeasonData(seasonCode, "matches", seasonMatchesResponseSchema, signal);
+  const data = await fetchSeasonData(seasonCode, "matches", seasonMatchesResponseSchema, signal);
+  if (data.season.code !== seasonCode) throw new ApiError(null, ApiErrorKind.InvalidResponse);
+  return data;
 }
 
 export async function fetchSeasonData<T>(
@@ -140,12 +147,12 @@ export async function fetchSeasonData<T>(
   } catch (error) {
     if (signal?.aborted) throw error;
     if (error instanceof ApiError) throw error;
-    if (timeout.aborted) throw new ApiError(null, "timeout");
-    if (error instanceof SyntaxError) throw new ApiError(null, "invalid-response");
-    throw new ApiError(null, "network");
+    if (timeout.aborted) throw new ApiError(null, ApiErrorKind.Timeout);
+    if (error instanceof SyntaxError) throw new ApiError(null, ApiErrorKind.InvalidResponse);
+    throw new ApiError(null, ApiErrorKind.Network);
   }
 
   const result = schema.safeParse(payload);
-  if (!result.success) throw new ApiError(null, "invalid-response");
+  if (!result.success) throw new ApiError(null, ApiErrorKind.InvalidResponse);
   return result.data;
 }

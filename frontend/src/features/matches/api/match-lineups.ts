@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { fetchMatchDetails } from "./match-details";
+import { fetchMatchDetails, MatchDetailResource } from "./match-details";
 import { matchPlayerSchema } from "./match-player";
 
 const matchMinuteSchema = z.object({
@@ -36,5 +36,5 @@ export function fetchMatchLineups(
   matchId: string,
   signal: AbortSignal,
 ): Promise<MatchLineups | null> {
-  return fetchMatchDetails(matchId, "lineups", matchLineupsSchema, signal);
+  return fetchMatchDetails(matchId, MatchDetailResource.Lineups, matchLineupsSchema, signal);
 }

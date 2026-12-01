@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FinishType, MatchState } from "../model/match-status";
 import {
   ApiError,
+  ApiErrorKind,
   fetchSeasonMatches,
   FormResult,
   type SeasonMatchesPayload,
@@ -232,5 +233,13 @@ describe("season API boundary", () => {
 
     await expect(fetchSeasonMatches("demo-2026", caller.signal)).rejects.toBe(reason);
     expect(reason).not.toBeInstanceOf(ApiError);
+  });
+});
+
+it("rejects a catalogue for a different season even when its schema is valid", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(seasonResponse())));
+  await expect(fetchSeasonMatches("other-2026")).rejects.toMatchObject({
+    status: null,
+    kind: ApiErrorKind.InvalidResponse,
   });
 });

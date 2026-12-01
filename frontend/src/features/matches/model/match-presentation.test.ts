@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FootballMatch } from "../api/season-matches";
 import {
   filterMatches,
+  MatchFilter,
   formatKickoffTime,
   formatScore,
   groupMatchesByDate,
@@ -171,9 +172,9 @@ describe("search and filters", () => {
       },
     });
     const fixtures = [finished, scheduled, postponed, unknown];
-    expect(filterMatches(fixtures, "polnoc", "finished")).toEqual([finished]);
-    expect(filterMatches(fixtures, "", "upcoming")).toEqual([scheduled]);
-    expect(filterMatches(fixtures, "", "live")).toEqual([]);
-    expect(filterMatches(fixtures, "", "all")).toEqual(fixtures);
+    expect(filterMatches(fixtures, "polnoc", MatchFilter.Finished)).toEqual([finished]);
+    expect(filterMatches(fixtures, "", MatchFilter.Upcoming)).toEqual([scheduled]);
+    expect(filterMatches(fixtures, "", MatchFilter.Live)).toEqual([]);
+    expect(filterMatches(fixtures, "", MatchFilter.All)).toEqual(fixtures);
   });
 });

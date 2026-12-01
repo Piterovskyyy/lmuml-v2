@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 import {
   ArrowLeftRight,
   CircleDot,
@@ -9,15 +9,15 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   fetchMatchEvents,
   MatchEventKind,
+  MatchEventSide,
   type MatchEvent,
-  type MatchEvents,
 } from "../api/match-events";
 import type { FootballMatch } from "../api/season-matches";
-import { DISPLAY_TIME_ZONE } from "../model/match-presentation";
+import { MatchDetailStatus, useMatchDetail } from "../api/use-match-detail";
+import { MatchDetailCaptureTime, MatchDetailError } from "./MatchDetailFeedback";
 
 const appearance = {
   [MatchEventKind.Goal]: { label: "Gol", icon: CircleDot, tone: "accent" },
@@ -53,15 +53,6 @@ const appearance = {
   MatchEventKind,
   { label: string; icon: LucideIcon; tone: "accent" | "warning" | "danger" | "muted" }
 >;
-
-const capturedDate = new Intl.DateTimeFormat("pl-PL", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: DISPLAY_TIME_ZONE,
-});
-
-type State =
-  { status: "loading" | "unavailable" | "error" } | { status: "ready"; data: MatchEvents };
 
 function EventPlayers({ event }: { event: MatchEvent }) {
   const { kind, playerName, relatedPlayerName } = event;
@@ -105,9 +96,9 @@ function MatchEventRow({ event, match }: { event: MatchEvent; match: FootballMat
   const { label, icon: Icon, tone } = appearance[event.kind];
   const addedTime = event.addedTime ?? 0;
   const team =
-    event.side === "HOME"
+    event.side === MatchEventSide.Home
       ? match.homeTeam.name
-      : event.side === "AWAY"
+      : event.side === MatchEventSide.Away
         ? match.awayTeam.name
         : null;
 
@@ -142,29 +133,15 @@ function MatchEventRow({ event, match }: { event: MatchEvent; match: FootballMat
 }
 
 export function MatchEventsPanel({ match }: { match: FootballMatch }) {
-  const [state, setState] = useState<State>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
   const { id: matchId } = match;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchMatchEvents(matchId, controller.signal)
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setState(data ? { status: "ready", data } : { status: "unavailable" });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState({ status: "error" });
-      });
-    return () => controller.abort();
-  }, [matchId, attempt]);
+  const { state, reload } = useMatchDetail(matchId, fetchMatchEvents);
 
   function retry() {
     panel.current?.focus({ preventScroll: true });
-    setState({ status: "loading" });
-    setAttempt((current) => current + 1);
+    reload();
   }
 
   return (
@@ -172,25 +149,18 @@ export function MatchEventsPanel({ match }: { match: FootballMatch }) {
       <h3 className="match-panel-title" id={headingId}>
         <ListOrdered size={20} aria-hidden="true" /> Przebieg meczu
       </h3>
-      {state.status === "loading" && (
+      {state.status === MatchDetailStatus.Loading && (
         <p className="match-panel-message" role="status">
           Wczytuję zdarzenia…
         </p>
       )}
-      {state.status === "unavailable" && (
+      {state.status === MatchDetailStatus.Unavailable && (
         <p className="match-panel-message">Dane o przebiegu meczu są niedostępne.</p>
       )}
-      {state.status === "error" && (
-        <div className="match-panel-error">
-          <p className="match-panel-message" role="status">
-            Nie udało się wczytać przebiegu meczu.
-          </p>
-          <Button type="button" variant="outline" onClick={retry}>
-            Ponów próbę
-          </Button>
-        </div>
+      {state.status === MatchDetailStatus.Error && (
+        <MatchDetailError message="Nie udało się wczytać przebiegu meczu." retry={retry} />
       )}
-      {state.status === "ready" && (
+      {state.status === MatchDetailStatus.Ready && (
         <>
           {state.data.events.length > 0 ? (
             <ol className="match-events-list" role="list">
@@ -201,12 +171,7 @@ export function MatchEventsPanel({ match }: { match: FootballMatch }) {
           ) : (
             <p className="match-panel-message">Brak zdarzeń w zapisanych danych.</p>
           )}
-          <p className="match-panel-message">
-            Pobrano{" "}
-            <time dateTime={state.data.capturedAt}>
-              {capturedDate.format(new Date(state.data.capturedAt))}
-            </time>
-          </p>
+          <MatchDetailCaptureTime capturedAt={state.data.capturedAt} />
         </>
       )}
     </section>

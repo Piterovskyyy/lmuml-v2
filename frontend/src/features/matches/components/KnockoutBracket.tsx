@@ -15,7 +15,15 @@ const matchDate = new Intl.DateTimeFormat("pl-PL", {
   timeZone: DISPLAY_TIME_ZONE,
 });
 
-function TieCard({ tie, final }: { tie: KnockoutTie; final: boolean }) {
+function TieCard({
+  tie,
+  final,
+  seasonCode,
+}: {
+  tie: KnockoutTie;
+  final: boolean;
+  seasonCode?: string;
+}) {
   const upcoming = tie.legs.find((leg) => !isResolvedMatch(leg) && leg.kickoffAt);
   return (
     <article className="knockout-tie" aria-label={tie.teams.map((team) => team.name).join(" — ")}>
@@ -55,7 +63,7 @@ function TieCard({ tie, final }: { tie: KnockoutTie; final: boolean }) {
             isResolvedMatch(match) ? match.scores.total : primaryScore(match),
           );
           return (
-            <MatchDetailsDialog key={match.id} match={match}>
+            <MatchDetailsDialog key={match.id} match={match} seasonCode={seasonCode}>
               <Button
                 type="button"
                 variant="outline"
@@ -108,7 +116,13 @@ function BracketConnections({ rounds }: { rounds: KnockoutRound[] }) {
   );
 }
 
-export function KnockoutBracket({ rounds }: { rounds: KnockoutRound[] }) {
+export function KnockoutBracket({
+  rounds,
+  seasonCode,
+}: {
+  rounds: KnockoutRound[];
+  seasonCode?: string;
+}) {
   const [chosenRound, setChosenRound] = useState("");
   const selectedRound =
     rounds.find((round) => round.id === chosenRound) ??
@@ -161,7 +175,11 @@ export function KnockoutBracket({ rounds }: { rounds: KnockoutRound[] }) {
               <ol style={{ "--tie-count": round.ties.length } as CSSProperties}>
                 {round.ties.map((tie) => (
                   <li key={tie.id}>
-                    <TieCard tie={tie} final={round.id === TournamentStage.Final} />
+                    <TieCard
+                      tie={tie}
+                      final={round.id === TournamentStage.Final}
+                      seasonCode={seasonCode}
+                    />
                   </li>
                 ))}
               </ol>

@@ -30,21 +30,29 @@ export function useSeasonUpdates(
     enabled,
     fixturesCapturedAt,
     standingsCapturedAt,
+    onFixturesChanged,
   }: {
     enabled: boolean;
     fixturesCapturedAt?: string | null;
     standingsCapturedAt?: string | null;
+    onFixturesChanged?: () => void;
   },
 ) {
   const [connectedSeason, setConnectedSeason] = useState<string | null>(null);
   const trackStandings = standingsCapturedAt !== undefined;
-  const refreshIfChanged = useEffectEvent((update: SeasonUpdate) => {
-    const standingsChanged =
-      update.standingsCapturedAt !== undefined &&
-      standingsCapturedAt !== undefined &&
-      update.standingsCapturedAt !== standingsCapturedAt;
-    if (update.fixturesCapturedAt !== fixturesCapturedAt || standingsChanged) refresh();
-  });
+  const refreshIfChanged = useEffectEvent(
+    (update: SeasonUpdate, previous: SeasonUpdate | undefined) => {
+      const fixturesChanged = update.fixturesCapturedAt !== fixturesCapturedAt;
+      const standingsChanged =
+        update.standingsCapturedAt !== undefined &&
+        standingsCapturedAt !== undefined &&
+        update.standingsCapturedAt !== standingsCapturedAt;
+      if (fixturesChanged || standingsChanged) refresh();
+      if (fixturesChanged && update.fixturesCapturedAt !== previous?.fixturesCapturedAt) {
+        onFixturesChanged?.();
+      }
+    },
+  );
   const canStream = enabled && fixturesCapturedAt !== undefined;
 
   useEffect(() => {
@@ -110,8 +118,9 @@ export function useSeasonUpdates(
         ) {
           return;
         }
+        const previous = receivedUpdate;
         receivedUpdate = update;
-        refreshIfChanged(update);
+        refreshIfChanged(update, previous);
       };
 
       connection.onclose = ({ code }) => {
