@@ -1,5 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BarChart3, LogIn, RefreshCw } from "lucide-react";
+import { commonCopy } from "@/lib/common-copy";
+import { isAccessDeniedStatus } from "@/lib/http-status";
+import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
 import { Button } from "@/components/ui/button";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
@@ -12,15 +15,26 @@ import {
   type PlayerStatistics,
 } from "./api/prediction-statistics";
 import "../ranking/ranking.css";
+import { statisticsLabels } from "./model/statistics-labels";
 import "./statistics.css";
 
-type StatisticsResult<T> = { status: "ready"; data: T } | { status: "error"; error: unknown };
+type StatisticsResult<T> =
+  { status: "ready"; data: T } | { status: "error"; error: unknown; data?: T };
 type StatisticsLoader<T> = (seasonCode: string, signal: AbortSignal) => Promise<T>;
 
-function useStatistics<T>(seasonCode: string, load: StatisticsLoader<T>, scope: string | null) {
+function isSessionExpired(error: unknown): boolean {
+  return error instanceof PlayerAccountError && isAccessDeniedStatus(error.status);
+}
+
+function useStatistics<T>(
+  seasonCode: string,
+  load: StatisticsLoader<T>,
+  scope: string | null,
+  resultsRevision: number,
+) {
   const [snapshot, setSnapshot] = useState<{ key: string; result: StatisticsResult<T> }>();
   const [attempt, setAttempt] = useState(0);
-  const key = JSON.stringify([seasonCode, scope, attempt]);
+  const key = JSON.stringify([seasonCode, scope]);
 
   useEffect(() => {
     if (scope === null) return;
@@ -30,11 +44,20 @@ function useStatistics<T>(seasonCode: string, load: StatisticsLoader<T>, scope: 
         if (!controller.signal.aborted) setSnapshot({ key, result: { status: "ready", data } });
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setSnapshot({ key, result: { status: "error", error } });
+        if (controller.signal.aborted) return;
+        setSnapshot((previous) => ({
+          key,
+          result: {
+            status: "error",
+            error,
+            data:
+              previous?.key === key && !isSessionExpired(error) ? previous.result.data : undefined,
+          },
+        }));
       },
     );
     return () => controller.abort();
-  }, [key, load, scope, seasonCode]);
+  }, [key, load, scope, seasonCode, attempt, resultsRevision]);
 
   return {
     result: scope !== null && snapshot?.key === key ? snapshot.result : undefined,
@@ -114,15 +137,15 @@ function PersonalResults({ data }: { data: PlayerStatistics }) {
     <>
       <StatsGrid
         stats={[
-          { label: "Punkty", value: totals.points },
-          { label: "Rozliczone typy", value: totals.settledPredictions },
+          { label: statisticsLabels.points, value: totals.points },
+          { label: statisticsLabels.settledPredictions, value: totals.settledPredictions },
           {
-            label: "Dokładne wyniki",
+            label: statisticsLabels.exactScores,
             value: totals.exactScores,
             detail: accuracy(totals.exactScores, totals.settledPredictions),
           },
           {
-            label: "Trafione 1/X/2",
+            label: statisticsLabels.correctOutcomes,
             value: totals.correctOutcomes,
             detail: accuracy(totals.correctOutcomes, totals.settledPredictions),
           },
@@ -138,7 +161,7 @@ function StatisticsError({ message, retry }: { message: string; retry: () => voi
     <div className="statistics-message statistics-message-action">
       <p role="alert">{message}</p>
       <Button type="button" variant="outline" onClick={retry}>
-        <RefreshCw aria-hidden="true" /> Spróbuj ponownie
+        <RefreshCw aria-hidden="true" /> {commonCopy.retry}
       </Button>
     </div>
   );
@@ -149,7 +172,7 @@ function SignIn() {
     <div className="statistics-message statistics-message-action">
       <p>Zaloguj się, aby zobaczyć swoje statystyki.</p>
       <Button asChild>
-        <a href="#konto">
+        <a href={PLAYER_PAGES[AppPage.Account].href}>
           <LogIn aria-hidden="true" /> Zaloguj się
         </a>
       </Button>
@@ -166,18 +189,19 @@ export function StatisticsPage({
   navigation?: ReactNode;
   reduceMotion?: boolean;
 }) {
-  const game = useStatistics(seasonCode, fetchGameStatistics, "public");
+  const [resultsRevision, setResultsRevision] = useState(0);
+  const refreshResults = useCallback(() => setResultsRevision((revision) => revision + 1), []);
+  const game = useStatistics(seasonCode, fetchGameStatistics, "public", resultsRevision);
   const session = usePredictionSession(true);
-  const playerId = session.state.status === "ready" ? (session.player?.player.id ?? null) : null;
-  const personal = useStatistics(seasonCode, fetchPlayerStatistics, playerId);
-  const gameData = game.result?.status === "ready" ? game.result.data : undefined;
-  const personalData = personal.result?.status === "ready" ? personal.result.data : undefined;
+  const player = session.state.status === "ready" ? session.player : undefined;
+  const playerScope = player ? JSON.stringify([player.player.id, player.csrfToken]) : null;
+  const personal = useStatistics(seasonCode, fetchPlayerStatistics, playerScope, resultsRevision);
+  const gameData = game.result?.data;
+  const personalData = personal.result?.data;
   const expiredSession =
-    personal.result?.status === "error" &&
-    personal.result.error instanceof PlayerAccountError &&
-    (personal.result.error.status === 401 || personal.result.error.status === 403);
+    personal.result?.status === "error" && isSessionExpired(personal.result.error);
   const seasonName = gameData?.seasonName ?? personalData?.seasonName;
-  const showPersonalFirst = Boolean(playerId) && !expiredSession;
+  const showPersonalFirst = Boolean(player) && !expiredSession;
   const personalPanel = (
     <section
       key="personal"
@@ -188,14 +212,21 @@ export function StatisticsPage({
       {session.state.status === "error" && (
         <StatisticsError message="Nie udało się sprawdzić sesji gracza." retry={session.refresh} />
       )}
-      {(session.state.status === "checking" || (playerId && !personal.result)) && (
+      {(session.state.status === "checking" || (player && !personal.result)) && (
         <p className="statistics-message" role="status">
           Wczytuję Twoje statystyki…
         </p>
       )}
-      {((session.state.status === "ready" && !playerId) || expiredSession) && <SignIn />}
+      {((session.state.status === "ready" && !player) || expiredSession) && <SignIn />}
       {personal.result?.status === "error" && !expiredSession && (
-        <StatisticsError message="Nie udało się wczytać Twoich statystyk." retry={personal.retry} />
+        <StatisticsError
+          message={
+            personalData
+              ? "Nie udało się odświeżyć Twoich statystyk. Pokazujemy poprzednie dane."
+              : "Nie udało się wczytać Twoich statystyk."
+          }
+          retry={personal.retry}
+        />
       )}
       {personalData && (
         <>
@@ -220,7 +251,11 @@ export function StatisticsPage({
       {navigation}
       <div className="statistics-panels">
         {showPersonalFirst && personalPanel}
-        <TeamLeagueProgress seasonCode={seasonCode} reduceMotion={reduceMotion} />
+        <TeamLeagueProgress
+          seasonCode={seasonCode}
+          reduceMotion={reduceMotion}
+          onResultsRefresh={refreshResults}
+        />
         <section className="ranking-panel statistics-panel" aria-labelledby="game-stats-title">
           <h2 id="game-stats-title">Gra w liczbach</h2>
           {!game.result && (
@@ -229,16 +264,26 @@ export function StatisticsPage({
             </p>
           )}
           {game.result?.status === "error" && (
-            <StatisticsError message="Nie udało się wczytać liczb sezonu." retry={game.retry} />
+            <StatisticsError
+              message={
+                gameData
+                  ? "Nie udało się odświeżyć liczb sezonu. Pokazujemy poprzednie dane."
+                  : "Nie udało się wczytać liczb sezonu."
+              }
+              retry={game.retry}
+            />
           )}
           {gameData && (
             <>
               <StatsGrid
                 stats={[
                   { label: "Gracze w klasyfikacji", value: gameData.playersWithSettledPredictions },
-                  { label: "Rozliczone typy", value: gameData.settledPredictions },
-                  { label: "Dokładne wyniki", value: gameData.exactScores },
-                  { label: "Trafione 1/X/2", value: gameData.correctOutcomes },
+                  {
+                    label: statisticsLabels.settledPredictions,
+                    value: gameData.settledPredictions,
+                  },
+                  { label: statisticsLabels.exactScores, value: gameData.exactScores },
+                  { label: statisticsLabels.correctOutcomes, value: gameData.correctOutcomes },
                 ]}
               />
               <GameStatisticsDetail data={gameData} />

@@ -1,8 +1,15 @@
+import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
+import { isAccessDeniedStatus } from "@/lib/http-status";
+import { commonCopy } from "@/lib/common-copy";
 import { useEffect, useState } from "react";
 import { ArrowRight, ChartNoAxesColumn, Trophy, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PlayerAccountError } from "@/features/account/api/player-account";
-import { fetchPlayerRanking, type PlayerRanking } from "@/features/ranking/api/player-ranking";
+import {
+  fetchPlayerRanking,
+  RankingSort,
+  type PlayerRanking,
+} from "@/features/ranking/api/player-ranking";
 import {
   fetchGameStatistics,
   type GameStatistics,
@@ -12,7 +19,7 @@ import "./home-game-overview.css";
 const count = new Intl.NumberFormat("pl-PL");
 const rate = new Intl.NumberFormat("pl-PL", { style: "percent", maximumFractionDigits: 1 });
 
-type Read<T> = { status: "loading" | "error" } | { status: "ready"; data: T };
+type Read<T> = { status: "loading" | "error"; data?: T } | { status: "ready"; data: T };
 type GameRound = NonNullable<GameStatistics["rounds"]>[number];
 
 function AccuracyBreakdown({ stats }: { stats: GameStatistics }) {
@@ -92,9 +99,11 @@ function RoundActivity({ rounds }: { rounds: readonly GameRound[] }) {
 export function HomeGameOverview({
   seasonCode,
   playerId,
+  resultsRevision,
 }: {
   seasonCode: string;
   playerId: string | undefined;
+  resultsRevision: number;
 }) {
   const [stats, setStats] = useState<Read<GameStatistics>>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -106,18 +115,20 @@ export function HomeGameOverview({
         if (!controller.signal.aborted) setStats({ status: "ready", data });
       },
       () => {
-        if (!controller.signal.aborted) setStats({ status: "error" });
+        if (!controller.signal.aborted) {
+          setStats((previous) => ({ status: "error", data: previous.data }));
+        }
       },
     );
     return () => controller.abort();
-  }, [seasonCode, attempt]);
+  }, [seasonCode, attempt, resultsRevision]);
 
   function retry() {
-    setStats({ status: "loading" });
+    setStats((previous) => ({ status: "loading", data: previous.data }));
     setAttempt((value) => value + 1);
   }
 
-  const game = stats.status === "ready" ? stats.data : undefined;
+  const game = stats.data;
 
   return (
     <div className="home-game-overview">
@@ -129,8 +140,8 @@ export function HomeGameOverview({
           <Trophy size={21} aria-hidden="true" /> Ranking graczy
         </h2>
         {game && <p className="home-preview-season">{game.seasonName}</p>}
-        {stats.status === "loading" && <p role="status">Wczytuję czołówkę rankingu…</p>}
-        {stats.status === "error" && <p>Nie udało się wczytać czołówki rankingu.</p>}
+        {!game && stats.status === "loading" && <p role="status">Wczytuję czołówkę rankingu…</p>}
+        {!game && stats.status === "error" && <p>Nie udało się wczytać czołówki rankingu.</p>}
         {game?.leaders?.length ? (
           <ol className="home-ranking-list" role="list">
             {game.leaders.map((entry, index) => (
@@ -153,7 +164,7 @@ export function HomeGameOverview({
             </p>
           )
         )}
-        <a className="home-preview-link" href="#ranking">
+        <a className="home-preview-link" href={PLAYER_PAGES[AppPage.Ranking].href}>
           Pełny ranking <ArrowRight size={16} aria-hidden="true" />
         </a>
       </section>
@@ -191,17 +202,30 @@ export function HomeGameOverview({
             )}
           </>
         )}
-        {stats.status === "loading" && <p role="status">Wczytuję statystyki sezonu…</p>}
-        {stats.status === "error" && <p role="alert">Nie udało się wczytać statystyk sezonu.</p>}
-        <a className="home-preview-link" href="#statystyki">
+        {!game && stats.status === "loading" && <p role="status">Wczytuję statystyki sezonu…</p>}
+        {!game && stats.status === "error" && (
+          <p role="alert">Nie udało się wczytać statystyk sezonu.</p>
+        )}
+        <a className="home-preview-link" href={PLAYER_PAGES[AppPage.Statistics].href}>
           Zobacz statystyki <ArrowRight size={16} aria-hidden="true" />
         </a>
       </section>
-      {playerId && <HomePersonalGame key={playerId} seasonCode={seasonCode} />}
+      {playerId && (
+        <HomePersonalGame
+          key={playerId}
+          seasonCode={seasonCode}
+          resultsRevision={resultsRevision}
+        />
+      )}
       {stats.status === "error" && (
         <div className="home-game-retry">
+          {game && (
+            <p role="status">
+              Nie udało się odświeżyć rankingu i statystyk. Pokazujemy ostatnio wczytane dane.
+            </p>
+          )}
           <Button variant="outline" onClick={retry}>
-            Spróbuj ponownie
+            {commonCopy.retry}
           </Button>
         </div>
       )}
@@ -209,80 +233,95 @@ export function HomeGameOverview({
   );
 }
 
-function HomePersonalGame({ seasonCode }: { seasonCode: string }) {
+function HomePersonalGame({
+  seasonCode,
+  resultsRevision,
+}: {
+  seasonCode: string;
+  resultsRevision: number;
+}) {
   const [ranking, setRanking] = useState<Read<PlayerRanking | null>>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchPlayerRanking(seasonCode, null, "POINTS", controller.signal).then(
+    fetchPlayerRanking(seasonCode, null, RankingSort.Points, controller.signal).then(
       (data) => {
         if (!controller.signal.aborted) setRanking({ status: "ready", data });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
-        const signedOut = error instanceof PlayerAccountError && [401, 403].includes(error.status);
-        setRanking(signedOut ? { status: "ready", data: null } : { status: "error" });
+        const signedOut = error instanceof PlayerAccountError && isAccessDeniedStatus(error.status);
+        setRanking((previous) =>
+          signedOut ? { status: "ready", data: null } : { status: "error", data: previous.data },
+        );
       },
     );
     return () => controller.abort();
-  }, [seasonCode, attempt]);
+  }, [seasonCode, attempt, resultsRevision]);
 
-  if (ranking.status === "error") {
-    return (
-      <div className="home-game-retry">
-        <p role="alert">Nie udało się wczytać Twoich statystyk.</p>
-        <Button
-          variant="outline"
-          onClick={() => {
-            setRanking({ status: "loading" });
-            setAttempt((value) => value + 1);
-          }}
-        >
-          Spróbuj ponownie
-        </Button>
-      </div>
-    );
-  }
+  const retryControls = ranking.status === "error" && (
+    <div className="home-game-retry">
+      <p role="status">
+        {ranking.data
+          ? "Nie udało się odświeżyć Twoich statystyk. Pokazujemy ostatnio wczytane dane."
+          : "Nie udało się wczytać Twoich statystyk."}
+      </p>
+      <Button
+        variant="outline"
+        onClick={() => {
+          setRanking((previous) => ({ status: "loading", data: previous.data }));
+          setAttempt((value) => value + 1);
+        }}
+      >
+        {commonCopy.retry}
+      </Button>
+    </div>
+  );
 
-  if (ranking.status !== "ready" || !ranking.data) return null;
+  if (!ranking.data) return retryControls;
   const currentPlayer = ranking.data.entries.find((entry) => entry.isCurrentPlayer);
 
   return (
-    <section
-      className="home-preview-panel home-personal-panel"
-      aria-labelledby="home-personal-title"
-    >
-      <h2 className="home-preview-heading" id="home-personal-title">
-        <UserRound size={21} aria-hidden="true" /> Twoja gra
-      </h2>
-      {currentPlayer ? (
-        <dl className="home-game-metrics home-personal-metrics">
-          <div>
-            <dt>Miejsce</dt>
-            <dd>{currentPlayer.position}.</dd>
-          </div>
-          <div>
-            <dt>Punkty</dt>
-            <dd>{count.format(currentPlayer.points)}</dd>
-          </div>
-          <div>
-            <dt>Dokładne wyniki</dt>
-            <dd>{count.format(currentPlayer.exactScores)}</dd>
-          </div>
-          <div>
-            <dt>Skuteczność 1/X/2</dt>
-            <dd>{rate.format(currentPlayer.correctOutcomes / currentPlayer.settledPredictions)}</dd>
-          </div>
-        </dl>
-      ) : (
-        <p className="home-preview-empty">
-          Twoje statystyki pojawią się po rozliczeniu pierwszego typu.
-        </p>
-      )}
-      <a className="home-preview-link" href="#statystyki">
-        Moje statystyki <ArrowRight size={16} aria-hidden="true" />
-      </a>
-    </section>
+    <>
+      <section
+        className="home-preview-panel home-personal-panel"
+        aria-labelledby="home-personal-title"
+      >
+        <h2 className="home-preview-heading" id="home-personal-title">
+          <UserRound size={21} aria-hidden="true" /> Twoja gra
+        </h2>
+        {currentPlayer ? (
+          <dl className="home-game-metrics home-personal-metrics">
+            <div>
+              <dt>Miejsce</dt>
+              <dd>{currentPlayer.position}.</dd>
+            </div>
+            <div>
+              <dt>Punkty</dt>
+              <dd>{count.format(currentPlayer.points)}</dd>
+            </div>
+            <div>
+              <dt>Dokładne wyniki</dt>
+              <dd>{count.format(currentPlayer.exactScores)}</dd>
+            </div>
+            <div>
+              <dt>Skuteczność 1/X/2</dt>
+              <dd>
+                {rate.format(currentPlayer.correctOutcomes / currentPlayer.settledPredictions)}
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="home-preview-empty">
+            Twoje statystyki pojawią się po rozliczeniu pierwszego typu.
+          </p>
+        )}
+        <a className="home-preview-link" href={PLAYER_PAGES[AppPage.Statistics].href}>
+          Moje statystyki <ArrowRight size={16} aria-hidden="true" />
+        </a>
+      </section>
+      {retryControls}
+    </>
   );
 }

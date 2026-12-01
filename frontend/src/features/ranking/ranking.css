@@ -38,6 +38,22 @@
   color: var(--muted-foreground);
 }
 
+.ranking-classification-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+@media (max-width: 36rem) {
+  .ranking-classification-hero {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ranking-scoring-trigger {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
 .ranking-panel {
   overflow: hidden;
   border: 1px solid var(--border-strong);

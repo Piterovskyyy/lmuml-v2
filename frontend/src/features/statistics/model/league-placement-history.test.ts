@@ -1,3 +1,5 @@
+import { buildLeagueTable } from "@/features/matches/model/league-table";
+import { collectLeagueProgress } from "./league-progress";
 import { expect, it } from "vitest";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { LEAGUE_TEAM_COUNT } from "@/features/matches/model/competition-stage";
@@ -89,4 +91,25 @@ it("requires a resolved regulation result or a complete awarded result", () => {
   expect(buildLeaguePlacementHistory([...first, ...second])).toHaveLength(2);
   fixture.scores.total = { home: 2, away: null };
   expect(buildLeaguePlacementHistory([...first, ...second])).toHaveLength(1);
+});
+
+it("counts the same results in the table and the progress chart", () => {
+  const [awarded, incomplete] = matchday(1);
+  awarded.status.state = MatchState.Awarded;
+  awarded.scores.regulationTime = missingScore;
+  awarded.scores.total = { home: 3, away: 0 };
+  incomplete.scores.regulationTime = missingScore;
+  const matches = [awarded, incomplete];
+
+  const table = buildLeagueTable(matches);
+  const progress = collectLeagueProgress(matches);
+  const awardedRow = table.rows.find(({ team }) => team.id === awarded.homeTeam.id);
+  const incompleteRow = table.rows.find(({ team }) => team.id === incomplete.homeTeam.id);
+  const points = progress.clubs.find(({ team }) => team.id === awarded.homeTeam.id)?.results.get(1);
+  expect(awardedRow).toMatchObject({ played: 1, points: 3, goalsFor: 3 });
+  expect(points).toEqual({ points: 3, goalsFor: 3, goalsAgainst: 0 });
+  expect(incompleteRow).toMatchObject({ played: 0, points: 0 });
+  expect(progress.clubs.find(({ team }) => team.id === incomplete.homeTeam.id)?.results.size).toBe(
+    0,
+  );
 });
