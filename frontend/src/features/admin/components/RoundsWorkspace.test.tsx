@@ -1,6 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { RoundStatus, type RoundWorkspace } from "../api/admin-rounds";
+import {
+  ManualSyncKind,
+  ManualSyncState,
+  RoundStatus,
+  type RoundWorkspace,
+} from "../api/admin-rounds";
 import { AdminRankingShare } from "./AdminRankingShare";
 import { RoundsWorkspace } from "./RoundsWorkspace";
 import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
@@ -337,4 +342,120 @@ it("loads synchronization for the selected season and refreshes it independently
   secondStatus = 401;
   fireEvent.click(panel().getByRole("button", { name: "Odśwież status" }));
   await waitFor(() => expect(onSessionExpired).toHaveBeenCalledOnce());
+});
+
+it("rejects round workspace data returned for a different season", async () => {
+  const requested = { code: "first-2025", name: "Wybrany sezon" };
+  const other = { code: "other-2026", name: "Inny sezon" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url === "/api/admin/rounds/seasons") return Response.json([requested, other]);
+      if (url === "/api/v1/seasons/active") return Response.json({ seasonCode: null });
+      if (url === "/api/admin/rounds?season=first-2025") {
+        return Response.json({ season: other, nextNumber: 1, groups: [], rounds: [] });
+      }
+      if (url === "/api/admin/seasons/first-2025/sync-status") {
+        return Response.json({ lastSuccessfulAt: null, lastAttempt: null });
+      }
+      throw new Error("Unexpected request " + url);
+    }),
+  );
+  render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={vi.fn()} />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Nie udało się wczytać bloków i kolejek.",
+  );
+  expect(screen.queryByRole("heading", { name: "Nowa runda" })).not.toBeInTheDocument();
+});
+
+it("recovers automatically when polling a pending sync hits a transient error", async () => {
+  vi.useFakeTimers();
+  try {
+    const statusResponse = (state: ManualSyncState) =>
+      Response.json({
+        lastSuccessfulAt: null,
+        lastAttempt: null,
+        manual: {
+          available: true,
+          requests: [{ kind: ManualSyncKind.Results, state, changedAt: "2026-11-29T18:00:00Z" }],
+        },
+      });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(statusResponse(ManualSyncState.Queued))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(statusResponse(ManualSyncState.Succeeded));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <SeasonSyncStatusPanel
+        seasonCode="api-football-2-2026"
+        csrfToken="test-csrf"
+        onSessionExpired={vi.fn()}
+      />,
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByText(/W kolejce/)).toBeInTheDocument();
+
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    expect(screen.getByRole("alert")).toHaveTextContent("Pokazuję ostatni odczyt.");
+    expect(screen.getByText(/W kolejce/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pobierz tabelę" })).toBeDisabled();
+
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    expect(screen.getByText(/Ukończono/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pobierz tabelę" })).toBeEnabled();
+
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("retries when the first status request after queue acceptance fails", async () => {
+  vi.useFakeTimers();
+  try {
+    const statusResponse = (requests: unknown[]) =>
+      Response.json({
+        lastSuccessfulAt: null,
+        lastAttempt: null,
+        manual: { available: true, requests },
+      });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(statusResponse([]))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(
+        statusResponse([
+          {
+            kind: ManualSyncKind.Standings,
+            state: ManualSyncState.Queued,
+            changedAt: "2026-11-29T18:00:00Z",
+          },
+        ]),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <SeasonSyncStatusPanel
+        seasonCode="api-football-2-2026"
+        csrfToken="test-csrf"
+        onSessionExpired={vi.fn()}
+      />,
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(screen.getByRole("button", { name: "Pobierz tabelę" }));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByText("Dodano synchronizację do kolejki.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Pokazuję ostatni odczyt.");
+
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    expect(screen.getByText(/W kolejce/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  } finally {
+    vi.useRealTimers();
+  }
 });

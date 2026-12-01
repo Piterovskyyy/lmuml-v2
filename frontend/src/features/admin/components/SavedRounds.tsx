@@ -1,10 +1,7 @@
 import { ClipboardList } from "lucide-react";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { RoundStatus, type RoundWorkspace } from "../api/admin-rounds";
-
-export type RoundAction =
-  | { kind: "publish" | "discard"; id: string }
-  | { kind: "attachFinal"; id: string; matchId: string };
+import { RoundActionKind, type RoundAction } from "../model/round-action";
 
 export function SavedRounds({
   workspace,
@@ -54,14 +51,14 @@ export function SavedRounds({
                       label="Opublikuj rundę"
                       description={`Opublikujesz rundę ${round.number} z ${round.matchCount} spotkaniami. Wybrane bloki i mecze zostaną zapisane jako jej skład.`}
                       busy={busy}
-                      onConfirm={() => onAction({ kind: "publish", id: round.id })}
+                      onConfirm={() => onAction({ kind: RoundActionKind.Publish, id: round.id })}
                     />
                     <ConfirmAction
                       label="Usuń szkic"
                       description={`Usuniesz szkic „${round.name}” i zwolnisz przypisane bloki.`}
                       busy={busy}
                       destructive
-                      onConfirm={() => onAction({ kind: "discard", id: round.id })}
+                      onConfirm={() => onAction({ kind: RoundActionKind.Discard, id: round.id })}
                     />
                   </>
                 )}
@@ -71,7 +68,11 @@ export function SavedRounds({
                     description={`Dodasz mecz ${final.homeTeam} – ${final.awayTeam} do rundy ${round.number}.`}
                     busy={busy}
                     onConfirm={() =>
-                      onAction({ kind: "attachFinal", id: round.id, matchId: final.id })
+                      onAction({
+                        kind: RoundActionKind.AttachFinal,
+                        id: round.id,
+                        matchId: final.id,
+                      })
                     }
                   />
                 )}

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { commonCopy } from "@/lib/common-copy";
+import { HttpStatus } from "@/lib/http-status";
 import {
   AdminApiError,
   adminApi,
@@ -9,10 +11,11 @@ import {
   type RoundWorkspace,
   type SaveDraft,
 } from "../api/admin-rounds";
+import { RoundActionKind, type RoundAction } from "../model/round-action";
 import { ActiveSeasonControl } from "./ActiveSeasonControl";
 import { AdminRankingShare } from "./AdminRankingShare";
 import { RoundBuilder } from "./RoundBuilder";
-import { SavedRounds, type RoundAction } from "./SavedRounds";
+import { SavedRounds } from "./SavedRounds";
 import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
 
 export function RoundsWorkspace({
@@ -87,12 +90,15 @@ export function RoundsWorkspace({
       reloadWorkspace();
     } catch (error) {
       if (isAdminSessionError(error)) onSessionExpired();
-      else if (error instanceof AdminApiError && [404, 409].includes(error.status)) {
+      else if (
+        error instanceof AdminApiError &&
+        (error.status === HttpStatus.NotFound || error.status === HttpStatus.Conflict)
+      ) {
         setRefreshRequired(true);
         setError(
           "Dane rundy się zmieniły albo blok jest już zajęty. Odśwież widok przed kolejną próbą.",
         );
-      } else if (error instanceof AdminApiError && error.status === 400) {
+      } else if (error instanceof AdminApiError && error.status === HttpStatus.BadRequest) {
         setError("Sprawdź numer rundy i wybrane bloki.");
       } else {
         setRefreshRequired(true);
@@ -110,13 +116,13 @@ export function RoundsWorkspace({
 
   function changeRound(action: RoundAction) {
     switch (action.kind) {
-      case "publish":
+      case RoundActionKind.Publish:
         void run(() => adminApi.publish(csrfToken, action.id), "Runda została opublikowana.");
         break;
-      case "discard":
+      case RoundActionKind.Discard:
         void run(() => adminApi.discard(csrfToken, action.id), "Szkic został usunięty.");
         break;
-      case "attachFinal":
+      case RoundActionKind.AttachFinal:
         void run(
           () => adminApi.attachFinal(csrfToken, action.id, action.matchId),
           "Finał został dodany.",
@@ -139,7 +145,7 @@ export function RoundsWorkspace({
             setSeasonReload((value) => value + 1);
           }}
         >
-          Spróbuj ponownie
+          {commonCopy.retry}
         </Button>
       </div>
     ) : (

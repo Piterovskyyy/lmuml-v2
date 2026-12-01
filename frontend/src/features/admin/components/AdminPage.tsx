@@ -1,59 +1,84 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LockKeyhole, LogOut } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AdminApiError, adminApi, type AdminSession } from "../api/admin-rounds";
+import { HttpStatus } from "@/lib/http-status";
+import { ADMIN_USERNAME, AdminApiError, adminApi, type AdminSession } from "../api/admin-rounds";
 import { RoundsWorkspace } from "./RoundsWorkspace";
 import "../admin.css";
 
-export default function AdminPage() {
-  const [session, setSession] = useState<AdminSession | null>(null);
-  const [sessionError, setSessionError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [working, setWorking] = useState(false);
+enum AdminSessionStatus {
+  Loading = "loading",
+  Ready = "ready",
+  Error = "error",
+}
 
-  const loadSession = useCallback(async (signal?: AbortSignal) => {
-    setSessionError("");
-    setLoading(true);
+type AdminSessionState =
+  | { status: AdminSessionStatus.Loading }
+  | { status: AdminSessionStatus.Ready; session: AdminSession }
+  | { status: AdminSessionStatus.Error; message: string };
+
+const panelTitle = "Panel administratora";
+
+export default function AdminPage() {
+  const [state, setState] = useState<AdminSessionState>({ status: AdminSessionStatus.Loading });
+  const [operationError, setOperationError] = useState("");
+  const [working, setWorking] = useState(false);
+  const sessionRead = useRef<AbortController | null>(null);
+  const pendingAction = useRef(false);
+  const session = state.status === AdminSessionStatus.Ready ? state.session : null;
+  const sessionError = state.status === AdminSessionStatus.Error ? state.message : operationError;
+
+  const loadSession = useCallback(async () => {
+    sessionRead.current?.abort();
+    const controller = new AbortController();
+    sessionRead.current = controller;
+    setOperationError("");
+    setState({ status: AdminSessionStatus.Loading });
     try {
-      setSession(await adminApi.session(signal));
+      const session = await adminApi.session(controller.signal);
+      if (controller.signal.aborted) return false;
+      setState({ status: AdminSessionStatus.Ready, session });
+      return true;
     } catch (error) {
-      if (signal?.aborted) return;
-      setSession(null);
-      setSessionError(
-        error instanceof AdminApiError && error.status === 404
-          ? "Panel administratora jest wyłączony w tym środowisku."
-          : "Nie udało się sprawdzić sesji. Spróbuj ponownie.",
-      );
-    } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (controller.signal.aborted) return false;
+      setState({
+        status: AdminSessionStatus.Error,
+        message:
+          error instanceof AdminApiError && error.status === HttpStatus.NotFound
+            ? "Panel administratora jest wyłączony w tym środowisku."
+            : "Nie udało się sprawdzić sesji. Spróbuj ponownie.",
+      });
+      return false;
     }
   }, []);
 
   const refreshSession = useCallback(() => void loadSession(), [loadSession]);
 
   useEffect(() => {
-    document.title = "Panel administratora · LMuML";
-    const controller = new AbortController();
-    void loadSession(controller.signal);
-    return () => controller.abort();
+    document.title = panelTitle + " · LMuML";
+    void loadSession();
+    return () => sessionRead.current?.abort();
   }, [loadSession]);
 
   async function changeSession(operation: () => Promise<Response>, failureMessage: string) {
+    if (pendingAction.current) return;
+    pendingAction.current = true;
     setWorking(true);
-    setSessionError("");
+    setOperationError("");
     try {
       await operation();
-      await loadSession();
+      if (!sessionRead.current?.signal.aborted) await loadSession();
     } catch (error) {
-      if (error instanceof AdminApiError && error.status === 403) {
-        await loadSession();
-        setSessionError("Sesja wygasła. Spróbuj ponownie.");
+      if (sessionRead.current?.signal.aborted) return;
+      if (error instanceof AdminApiError && error.status === HttpStatus.Forbidden) {
+        if (await loadSession()) setOperationError("Sesja wygasła. Spróbuj ponownie.");
       } else {
-        setSessionError(failureMessage);
+        setOperationError(failureMessage);
       }
     } finally {
+      pendingAction.current = false;
       setWorking(false);
     }
   }
@@ -97,13 +122,13 @@ export default function AdminPage() {
       <p className="admin-kicker">
         <LockKeyhole size={16} aria-hidden="true" /> Administracja
       </p>
-      <h1 id="admin-title">Panel administratora</h1>
+      <h1 id="admin-title">{panelTitle}</h1>
       {sessionError && (
         <p className="admin-error" role="alert">
           {sessionError}
         </p>
       )}
-      {loading ? (
+      {state.status === AdminSessionStatus.Loading ? (
         <p role="status">Sprawdzam dostęp do panelu…</p>
       ) : session?.authenticated ? (
         <RoundsWorkspace csrfToken={session.csrfToken} onSessionExpired={refreshSession} />
@@ -112,7 +137,7 @@ export default function AdminPage() {
           <h2>Zaloguj się do panelu</h2>
           <label className="admin-field">
             Nazwa użytkownika
-            <Input name="username" autoComplete="username" value="admin" readOnly />
+            <Input name="username" autoComplete="username" value={ADMIN_USERNAME} readOnly />
           </label>
           <label className="admin-field">
             Hasło administratora
