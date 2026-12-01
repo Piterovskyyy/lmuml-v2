@@ -1,15 +1,22 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { GameStatistics } from "../api/prediction-statistics";
+import { statisticsLabels } from "../model/statistics-labels";
 import "./game-statistics-detail.css";
 
-const metrics = [
-  { id: "outcome", label: "Skuteczność 1/X/2" },
-  { id: "exact", label: "Dokładne wyniki" },
-  { id: "settled", label: "Rozliczone typy" },
-] as const;
+enum Metric {
+  Outcome = "outcome",
+  Exact = "exact",
+  Settled = "settled",
+}
 
-type Metric = (typeof metrics)[number]["id"];
+const metricLabels: Record<Metric, string> = {
+  [Metric.Outcome]: statisticsLabels.outcomeAccuracy,
+  [Metric.Exact]: statisticsLabels.exactScores,
+  [Metric.Settled]: statisticsLabels.settledPredictions,
+};
+
+const metrics = Object.values(Metric);
 type Round = NonNullable<GameStatistics["rounds"]>[number];
 type ChartRow = { round: Round; value: number; hits: number };
 
@@ -18,8 +25,8 @@ const percent = new Intl.NumberFormat("pl-PL", { style: "percent", maximumFracti
 
 function roundValue(round: Round, metric: Metric): ChartRow {
   const settled = round.settledPredictions;
-  const hits = metric === "exact" ? round.exactScores : round.correctOutcomes;
-  return { round, value: metric === "settled" ? settled : hits / settled, hits };
+  const hits = metric === Metric.Exact ? round.exactScores : round.correctOutcomes;
+  return { round, value: metric === Metric.Settled ? settled : hits / settled, hits };
 }
 
 function RoundHighlight({
@@ -62,7 +69,7 @@ function RoundHighlight({
 }
 
 export function GameStatisticsDetail({ data }: { data: GameStatistics }) {
-  const [metric, setMetric] = useState<Metric>("outcome");
+  const [metric, setMetric] = useState(Metric.Outcome);
   const chartId = useId();
   const headingId = useId();
   const rounds = data.rounds?.filter((round) => round.settledPredictions > 0) ?? [];
@@ -78,17 +85,16 @@ export function GameStatisticsDetail({ data }: { data: GameStatistics }) {
   }
 
   const rows = rounds.map((round) => roundValue(round, metric));
-  const isCount = metric === "settled";
+  const isCount = metric === Metric.Settled;
   const format = isCount ? number : percent;
   const maximum = isCount ? Math.max(...rows.map(({ value }) => value)) : 1;
-  const currentMetric = metrics.find(({ id }) => metric === id);
 
   return (
     <section className="game-statistics-detail" aria-labelledby={headingId}>
       <div className="game-detail-header">
         <h3 id={headingId}>Typowanie w rundach</h3>
         <div className="game-detail-switch" role="group" aria-label="Miara wykresu">
-          {metrics.map(({ id, label }) => (
+          {metrics.map((id) => (
             <Button
               key={id}
               type="button"
@@ -98,7 +104,7 @@ export function GameStatisticsDetail({ data }: { data: GameStatistics }) {
               aria-controls={chartId}
               onClick={() => setMetric(id)}
             >
-              {label}
+              {metricLabels[id]}
             </Button>
           ))}
         </div>
@@ -107,7 +113,7 @@ export function GameStatisticsDetail({ data }: { data: GameStatistics }) {
         id={chartId}
         className="game-detail-chart"
         data-metric={metric}
-        aria-label={currentMetric ? `${currentMetric.label} według rund` : undefined}
+        aria-label={`${metricLabels[metric]} według rund`}
       >
         <div className="game-detail-scale" aria-hidden="true">
           <span>{format.format(0)}</span>

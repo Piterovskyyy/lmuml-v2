@@ -147,5 +147,3 @@ export function filterMatches(
     return matchesFilter && terms.every((term) => searchable.includes(term));
   });
 }
-
-export { normalizedSearch };

@@ -40,7 +40,11 @@ export const playerRankingSchema = z.object({
 });
 
 export type PlayerRanking = z.infer<typeof playerRankingSchema>;
-export type RankingSort = "POINTS" | "EXACT_SCORES" | "OUTCOMES";
+export enum RankingSort {
+  Points = "POINTS",
+  ExactScores = "EXACT_SCORES",
+  Outcomes = "OUTCOMES",
+}
 export type RankingScope =
   { roundId: string; throughRoundId?: never } | { throughRoundId: string; roundId?: never } | null;
 
@@ -65,7 +69,7 @@ export async function fetchPlayerRanking(
   signal: AbortSignal,
 ) {
   const params = rankingScopeParams(scope);
-  if (sort !== "POINTS") params.set("sort", sort);
+  if (sort !== RankingSort.Points) params.set("sort", sort);
   const query = params.size ? `?${params}` : "";
   const response = await fetch(
     `/api/v1/player/seasons/${encodeURIComponent(seasonCode)}/ranking${query}`,

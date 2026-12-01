@@ -1,7 +1,9 @@
+import { commonCopy } from "@/lib/common-copy";
+import { CompetitionView, COMPETITION_HREFS } from "@/lib/player-routes";
 import { ArrowRight, CalendarDays, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
-import { useSeasonMatches } from "@/features/matches/api/use-season-matches";
+import { SeasonMatchesStatus, useSeasonMatches } from "@/features/matches/api/use-season-matches";
 import {
   competitionPhase,
   CompetitionPhase,
@@ -34,18 +36,27 @@ function selectMatches(matches: readonly FootballMatch[], now: number) {
   };
 }
 
-export function HomeCompetitionPreview({ seasonCode }: { seasonCode: string }) {
-  const { state, reload } = useSeasonMatches(seasonCode, true, { streamUpdates: true });
+export function HomeCompetitionPreview({
+  seasonCode,
+  onResultsRefresh,
+}: {
+  seasonCode: string;
+  onResultsRefresh: () => void;
+}) {
+  const { state, reload } = useSeasonMatches(seasonCode, true, {
+    streamUpdates: true,
+    onResultsRefresh,
+  });
   const data = state.data?.season.code === seasonCode ? state.data : undefined;
 
   if (!data) {
     return (
       <div className="home-preview-panel home-preview-message">
-        {state.status === "error" ? (
+        {state.status === SeasonMatchesStatus.Error ? (
           <>
             <p role="alert">Nie udało się wczytać rozgrywek.</p>
             <Button type="button" variant="outline" onClick={reload}>
-              Spróbuj ponownie
+              {commonCopy.retry}
             </Button>
           </>
         ) : (
@@ -67,7 +78,7 @@ export function HomeCompetitionPreview({ seasonCode }: { seasonCode: string }) {
 
   return (
     <div className="home-competition-preview">
-      {state.status === "error" && (
+      {state.status === SeasonMatchesStatus.Error && (
         <div className="home-preview-panel home-preview-message" role="status">
           <p>Pokazujemy ostatnio wczytane wyniki.</p>
           <Button type="button" variant="outline" onClick={reload}>
@@ -84,7 +95,7 @@ export function HomeCompetitionPreview({ seasonCode }: { seasonCode: string }) {
           <ul className="home-fixture-list">
             {preview.matches.map((match) => (
               <li key={match.id}>
-                <HomeFixtureRow match={match} />
+                <HomeFixtureRow match={match} seasonCode={seasonCode} />
               </li>
             ))}
           </ul>
@@ -93,7 +104,7 @@ export function HomeCompetitionPreview({ seasonCode }: { seasonCode: string }) {
             Nie ma jeszcze meczów z potwierdzoną datą lub wynikiem.
           </p>
         )}
-        <a className="home-preview-link" href="#mecze">
+        <a className="home-preview-link" href={COMPETITION_HREFS[CompetitionView.Fixtures]}>
           Pełny terminarz <ArrowRight aria-hidden="true" size={16} />
         </a>
       </section>
@@ -119,7 +130,7 @@ export function HomeCompetitionPreview({ seasonCode }: { seasonCode: string }) {
                 </li>
               ))}
             </ul>
-            <a className="home-preview-link" href="#drabinka">
+            <a className="home-preview-link" href={COMPETITION_HREFS[CompetitionView.Bracket]}>
               Zobacz całą drabinkę <ArrowRight aria-hidden="true" size={16} />
             </a>
           </>
@@ -150,7 +161,7 @@ export function HomeCompetitionPreview({ seasonCode }: { seasonCode: string }) {
                 ))}
               </tbody>
             </table>
-            <a className="home-preview-link" href="#tabela">
+            <a className="home-preview-link" href={COMPETITION_HREFS[CompetitionView.Standings]}>
               Zobacz całą tabelę <ArrowRight aria-hidden="true" size={16} />
             </a>
           </>

@@ -1,3 +1,4 @@
+import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
 import { ArrowRight, ChartNoAxesColumn } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import type { FootballMatch, SeasonMatchesResponse } from "@/features/matches/api/season-matches";
@@ -127,7 +128,7 @@ export function HomeLeagueStatistics({ data }: { data: SeasonMatchesResponse }) 
             </section>
           </div>
           <p className="home-league-note">Wyniki po 90 minutach z zakończonych meczów sezonu.</p>
-          <a className="home-preview-link" href="#statystyki">
+          <a className="home-preview-link" href={PLAYER_PAGES[AppPage.Statistics].href}>
             Punkty drużyn po kolejkach <ArrowRight size={16} aria-hidden="true" />
           </a>
         </>

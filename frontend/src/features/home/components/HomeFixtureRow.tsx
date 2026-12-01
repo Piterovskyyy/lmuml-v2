@@ -27,12 +27,18 @@ export function HomePreviewTeam({ team }: { team: FootballMatch["homeTeam"] }) {
   );
 }
 
-export function HomeFixtureRow({ match }: { match: FootballMatch }) {
+export function HomeFixtureRow({
+  match,
+  seasonCode,
+}: {
+  match: FootballMatch;
+  seasonCode: string;
+}) {
   const result = isResolvedMatch(match);
   const kickoff = match.kickoffAt;
 
   return (
-    <MatchDetailsDialog match={match}>
+    <MatchDetailsDialog match={match} seasonCode={seasonCode}>
       <button type="button" className="home-fixture-row">
         <span className="home-fixture-teams">
           <HomePreviewTeam team={match.homeTeam} />

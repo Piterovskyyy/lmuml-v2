@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { writePlayerHash } from "@/lib/player-location";
 import { matchdayRefreshIntervalMs } from "@/features/matches/model/use-matchday-refresh";
 import { mockWebSocket } from "@/test/mock-web-socket";
 import type { PlayerRanking } from "./api/player-ranking";
@@ -47,6 +48,47 @@ const season: PlayerRanking = {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+it("opens the round in a shared ranking link and reacts to navigation within the same page", async () => {
+  const hash = `#ranking?round=${roundId}` as const;
+  window.history.replaceState(null, "", `/?season=${seasonCode}${hash}`);
+  const fetchRanking = vi.fn(async (path: string) =>
+    Response.json(path === roundEndpoint ? { ...season, roundId } : season),
+  );
+  vi.stubGlobal("fetch", fetchRanking);
+
+  render(<RankingPage seasonCode={seasonCode} />);
+
+  expect(await screen.findByRole("table", { name: "Runda 3" })).toBeInTheDocument();
+  expect(fetchRanking).toHaveBeenCalledExactlyOnceWith(roundEndpoint, expect.anything());
+  expect(screen.getByRole("button", { name: "Kopiuj link do rankingu" })).toBeInTheDocument();
+  act(() => writePlayerHash("#ranking"));
+  expect(await screen.findByRole("table", { name: "Klasyfikacja sezonu" })).toBeInTheDocument();
+  act(() => writePlayerHash(hash));
+  expect(await screen.findByRole("table", { name: "Runda 3" })).toBeInTheDocument();
+});
+
+it("explains scoring to visitors and restores focus when dismissed with Escape", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(season)));
+  render(<RankingPage seasonCode={seasonCode} />);
+
+  const trigger = screen.getByRole("button", { name: "Jak liczymy punkty?" });
+  trigger.focus();
+  fireEvent.click(trigger);
+
+  const dialog = screen.getByRole("dialog", { name: "Jak liczymy punkty?" });
+  expect(dialog).toHaveAccessibleDescription(/90 minutach wraz z doliczonym czasem/);
+  expect(within(dialog).getByText("8 pkt")).toBeInTheDocument();
+  expect(within(dialog).getByText("4 pkt")).toBeInTheDocument();
+
+  const close = within(dialog).getByRole("button", { name: "Zamknij" });
+  expect(close).toHaveFocus();
+  fireEvent.keyDown(close, { key: "Escape" });
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(trigger).toHaveFocus());
 });
 
 it("lets visitors search settled and provisional points without changing positions", async () => {
@@ -407,4 +449,33 @@ it("reconciles the ranking after reconnecting during a round request", async () 
   expect(screen.getByRole("alert")).toHaveTextContent("Nie udało się wczytać rankingu.");
   expect(screen.queryByRole("link", { name: "Zaloguj się" })).not.toBeInTheDocument();
   expect(sockets[1].close).toHaveBeenCalledOnce();
+});
+
+it("does not show the previous season or request its round when the season changes", async () => {
+  const nextSeasonCode = "liga-2026";
+  const nextEndpoint = "/api/v1/player/seasons/" + nextSeasonCode + "/ranking";
+  let resolveNextSeason: (response: Response) => void = () => {};
+  const upcoming = new Promise<Response>((resolve) => {
+    resolveNextSeason = resolve;
+  });
+  const fetchRanking = vi.fn(async (url: string) => {
+    if (url.startsWith(nextEndpoint)) return upcoming;
+    return Response.json({ ...season, roundId: url === roundEndpoint ? roundId : null });
+  });
+  vi.stubGlobal("fetch", fetchRanking);
+  const { rerender } = render(<RankingPage seasonCode={seasonCode} />);
+  await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
+  fireEvent.change(screen.getByLabelText("Zakres rankingu"), { target: { value: roundId } });
+  await screen.findByRole("table", { name: "Runda 3" });
+
+  window.history.replaceState(null, "", `/?season=${nextSeasonCode}#ranking`);
+  rerender(<RankingPage seasonCode={nextSeasonCode} />);
+  expect(screen.queryByText(season.seasonName)).not.toBeInTheDocument();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(fetchRanking).toHaveBeenLastCalledWith(nextEndpoint, expect.anything());
+
+  resolveNextSeason(
+    Response.json({ ...season, seasonName: "Nowy sezon", rounds: [], entries: [] }),
+  );
+  expect(await screen.findByText("Nowy sezon")).toBeInTheDocument();
 });

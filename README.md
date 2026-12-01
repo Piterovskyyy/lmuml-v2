@@ -19,6 +19,14 @@ A full-stack football prediction app with round picks, live results, a match cen
 
 [Match centre walkthrough](docs/demo/match-centre.webp) · [Player walkthrough](docs/demo/przebieg-gracza.webp) · [Full gallery](#application-gallery) · [Run the demo](#run-the-demo)
 
+### From the round recap to the rankings
+
+The home page highlights the last completed round and links to its rankings. Players can share a specific round or match and use the round editor to find open matches they still need to predict.
+
+[![Round recap, linked rankings, and scoring guide](docs/demo/changes/round-recap-home.webp)](docs/demo/changes/round-recap-walkthrough.webp)
+
+[Watch the walkthrough](docs/demo/changes/round-recap-walkthrough.webp) · [See the missing-picks filter](docs/demo/changes/prediction-matchup-correction.webp)
+
 ## Match centre
 
 The desktop and mobile captures follow the same fictional fixture. Select any screenshot to see it at full size.

@@ -2,86 +2,36 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Chart } from "chart.js";
 import { ArrowRight, ChartNoAxesColumnIncreasing, RefreshCw } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
+import { commonCopy } from "@/lib/common-copy";
+import { COMPETITION_HREFS, CompetitionView } from "@/lib/player-routes";
 import { Button } from "@/components/ui/button";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
-import { useSeasonMatches } from "@/features/matches/api/use-season-matches";
+import { SeasonMatchesStatus, useSeasonMatches } from "@/features/matches/api/use-season-matches";
 import { LEAGUE_TEAM_COUNT } from "@/features/matches/model/competition-stage";
-import { MatchState } from "@/features/matches/model/match-status";
-import { buildLeaguePlacementHistory, leagueMatchday } from "../model/league-placement-history";
+import { buildLeaguePlacementHistory } from "../model/league-placement-history";
+import {
+  collectLeagueProgress,
+  resultsByMatchday,
+  type ClubProgress,
+} from "../model/league-progress";
+import { statisticsLabels } from "../model/statistics-labels";
 import "./team-league-progress.css";
 
-type Team = FootballMatch["homeTeam"];
-type MatchdayResult = { points: number; goalsFor: number; goalsAgainst: number };
-type ClubProgress = { team: Team; results: Map<number, MatchdayResult> };
-type ChartPoint = { matchday: number; result: MatchdayResult | null };
 type PlacementPoint = { matchday: number; position: number; shared: boolean };
 
+enum ChartMode {
+  Points = "points",
+  Goals = "goals",
+  Placement = "placement",
+}
+
 const chartModes = [
-  { id: "points", label: "Punkty" },
-  { id: "goals", label: "Bramki" },
-  { id: "placement", label: "Miejsce z wyników" },
+  { id: ChartMode.Points, label: statisticsLabels.points },
+  { id: ChartMode.Goals, label: statisticsLabels.goals },
+  { id: ChartMode.Placement, label: statisticsLabels.placement },
 ] as const;
-type ChartMode = (typeof chartModes)[number]["id"];
 
-const clubOrder = new Intl.Collator("pl-PL");
 const noMatches: readonly FootballMatch[] = [];
-
-function collectLeagueProgress(matches: readonly FootballMatch[]) {
-  const clubs = new Map<string, ClubProgress>();
-  const matchdaysWithResults = new Set<number>();
-
-  function progressFor(team: Team) {
-    const existing = clubs.get(team.id);
-    if (existing) return existing;
-    const progress: ClubProgress = { team, results: new Map() };
-    clubs.set(team.id, progress);
-    return progress;
-  }
-
-  function recordResult(
-    club: ClubProgress,
-    matchday: number,
-    goalsFor: number,
-    goalsAgainst: number,
-  ) {
-    const points = goalsFor > goalsAgainst ? 3 : goalsFor === goalsAgainst ? 1 : 0;
-    const previous = club.results.get(matchday);
-    club.results.set(matchday, {
-      points: (previous?.points ?? 0) + points,
-      goalsFor: (previous?.goalsFor ?? 0) + goalsFor,
-      goalsAgainst: (previous?.goalsAgainst ?? 0) + goalsAgainst,
-    });
-  }
-
-  for (const match of matches) {
-    const matchday = leagueMatchday(match);
-    if (matchday === null) continue;
-
-    const homeClub = progressFor(match.homeTeam);
-    const awayClub = progressFor(match.awayTeam);
-    const { home, away } = match.scores.regulationTime;
-    if (match.status.state !== MatchState.Finished || home === null || away === null) continue;
-
-    matchdaysWithResults.add(matchday);
-    recordResult(homeClub, matchday, home, away);
-    recordResult(awayClub, matchday, away, home);
-  }
-
-  return {
-    clubs: [...clubs.values()].sort((a, b) => clubOrder.compare(a.team.name, b.team.name)),
-    matchdays: [...matchdaysWithResults].sort((a, b) => a - b),
-  };
-}
-
-function resultsByMatchday(club: ClubProgress, matchdays: readonly number[]): ChartPoint[] {
-  let totalPoints = 0;
-  return matchdays.map((matchday) => {
-    const result = club.results.get(matchday);
-    if (!result) return { matchday, result: null };
-    totalPoints += result.points;
-    return { matchday, result: { ...result, points: totalPoints } };
-  });
-}
 
 function ClubProgressChart({
   club,
@@ -143,23 +93,23 @@ function ClubProgressChart({
             pointBackgroundColor: color("--card"),
           };
           const series =
-            mode === "points"
+            mode === ChartMode.Points
               ? [
                   {
                     ...lineStyle,
-                    label: "Punkty",
+                    label: statisticsLabels.points,
                     data: results.map(({ result }) => result?.points ?? null),
                     borderColor: primary,
                     backgroundColor: `color-mix(in srgb, ${primary} 13%, transparent)`,
                     fill: "origin",
                   },
                 ]
-              : mode === "placement"
+              : mode === ChartMode.Placement
                 ? [
                     {
                       ...lineStyle,
                       cubicInterpolationMode: "default" as const,
-                      label: "Miejsce z wyników",
+                      label: statisticsLabels.placement,
                       data: placements.map(({ position }) => position),
                       borderColor: primary,
                     },
@@ -180,7 +130,7 @@ function ClubProgressChart({
                       pointStyle: "rectRot" as const,
                     },
                   ];
-          const isPlacement = mode === "placement";
+          const isPlacement = mode === ChartMode.Placement;
 
           chart = new Chart(element, {
             type: "line",
@@ -199,7 +149,7 @@ function ClubProgressChart({
                   max: isPlacement ? LEAGUE_TEAM_COUNT : undefined,
                   reverse: isPlacement,
                   suggestedMax:
-                    mode === "points" ? matchdays.length * 3 : isPlacement ? undefined : 3,
+                    mode === ChartMode.Points ? matchdays.length * 3 : isPlacement ? undefined : 3,
                   grid: { color: grid },
                   ticks: { color: muted, precision: 0, maxTicksLimit: 6 },
                 },
@@ -210,7 +160,7 @@ function ClubProgressChart({
                   callbacks: {
                     title: ([item]) => (item ? `Kolejka ${item.label}` : ""),
                     label: ({ dataset, formattedValue }) =>
-                      mode === "points"
+                      mode === ChartMode.Points
                         ? `${formattedValue} pkt`
                         : isPlacement
                           ? `${formattedValue}. miejsce`
@@ -239,7 +189,7 @@ function ClubProgressChart({
         <TeamCrest name={club.team.name} logoUrl={club.team.logoUrl} />
         <strong>{club.team.name}</strong>
       </figcaption>
-      {mode === "goals" && (
+      {mode === ChartMode.Goals && (
         <ul className="team-progress-legend" aria-label="Legenda wykresu bramek">
           <li>Zdobyte</li>
           <li data-conceded>Stracone</li>
@@ -253,7 +203,7 @@ function ClubProgressChart({
           Nie udało się wyświetlić wykresu. Wyniki są poniżej.
         </p>
       )}
-      {mode === "placement" ? (
+      {mode === ChartMode.Placement ? (
         <ol
           className="team-progress-values"
           data-mode={mode}
@@ -272,7 +222,9 @@ function ClubProgressChart({
           className="team-progress-values"
           data-mode={mode}
           aria-label={
-            mode === "points" ? "Punkty narastająco według kolejki" : "Bramki w każdej kolejce"
+            mode === ChartMode.Points
+              ? "Punkty narastająco według kolejki"
+              : "Bramki w każdej kolejce"
           }
         >
           {results.map(({ matchday, result }) => (
@@ -283,7 +235,7 @@ function ClubProgressChart({
                   <span className="sr-only">Brak wyniku</span>
                   <span aria-hidden="true">—</span>
                 </strong>
-              ) : mode === "points" ? (
+              ) : mode === ChartMode.Points ? (
                 <strong>{result.points} pkt</strong>
               ) : (
                 <dl className="team-progress-goal-values">
@@ -308,18 +260,23 @@ function ClubProgressChart({
 export function TeamLeagueProgress({
   seasonCode,
   reduceMotion = false,
+  onResultsRefresh,
 }: {
   seasonCode: string;
   reduceMotion?: boolean;
+  onResultsRefresh: () => void;
 }) {
-  const { state, reload } = useSeasonMatches(seasonCode, true);
-  const data = state.data?.season.code === seasonCode ? state.data : undefined;
+  const { state, reload } = useSeasonMatches(seasonCode, true, {
+    streamUpdates: true,
+    onResultsRefresh,
+  });
+  const data = state.data;
   const matches = data?.matches ?? noMatches;
   const { clubs, matchdays } = useMemo(() => collectLeagueProgress(matches), [matches]);
   const [selectedClubId, setSelectedClubId] = useState("");
-  const [mode, setMode] = useState<ChartMode>("points");
+  const [mode, setMode] = useState(ChartMode.Points);
   const placementHistory = useMemo(
-    () => (mode === "placement" ? buildLeaguePlacementHistory(matches) : []),
+    () => (mode === ChartMode.Placement ? buildLeaguePlacementHistory(matches) : []),
     [matches, mode],
   );
   const id = useId();
@@ -365,12 +322,12 @@ export function TeamLeagueProgress({
           </div>
         )}
       </div>
-      {state.status === "loading" && !data && (
+      {state.status === SeasonMatchesStatus.Loading && !data && (
         <p className="statistics-message" role="status">
           Wczytuję mecze fazy ligowej…
         </p>
       )}
-      {state.status === "error" && (
+      {state.status === SeasonMatchesStatus.Error && (
         <div className="statistics-message statistics-message-action">
           <p role="alert">
             {data
@@ -378,7 +335,7 @@ export function TeamLeagueProgress({
               : "Nie udało się wczytać meczów fazy ligowej."}
           </p>
           <Button type="button" variant="outline" onClick={reload}>
-            <RefreshCw aria-hidden="true" /> Spróbuj ponownie
+            <RefreshCw aria-hidden="true" /> {commonCopy.retry}
           </Button>
         </div>
       )}
@@ -402,9 +359,9 @@ export function TeamLeagueProgress({
                 </Button>
               ))}
             </div>
-            {mode === "placement" && placements.length === 0 ? (
+            {mode === ChartMode.Placement && placements.length === 0 ? (
               <p className="statistics-message">Brakuje pełnych wyników od pierwszej kolejki.</p>
-            ) : mode !== "placement" && club.results.size === 0 ? (
+            ) : mode !== ChartMode.Placement && club.results.size === 0 ? (
               <p className="statistics-message">
                 Ta drużyna nie ma jeszcze zakończonego meczu z pełnym wynikiem.
               </p>
@@ -417,20 +374,20 @@ export function TeamLeagueProgress({
                 reduceMotion={reduceMotion}
               />
             )}
-            {mode === "placement" ? (
+            {mode === ChartMode.Placement ? (
               <p className="team-progress-note">
                 Szacowane miejsca na podstawie wyników po pełnych kolejkach. Przy remisie, którego
                 nie rozstrzygają dostępne dane, kluby dzielą miejsce.
               </p>
             ) : (
               <p className="team-progress-note">
-                {mode === "points"
+                {mode === ChartMode.Points
                   ? "Punkty narastająco. Za wygraną 3 pkt, za remis 1 pkt."
                   : "Bramki zdobyte i stracone w każdej kolejce."}{" "}
                 Dane po 90 minutach. Kreska oznacza brak pełnego wyniku w danej kolejce.
               </p>
             )}
-            <a className="team-progress-link" href="#tabela">
+            <a className="team-progress-link" href={COMPETITION_HREFS[CompetitionView.Standings]}>
               Tabela fazy ligowej <ArrowRight aria-hidden="true" size={16} />
             </a>
           </>

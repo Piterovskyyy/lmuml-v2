@@ -5,7 +5,7 @@ import {
   LEAGUE_TEAM_COUNT,
 } from "@/features/matches/model/competition-stage";
 import { buildLeagueTable } from "@/features/matches/model/league-table";
-import { MatchState } from "@/features/matches/model/match-status";
+import { completedLeagueScore } from "@/features/matches/model/league-score";
 
 export type LeaguePlacement = {
   matchday: number;
@@ -19,23 +19,13 @@ export function leagueMatchday(match: FootballMatch): number | null {
   return Number.isSafeInteger(day) && day > 0 ? day : null;
 }
 
-function hasCompleteResult(match: FootballMatch): boolean {
-  const { regulationTime, total } = match.scores;
-  const regulationComplete = regulationTime.home !== null && regulationTime.away !== null;
-  if (match.status.state === MatchState.Finished) return regulationComplete;
-  return (
-    match.status.state === MatchState.Awarded &&
-    (regulationComplete || (total.home !== null && total.away !== null))
-  );
-}
-
 function completeMatchdayTeams(fixtures: readonly FootballMatch[]): Set<string> | null {
   if (fixtures.length !== LEAGUE_TEAM_COUNT / 2) return null;
   const teams = new Set<string>();
   for (const match of fixtures) {
     const home = match.homeTeam.id;
     const away = match.awayTeam.id;
-    if (home === away || teams.has(home) || teams.has(away) || !hasCompleteResult(match)) {
+    if (home === away || teams.has(home) || teams.has(away) || !completedLeagueScore(match)) {
       return null;
     }
     teams.add(home);

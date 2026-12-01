@@ -1,0 +1,93 @@
+.home-recap {
+  background:
+    radial-gradient(ellipse at 100% 0%, var(--surface-tint), transparent 70%), var(--card);
+}
+
+.home-recap-header,
+.home-recap-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+
+.home-recap-header {
+  margin-bottom: 0.9rem;
+}
+
+.home-recap-header .home-preview-heading {
+  margin-bottom: 0;
+}
+
+.home-recap-round {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-size: 0.875em;
+  color: var(--muted-foreground);
+}
+
+.home-recap-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.65rem;
+}
+
+.home-recap-metrics > div {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  padding: clamp(0.7rem, 2vw, 1rem);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface-tint);
+  overflow-wrap: anywhere;
+}
+
+.home-recap-metrics dt,
+.home-recap-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.home-recap-metrics dt,
+.home-recap-metrics dd > span,
+.home-recap-feedback {
+  color: var(--muted-foreground);
+}
+
+.home-recap-metrics dd {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.home-recap-metrics strong {
+  font-size: 1.15em;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-recap-metrics svg {
+  flex: none;
+  color: var(--primary);
+}
+
+.home-recap-link,
+.home-recap-pick {
+  min-height: 2.75rem;
+}
+
+.home-recap-pick {
+  justify-self: start;
+  color: var(--foreground);
+  text-underline-offset: 0.2em;
+}
+
+.home-recap-pick:hover {
+  text-decoration: underline;
+}
+
+.home-recap-feedback {
+  margin-top: 0.35rem;
+}
