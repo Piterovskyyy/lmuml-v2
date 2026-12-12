@@ -24,6 +24,20 @@ Spring może współdzielić wynik tego odczytu w Redisie. Przy włączonym cach
 
 Surowe dane dostawcy są zachowywane w snapshotach. W DTO `JsonNode` obejmuje m.in. zmienne kształty pól `errors` i `parameters`, wartości statystyk oraz niewykorzystywane jeszcze szczegóły `players`. Zakres próbek, DTO i pól opisuje [przegląd API-Football](../research/2026-10-31-api-football.md).
 
+## Historia oficjalnej tabeli
+
+`GET /api/v1/seasons/{seasonCode}/standings-history?teamId=<UUID>` zwraca kod sezonu, identyfikator drużyny i listę `observations` w kolejności od najstarszej. Każda obserwacja zawiera `capturedAt`, `position`, `played` i `points`. Dla znanego sezonu bez obserwacji tej drużyny lista jest pusta. Nieznany sezon zwraca 404, a niepoprawne identyfikatory 400.
+
+V27 zachowuje ostatnią zapisaną obserwację, jeśli odpowiadają jej rzeczywiste dane źródłowe w PostgreSQL. Każdy kolejny udany import tabeli zapisuje obserwacje w tej samej transakcji co bieżące wiersze. Ponowny import tego samego pobrania nie duplikuje historii. Odczyt korzysta wyłącznie z PostgreSQL.
+
+W Statystykach „Oficjalne miejsce” pokazuje pozycję z momentu pobrania tabeli i polską datę odczytu. „Miejsce z wyników” nadal pokazuje szacunek na podstawie pełnych kolejek. Luki w oficjalnej historii pozostają bez zapisanej obserwacji.
+
+## Klasyfikacje piłkarzy
+
+`GET /api/v1/seasons/{seasonCode}/player-leaderboards` zwraca `categories` z PostgreSQL. Każda kategoria zawiera `category`, `capturedAt` i uporządkowane `rows`. Typ kategorii to `GOALS`, `ASSISTS`, `YELLOW_CARDS` albo `RED_CARDS`. Wiersz zawiera pozycję, tożsamość piłkarza i klubu, liczbę występów i minut, jeśli dostawca je podał, oraz wartość `value` dla danej kategorii. Dla znanego sezonu bez przyjętych danych lista jest pusta. Nieznany sezon zwraca 404.
+
+V28 przechowuje najnowszą poprawną odpowiedź i relacyjną klasyfikację dla każdej kategorii. Sprawdzenie zgodności z katalogiem odbywa się przed zastąpieniem zapisanej wersji. Statystyki wyświetlają źródło i czas pobrania. [Import i harmonogram](../planning/api-football-pro.md)
+
 ## Aktualizacje wyników
 
 Publiczny WebSocket przyjmuje połączenia w tym samym originie pod `/api/v1/season-updates`. Po otwarciu połączenia przeglądarka wysyła tekstowy komunikat JSON.
@@ -38,7 +52,7 @@ Serwer odpowiada bieżącymi wersjami meczów i tabeli. Wysyła kolejną wiadomo
 {"type":"fixtures","fixturesCapturedAt":"2026-10-26T20:15:00.123456Z","standingsCapturedAt":"2026-10-26T20:18:00Z"}
 ```
 
-`GET /api/v1/seasons/{seasonCode}/matches` zwraca wersje jako `fixturesCapturedAt` i `standings.capturedAt`. Rozgrywki i podgląd tabeli na Starcie porównują oba pola z ostatnim odczytem REST. Ranking porównuje `fixturesCapturedAt` z `GET /api/v1/player/seasons/{seasonCode}/ranking`. Wersje pochodzą z tego samego odczytu bazy co zwrócone dane.
+`GET /api/v1/seasons/{seasonCode}/matches` zwraca wersje jako `fixturesCapturedAt` i `standings.capturedAt`. Rozgrywki i podgląd tabeli na Starcie porównują oba pola z ostatnim odczytem REST. Ranking porównuje `fixturesCapturedAt` z `GET /api/v1/player/seasons/{seasonCode}/ranking`. Wersje pochodzą z tego samego odczytu bazy co zwrócone dane. W trybie Pro znane spotkania mogą otrzymać nowszą wersję po imporcie zbiorczej paczki. Aktywna zakładka modalu odświeża w oknie meczowym własny odczyt REST i pokazuje poprzednie dane podczas oczekiwania.
 
 Niepoprawna wiadomość, nieznany sezon lub brak subskrypcji w wyznaczonym czasie zamyka połączenie kodem `1008`. Po osiągnięciu limitu 128 połączeń serwer zwraca kod zamknięcia `1013`. Ping/pong pozwala wykryć zerwane połączenie. Po wznowieniu klient dostaje aktualną wersję, więc może nadrobić zmianę jednym odczytem REST. [ADR 0013](../decisions/0013-season-result-websocket.md).
 
@@ -47,6 +61,12 @@ Niepoprawna wiadomość, nieznany sezon lub brak subskrypcji w wyznaczonym czasi
 `/betting-rounds` zwraca `season`, `competition` oraz `rounds`. Każda kolejka ma `id`, `number`, `name`, `publishedAt`, `awaitingFinal` i `matches`. `name` przyjmuje postać `Runda N` na podstawie `number`. Pola sezonu, rozgrywek i poszczególnych meczów mają ten sam format co w katalogu. Skład wynika z zapisanych identyfikatorów meczów. `awaitingFinal` wskazuje zarezerwowany blok finału czekający na przypisanie meczu.
 
 Kolejki są uporządkowane od najwyższego numeru. Mecze w kolejce są uporządkowane po terminie, z nieznanymi terminami na końcu. Istniejący sezon bez publikacji zwraca 200 i `rounds: []`. Nieznany kod sezonu zwraca 404.
+
+Opcjonalne `previewSummaries` w rundzie dostarcza skrót dla kart otwartych meczów. Każdy wpis ma `matchId`, `home` i `away`. Dane drużyny zawierają `recentMatches`, liczniki `missing` i `questionable` oraz pole `form` dla dotychczasowych klientów. Wartość `null` licznika oznacza brak zaimportowanego raportu, a `0` oznacza brak zgłoszeń danego rodzaju w raporcie.
+
+Opcjonalne `modelForecasts` w rundzie zawiera prognozy zapisane przed meczem. Każdy wpis ma `matchId`, `capturedAt` (ISO 8601 UTC) i wartości procentowe `home`, `draw` oraz `away`. Odczyt udostępnia wpis po zamknięciu typowania, gdy termin i drużyny odpowiadają zapisowi prognozy. Widok „Gracze kontra model” liczy trafienia 1/X/2 po regulaminowym czasie na tej samej puli zakończonych meczów. W zależności od wyboru porównuje z modelem najczęstsze wskazania grupy lub ujawnione typy jednego gracza.
+
+`recentMatches` zawiera do pięciu rozegranych spotkań drużyny z rozgrywek pokrytych przez dostawcę, w kolejności od najstarszego do najnowszego. Każde spotkanie zawiera `fixtureId`, `opponentName`, opcjonalny `opponentLogoUrl`, `competition`, `kickoffAt`, `goalsFor`, `goalsAgainst` i `result` (`W`, `D` lub `L`). Wynik jest podany z perspektywy drużyny po regulaminowym czasie lub dogrywce. `penaltyGoalsFor` i `penaltyGoalsAgainst` zawierają wynik serii karnych, gdy rozstrzygnęła spotkanie. Ten zapis jest wyłącznie kontekstem przedmeczowym. Zapis typów korzysta z osobnych reguł. Skróty są odczytywane zbiorczo z PostgreSQL w ramach tego samego żądania o rundy.
 
 ## Moje typy
 
@@ -84,6 +104,8 @@ Punkty są przeliczane z bieżących wyników także dla wcześniejszych zakres�
 
 Pole `entries` obejmuje punkty rozliczone. `liveEntries` zawiera osobny podgląd punktów z meczów w trakcie gry, z nazwą gracza i liczbą typów objętych podglądem.
 
+`projectedEntries` zwraca przewidywaną klasyfikację, gdy w danym zakresie można policzyć punkty na żywo. Stosuje wybrane sortowanie i reguły remisów rankingu. Każdy wpis obejmuje `position`, `officialPosition`, `displayName`, łączne `points`, składowe `livePoints` i `livePredictions`, a także `exactScores`, `correctOutcomes` oraz `isCurrentPlayer`. Dla gracza bez rozliczonego typu `officialPosition` ma wartość `null`. Gdy podgląd punktów na żywo jest niedostępny, lista jest pusta.
+
 ## Typy graczy
 
 `GET /api/v1/player/betting-rounds/{roundId}/players-predictions` jest dostępny dla gości i zalogowanych graczy. Zwraca `roundId`, `serverNow` (ISO 8601 UTC) i `players`. Uczestnik ma `id`, `displayName`, `isCurrentPlayer` oraz `predictions`. Każdy ujawniony typ zawiera `matchId`, `homeGoals`, `awayGoals` i nullable `points`. Nie ma adresów e-mail ani danych uwierzytelnienia. Metadane spotkań pochodzą z publicznego odczytu opublikowanych rund.
@@ -96,13 +118,69 @@ Odpowiedź ma `Cache-Control: no-store`. Niepoprawny UUID daje 400, a nieistniej
 
 Przepływ: `PlayersPredictionsController` → `PlayersPredictionsQuery` → `PredictionScoring` → rekordy odpowiedzi. Frontend waliduje kontrakt w `features/players-predictions/api/players-predictions.ts`. `PlayerAccountsIT` weryfikuje granicę ujawnienia, chronione statusy, zakres opublikowanej rundy i rozliczanie.
 
+## Profil drużyny w sezonie
+
+`GET /api/v1/seasons/{seasonCode}/teams/{teamId}/profile` jest publiczny. Zwraca `seasonCode`, `team` (`id`, `name`, `logoUrl`), opcjonalne dane `profile` i listę `recentMatches` wraz z czasem jej pobrania `recentMatchesCapturedAt`. Profil obejmuje nazwę kraju, skrót klubu, rok założenia oraz stadion z nazwą, miastem, pojemnością i adresem zdjęcia, o ile dostawca je podał. Bilans fazy ligowej jest już w odczycie katalogu i nie jest powielany w profilu.
+
+Zapis profilu i ostatnich meczów dotyczy wskazanego sezonu. Znana drużyna sezonu bez dodatkowych danych ma `profile: null` i pustą listę meczów. Niepoprawny identyfikator lub kod sezonu daje 400. Brak drużyny w meczach i tabeli wskazanego sezonu daje 404. Otwarcie profilu w tabeli Rozgrywek odczytuje wyłącznie PostgreSQL.
+
+Pole `players` ma wartość `null` przed zapisaniem kompletu danych. Po imporcie zawiera `capturedAt` i `items` dla zawodników z odnotowanym występem w wybranym klubie, sezonie i rozgrywkach. Lista korzysta ze statystyk sezonowych, więc obejmuje także kwalifikacje, jeśli zwraca je dostawca. Każda pozycja zawiera `id`, `name`, `photoUrl`, `nationality`, `position`, `appearances`, `starts`, `minutes`, `goals`, `assists`, `yellowCards`, `redCards` i `averageRating`. Brak wartości daje `null`, a zero pozostaje wartością statystyki. `position` przyjmuje `GOALKEEPER`, `DEFENDER`, `MIDFIELDER` lub `FORWARD`. Zakładka Zawodnicy korzysta z tej samej odpowiedzi co podsumowanie.
+
+Pole `squad` ma wartość `null` przed pierwszym zapisem aktualnej kadry klubu. Po imporcie zawiera `capturedAt` i listę `items` z polami `id`, `name`, `photoUrl`, `position`, `number` i `age`. Pozycja, numer i wiek mogą być niepodane. Wiek pochodzi z ostatniej migawki API-Football. Dane z tabel V44 są wspólne dla profili tego klubu we wszystkich sezonach, a nazwy i zdjęcia są odczytywane z `lmuml.football_players`.
+
+`coaches` zawiera trenerów zapisanych dla klubu i sezonu, od najpóźniej rozpoczętej kadencji. Wpis ma `id`, `name`, `photoUrl`, `nationality`, `startedOn`, `endedOn` i `trophies`. Daty kadencji mogą mieć wartość `null`. `trophies` jest zapisem wygranych z całej kariery trenera i zawiera `capturedAt` oraz `items` z polami `competition`, `country` i `season`. Wartość `null` oznacza brak zapisu trofeów, a pusta lista oznacza udany odczyt bez zwycięstw. Dane są odczytywane w ramach profilu klubu.
+
+V37 zapisuje statystyki sezonowe w `lmuml.season_team_player_entries`, po jednym wierszu na parę klubu i zawodnika w danym sezonie. `lmuml.season_team_players` przechowuje czas pobrania kompletnej kadry, a nazwisko, zdjęcie i narodowość pochodzą z `lmuml.football_players`. Import zastępuje wpisy i aktualizuje czas pobrania w jednej transakcji po odebraniu wszystkich stron.
+
+V38 przechowuje nazwisko, portret i narodowość trenera w `lmuml.football_coaches`. Kadencje w `lmuml.season_team_coaches` i trofea w `lmuml.coach_trophies` odwołują się do tego samego identyfikatora dostawcy. Mecze z zapisanym ID trenera korzystają z jego portretu przy istniejącym nazwisku z dnia meczu.
+
+## Stadion meczu i klubu
+
+Publiczny `GET /api/v1/matches/{matchId}/venue` zwraca nazwę, miasto, pojemność, zdjęcie, adres, kraj i nawierzchnię jako `name`, `city`, `capacity`, `imageUrl`, `address`, `country` i `surface`. Wszystkie pola mogą mieć wartość `null`. Odpowiedź 404 oznacza brak danych o miejscu tego meczu. `profile.stadium` w profilu klubu korzysta z tego samego formatu.
+
+Widok meczu łączy `matches.venue_api_football_id` z `football_venues.api_football_id`. Profil klubu korzysta z ID stadionu zapisanego z `/teams`. Nazwa i miasto zapisane przy meczu oraz dane stadionu zapisane w profilu klubu uzupełniają braki w katalogu. Rozwinięcie sekcji Stadion odczytuje własne API LMuML.
+
+## Kariera piłkarza
+
+Publiczny `GET /api/v1/seasons/{seasonCode}/teams/{teamId}/players/{playerId}/career` sprawdza listę zawodników klubu w wybranym sezonie, a potem zwraca przekrojową historię danego gracza. `playerId` jest dodatnim identyfikatorem dostawcy. Niepoprawny kod lub identyfikator daje 400. Brak piłkarza na zapisanej liście wybranego klubu i sezonu daje 404.
+
+Odpowiedź zawiera `playerId` i dwie osobno aktualizowane sekcje z `capturedAt` oraz `items`. Sekcja `teams` opisuje kluby i reprezentacje przez `id`, `name`, `logoUrl` i tablicę lat `seasons`. Sekcja `transfers` daje `date` w ISO, `type` z odpowiedzi dostawcy oraz `from` i `to` w formacie `{id,name,logoUrl}`. Nieznany kierunek po jednej stronie, brak herbu lub brak typu może mieć wartość `null`. Sekcja ma wartość `null` przed zapisaniem danych. Zapisany pusty wynik ma `items: []`. Widok kariery odczytuje PostgreSQL po rozwinięciu przez użytkownika.
+
+Historia kariery, obie strony transferu i klasyfikacje sezonowe korzystają z nazw i herbów z `lmuml.teams`, łączonych po identyfikatorze dostawcy. Jeśli w katalogu brakuje klubu albo herbu, odpowiedź korzysta z danych zapisanych podczas importu.
+
+Pole `profile` zawiera `firstName`, `lastName`, `birthDate`, `birthPlace`, `birthCountry`, `heightCm`, `weightKg` i `capturedAt`. Profil ma wartość `null` przed pierwszym zapisem, a brakujące informacje mają wartość `null` w obrębie profilu. Wzrost i waga są liczbami w centymetrach i kilogramach. Wspólny profil w `lmuml.football_player_profiles` jest przypisany do ID piłkarza w `lmuml.football_players`, a dostęp z danego klubu nadal wymaga obecności zawodnika w kadrze tego sezonu.
+
+Pole `trophies` zawiera `capturedAt` i tablicę `items` z polami `competition`, `country` i `season`. Ma wartość `null` przed pierwszym poprawnym zapisem. Pokazujemy zwycięstwa z podanym sezonem z całej kariery zawodnika. Dane są współdzielone między widokami klubów i sezonów po ID z katalogu piłkarzy.
+
+Pole `absences` zawiera `capturedAt` i tablicę `items` od najnowszej daty rozpoczęcia. Każdy wpis ma `reason` z API-Football, `startDate` i `endDate` w ISO. Niepodana data zakończenia ma wartość `null`. Wartość `absences: null` oznacza brak zapisu, a `items: []` pustą historię u dostawcy. Migrowana przez V42 tabela `lmuml.football_player_absences` jest powiązana z katalogiem piłkarzy. Bieżące zgłoszenia dotyczące konkretnego meczu dalej obsługuje endpoint zapowiedzi.
+
+Pole `seasonPerformance` udostępnia `competitionName` oraz `items` z maksymalnie czterech ostatnich sezonów z danymi w rozgrywkach wskazanych przez adres. Wpis zawiera `year` jako rok rozpoczęcia sezonu, klub `team` w formacie `{id,name,logoUrl}` oraz `appearances`, `goals`, `assists` i `minutes`. Brak miary ma wartość `null`. Po zmianie klubu w tym samym sezonie zawodnik ma osobny wpis dla każdego klubu. Dane sezonu otwartego w profilu pochodzą ze statystyk klubowych, a poprzednie lata mogą korzystać z uzupełnień zapisanych przez V46. Brak danych do porównania daje `seasonPerformance: null`.
+
+## Zapowiedź meczu
+
+Publiczny `GET /api/v1/matches/{matchId}/preview` odczytuje zapowiedź z PostgreSQL. Znany mecz zwraca `200` z `matchId` i sekcjami opisanymi poniżej. Każda sekcja ma czas ostatniego pobrania `capturedAt` w ISO 8601 UTC. Wartość `null` na poziomie sekcji oznacza brak pasującego zapisu. Niepoprawny UUID daje `400`, a nieznany mecz `404`.
+
+| Pole | Zawartość |
+| --- | --- |
+| `headToHead` | Do pięciu wcześniejszych zakończonych spotkań. Każdy element `items` zawiera `kickoffAt`, `competition`, `homeTeam`, `awayTeam`, `homeGoals` i `awayGoals`. Wyniki dotyczą 90 minut wraz z czasem doliczonym. Data, rozgrywki i gospodarze pochodzą z danego historycznego spotkania. |
+| `homeForm` i `awayForm` | Forma drużyny w sezonie tych rozgrywek. `recentForm` to ciąg do pięciu rezultatów z oznaczeniami `W`, `D` i `L`. To pole oraz liczby `played`, `won`, `drawn`, `lost`, `goalsFor`, `goalsAgainst` i `cleanSheets` mogą mieć wartość `null`, jeśli dostawca ich nie podał. |
+| `absences` | Każdy element `items` zawiera `side` (`HOME` albo `AWAY`), `playerName`, `status` i `reason` (tekst albo `null`). Status `MISSING` oznacza zgłoszoną nieobecność, `QUESTIONABLE` niepewny udział, a `UNKNOWN` brak rozpoznanego statusu. |
+
+Puste `absences.items` po udanym odczycie oznacza brak zgłoszeń u dostawcy w chwili pobrania. Puste `headToHead.items` oznacza brak wcześniejszych spotkań w dostępnych danych. Zapowiedź jest widoczna w szczegółach spotkania dostępnych z Rozgrywek i Moich typów. [Harmonogram i limity pobrań](../planning/api-football-pro.md#wdrożenie-dla-aktywnego-sezonu)
+
 ## Statystyki meczu
 
 Publiczny `GET /api/v1/matches/{matchId}/statistics` odczytuje porównanie z PostgreSQL. Zwraca `matchId` (UUID), `capturedAt` (ISO 8601 UTC) oraz `home` i `away`. Każdy zestaw ma `shotsTotal`, `shotsOnTarget`, `possessionPercent`, `corners`, `fouls` i `saves`. Brak konkretnej wartości daje `null`. Liczba zero pozostaje wynikiem. `possessionPercent` jest liczbą od 0 do 100.
 
+Jeśli są zapisane dane z przynajmniej jednej połowy, odpowiedź zawiera też `periods` z obiektami `{period,capturedAt,home,away}`. Pole `period` przyjmuje `FIRST_HALF` lub `SECOND_HALF`. Każde porównanie ma własny czas pobrania i wymaga zgodności obu drużyn z aktualną obsadą meczu. Wartości pochodzą z dedykowanych tablic dostawcy. V45 przechowuje je w `lmuml.match_half_statistics`.
+
 Odpowiedź 200 wymaga zapisu obu drużyn z tej samej próbki i ma `Cache-Control: no-store`. Brak zapisu lub meczu daje 404, niepoprawny UUID 400, a czasowa awaria odczytu 503. Terminarz jest niezależny od statystyk. Widok pobiera porównanie po wybraniu „Statystyki” w szczegółach zakończonego, trwającego lub wstrzymanego meczu.
 
 Importer przypisuje strony na podstawie identyfikatorów drużyn w katalogu i zapisuje obie w jednej transakcji. Gdy zmieni się uczestnik meczu, odczyt zwraca 404 do czasu importu próbki dla aktualnej pary. Publiczny kontrakt zawiera znormalizowane wartości. Oryginalna próbka i metadane zostają w katalogu importu. [Instrukcja synchronizacji jednego meczu](local-environment.md#statystyki-pojedynczego-spotkania).
+
+## Portrety piłkarzy
+
+Składy i indywidualne statystyki zwracają opcjonalne `photoUrl`. Przebieg zwraca `playerPhotoUrl` i `relatedPlayerPhotoUrl`, a zapowiedź zwraca `photoUrl` przy zgłoszonej nieobecności, jeśli import zawierał ID piłkarza. Adresy pochodzą ze wspólnego katalogu `lmuml.football_players`, kluczowanego przez `api_football_id`. Nazwiska i statystyki z dnia spotkania pozostają w zapisie tego meczu. Profil klubu i klasyfikacje sezonowe również korzystają z katalogu. Odczyty tych widoków nie uruchamiają zapytań do API-Football.
 
 ## Przebieg meczu
 
@@ -112,7 +190,7 @@ Publiczny `GET /api/v1/matches/{matchId}/events` zwraca `matchId`, `capturedAt` 
 
 ## Składy meczu
 
-Publiczny `GET /api/v1/matches/{matchId}/lineups` zwraca `matchId`, `capturedAt` (ISO 8601 UTC) i składy `home` oraz `away`. Każdy skład ma `formation`, `coachName`, `starters` i `substitutes`. Zawodnik ma `name`, `number`, `position`, `gridRow` i `gridColumn`. Ustawienie, trener, numer i współrzędne mogą mieć wartość `null`, a `position` przyjmuje `GOALKEEPER`, `DEFENDER`, `MIDFIELDER`, `FORWARD` lub `UNKNOWN`. Współrzędne oznaczają rząd od własnej bramki i kolejność zawodnika w rzędzie według dostawcy.
+Publiczny `GET /api/v1/matches/{matchId}/lineups` zwraca `matchId`, `capturedAt` (ISO 8601 UTC) i składy `home` oraz `away`. Każdy skład ma `formation`, `coachName`, `coachPhotoUrl`, `starters` i `substitutes`. Starszy zapis składu bez ID trenera zwraca `coachPhotoUrl: null`. Zawodnik ma `name`, `number`, `position`, `gridRow` i `gridColumn`. Ustawienie, trener, numer i współrzędne mogą mieć wartość `null`, a `position` przyjmuje `GOALKEEPER`, `DEFENDER`, `MIDFIELDER`, `FORWARD` lub `UNKNOWN`. Współrzędne oznaczają rząd od własnej bramki i kolejność zawodnika w rzędzie według dostawcy.
 
 Listy zachowują kolejność ze źródła. Odpowiedź `200` wymaga obu składów z tej samej próbki dla bieżących uczestników. Brak zapisu daje `404`, a odpowiedź ma `Cache-Control: no-store`. [Instrukcja synchronizacji składów](local-environment.md#składy-pojedynczego-spotkania).
 

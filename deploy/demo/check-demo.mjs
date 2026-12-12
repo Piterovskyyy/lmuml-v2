@@ -31,17 +31,22 @@ const active = await readJson("/api/v1/seasons/active");
 assert.equal(active.seasonCode, season, "This smoke test requires the fictional demo season");
 
 const catalog = await readJson("/api/v1/seasons/" + season + "/matches");
-assert.equal(catalog.matches.length, 12);
+assert.equal(catalog.matches.length, 13);
 assert.equal(catalog.standings.rows.length, 8);
 const { rounds } = await readJson("/api/v1/seasons/" + season + "/betting-rounds");
 assert.equal(rounds.length, 3);
-assert.equal(rounds[0].matches.length, 4);
+assert.equal(rounds[0].matches.length, 5);
+assert.equal(rounds[0].matches.filter(({ status }) => status.state === "LIVE").length, 1);
+assert.equal(rounds.find(({ id }) => id === firstRound).modelForecasts.length, 4);
 
 const playerPath = "/api/v1/player";
 const ranking = await readJson(playerPath + "/seasons/" + season + "/ranking");
 assert.equal(ranking.entries.length, 6);
 assert.equal(ranking.entries[0].points, 80);
 assert.ok(ranking.entries.every((entry) => !entry.isCurrentPlayer));
+assert.equal(ranking.projectedEntries.length, 6);
+assert.ok(ranking.projectedEntries.some(({ position, officialPosition }) => position !== officialPosition));
+assert.ok(ranking.projectedEntries.every(({ isCurrentPlayer }) => !isCurrentPlayer));
 const picks = await readJson(playerPath + "/betting-rounds/" + firstRound + "/players-predictions");
 assert.equal(picks.players.length, 6);
 

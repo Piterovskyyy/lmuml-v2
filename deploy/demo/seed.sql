@@ -135,6 +135,43 @@ WHERE match.season_id = :'season_id' AND match.provider_status = 'FT';
 
 \endif
 
+-- Keep a simulated match in progress alongside the four upcoming matches.
+INSERT INTO lmuml.matches (
+    id, season_id, api_football_id, api_round, provider_status, home_team_id, away_team_id,
+    kickoff_at, elapsed_minutes, home_goals, away_goals, halftime_home, halftime_away
+)
+VALUES (
+    '30000000-0000-0000-0000-000000000013', :'season_id', 7013, 'League Stage - 3', '2H',
+    '20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003',
+    CURRENT_TIMESTAMP - INTERVAL '70 minutes', 67, 2, 1, 1, 0
+)
+ON CONFLICT (id) DO UPDATE SET kickoff_at = EXCLUDED.kickoff_at
+WHERE lmuml.matches.kickoff_at < CURRENT_TIMESTAMP - INTERVAL '1 day';
+
+INSERT INTO lmuml.betting_round_matches (match_id, season_id, group_key)
+VALUES ('30000000-0000-0000-0000-000000000013', :'season_id', 'portfolio-round-3')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO lmuml.player_predictions (player_id, match_id, home_team_id, away_team_id, home_goals, away_goals)
+SELECT player.id, match.id, match.home_team_id, match.away_team_id, pick.home, pick.away
+FROM (VALUES (1, 1, 3), (2, 2, 1), (3, 1, 1), (4, 2, 1), (5, 0, 0), (6, 5, 5))
+    AS pick(player_no, home, away)
+JOIN lmuml.players player ON player.email = 'demo-' || pick.player_no || '@example.test'
+JOIN lmuml.matches match ON match.id = '30000000-0000-0000-0000-000000000013'
+ON CONFLICT (player_id, match_id) DO NOTHING;
+
+-- These illustrative percentages belong to fictional teams and match results.
+INSERT INTO lmuml.match_model_forecasts (
+    match_id, home_team_id, away_team_id, kickoff_at, captured_at, home_percent, draw_percent, away_percent
+)
+SELECT match.id, match.home_team_id, match.away_team_id, match.kickoff_at, match.kickoff_at - INTERVAL '18 hours',
+       forecast.home, forecast.draw, forecast.away
+FROM (VALUES (7001, 62, 20, 18), (7002, 37, 39, 24), (7003, 54, 24, 22), (7004, 57, 20, 23),
+             (7013, 52, 27, 21)) AS forecast(fixture, home, draw, away)
+JOIN lmuml.matches match ON match.season_id = :'season_id' AND match.api_football_id = forecast.fixture
+ON CONFLICT (match_id) DO UPDATE SET kickoff_at = EXCLUDED.kickoff_at, captured_at = EXCLUDED.captured_at
+WHERE lmuml.match_model_forecasts.kickoff_at IS DISTINCT FROM EXCLUDED.kickoff_at;
+
 -- Keep the original spacing between upcoming fixtures when a stored demo expires.
 WITH expired AS (
     SELECT CURRENT_DATE + 30 - MIN(kickoff_at::date) AS days

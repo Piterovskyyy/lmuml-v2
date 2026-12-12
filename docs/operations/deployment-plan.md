@@ -40,7 +40,7 @@ Obraz budujemy raz i wdrażamy ten sam digest; nie kompilujemy ponownie na VPS. 
 
 Sekrety wdrożenia nie trafiają do zadań sprawdzających kod z nieufnej zmiany. Dostęp do hosta nie powinien wymagać używania osobistego klucza administratora. Sposób dostępu do Dockera trzeba świadomie ograniczyć, ponieważ możliwość sterowania daemonem ma szerokie uprawnienia.
 
-Repozytorium jest prywatne. Nie opieramy planu na darmowej dostępności GitHub Environments i wymaganych reviewerów: zakres zależy od planu i widoczności repo. Na start można zachować ręczny deploy bez kupowania planu wyłącznie dla bramki. Należy także sprawdzić limity Actions, rejestru i retencji artefaktów. [Dostępność funkcji środowisk](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+The source repository is public. Production credentials and player data belong in the deployment environment. The initial workflow uses a manual release and deployment. [Release workflow](release.md)
 
 ## Konfiguracja i sekrety
 

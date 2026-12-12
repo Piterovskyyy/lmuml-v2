@@ -1,6 +1,6 @@
 # LMuML
 
-A full-stack football prediction app with round picks, live results, a match centre, and player rankings.
+A full-stack football prediction app for playing through a season with friends. Submit picks by round, follow matches live, and compare your results with other players.
 
 ## See it in action
 
@@ -11,7 +11,7 @@ A full-stack football prediction app with round picks, live results, a match cen
   <tbody>
     <tr>
       <td><a href="#matchday-and-predictions"><img src="docs/demo/gallery/desktop/player-predictions.webp" width="245" alt="Saved predictions in the desktop round editor"></a></td>
-      <td><a href="#match-centre"><img src="docs/demo/gallery/desktop/fixtures-match-overview.webp" width="300" alt="Open match dialog showing the 2:1 result and match timeline"></a></td>
+      <td><a href="#match-centre"><img src="docs/demo/gallery/desktop/fixtures-team-statistics.webp" width="300" alt="Match score and team statistics in the match centre"></a></td>
       <td><a href="#rankings-and-statistics"><img src="docs/demo/gallery/desktop/player-rankings.webp" width="245" alt="Player standings and points in the desktop rankings"></a></td>
     </tr>
   </tbody>
@@ -19,19 +19,27 @@ A full-stack football prediction app with round picks, live results, a match cen
 
 [Match centre walkthrough](docs/demo/match-centre.webp) · [Player walkthrough](docs/demo/przebieg-gracza.webp) · [Full gallery](#application-gallery) · [Run the demo](#run-the-demo)
 
-### From the round recap to the rankings
+### How a matchday works
 
-The home page highlights the last completed round and links to its rankings. Players can share a specific round or match and use the round editor to find open matches they still need to predict.
+- **Before kickoff**, open the active round from Home. Check recent form and reported absences, finish the missing picks, and save them in one batch. Browser drafts are restored after a reload for the same account and round.
+- **During play**, follow the match timeline and see how a goal could change your points. The in-play ranking shows projected positions alongside official places.
+- **After the round**, see how you did, compare several players in a duel, or compare revealed picks with the stored pre-match forecast where both are available.
 
-[![Round recap, linked rankings, and scoring guide](docs/demo/changes/round-recap-home.webp)](docs/demo/changes/round-recap-walkthrough.webp)
-
-[Watch the walkthrough](docs/demo/changes/round-recap-walkthrough.webp) · [See the missing-picks filter](docs/demo/changes/prediction-matchup-correction.webp)
+<table>
+  <thead><tr><th>Player duel</th><th>In-play ranking</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-duel.webp"><img src="docs/demo/gallery/desktop/player-duel.webp" width="510" alt="Desktop comparison of several players in the same round"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-live-ranking.webp"><img src="docs/demo/gallery/mobile/player-live-ranking.webp" width="200" alt="Projected and official standings on a phone"></a></td>
+    </tr>
+  </tbody>
+</table>
 
 ## Match centre
 
-The desktop and mobile captures follow the same fictional fixture. Select any screenshot to see it at full size.
+The finished-match panels follow the 2024/25 Paris Saint-Germain–Inter final. The match data and player portraits come from API-Football. Select a screenshot to see it at full size.
 
-[Results](#finished-results) · [Match details](#match-details) · [Timeline](#match-timeline) · [Team statistics](#team-statistics) · [Player statistics](#player-statistics) · [Lineups](#lineups-and-formation) · [Squads and bench](#squads-and-bench)
+[Results](#finished-results) · [Match details](#match-details) · [Timeline](#match-timeline) · [Team statistics](#team-statistics) · [Player statistics](#player-statistics) · [Lineups](#lineups-and-formation) · [Squads and bench](#squads-and-bench) · [Club and player profiles](#club-and-player-profiles)
 
 ### Finished results
 
@@ -49,7 +57,7 @@ The completed-match filter shows final scores and keeps each result one click aw
 
 ### Match details
 
-The match dialog shows both clubs, the status, and the half-time and regulation-time score.
+The match dialog shows both clubs, the status, and the half-time and regulation-time score. The match score stays visible when opening a different tab.
 
 <table>
   <thead><tr><th>Desktop</th><th>Mobile</th></tr></thead>
@@ -77,7 +85,7 @@ Goals, cards, assists, and substitutions in match order.
 
 ### Team statistics
 
-Compare possession, shots, corners, and other team measures.
+Compare possession, shots, corners, and other measures for the match and for each half where the provider supplies that data.
 
 <table>
   <thead><tr><th>Desktop</th><th>Mobile</th></tr></thead>
@@ -86,12 +94,17 @@ Compare possession, shots, corners, and other team measures.
       <td><a href="docs/demo/gallery/desktop/fixtures-team-statistics.webp"><img src="docs/demo/gallery/desktop/fixtures-team-statistics.webp" width="510" alt="Team statistics on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/fixtures-team-statistics.webp"><img src="docs/demo/gallery/mobile/fixtures-team-statistics.webp" width="200" alt="Team statistics on mobile"></a></td>
     </tr>
+    <tr><td colspan="2"><strong>First-half statistics</strong> · Switch the period to compare the first and second halves.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/fixtures-half-statistics.webp"><img src="docs/demo/gallery/desktop/fixtures-half-statistics.webp" width="510" alt="First-half statistics on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/fixtures-half-statistics.webp"><img src="docs/demo/gallery/mobile/fixtures-half-statistics.webp" width="200" alt="First-half statistics on mobile"></a></td>
+    </tr>
   </tbody>
 </table>
 
 ### Player statistics
 
-Switch teams and open a player for their rating and individual match numbers.
+Switch teams and open a player for their rating and individual match numbers. Player portraits come from the shared football catalogue where available.
 
 <table>
   <thead><tr><th>Desktop</th><th>Mobile</th></tr></thead>
@@ -105,14 +118,15 @@ Switch teams and open a player for their rating and individual match numbers.
 
 ### Lineups and formation
 
-Both starting elevens share one pitch. Player markers show ratings and match events.
+Both starting elevens share one pitch. Player markers show portraits, ratings, and match events where available.
 
 <table>
-  <thead><tr><th>Desktop</th><th>Mobile</th></tr></thead>
+  <thead><tr><th>Desktop · both teams</th><th>Phone · PSG</th><th>Phone · Inter</th></tr></thead>
   <tbody>
     <tr>
-      <td><a href="docs/demo/gallery/desktop/fixtures-lineups.webp"><img src="docs/demo/gallery/desktop/fixtures-lineups.webp" width="510" alt="Lineups and formation on desktop"></a></td>
-      <td><a href="docs/demo/gallery/mobile/fixtures-lineups.webp"><img src="docs/demo/gallery/mobile/fixtures-lineups.webp" width="200" alt="Lineups and formation on mobile"></a></td>
+      <td><a href="docs/demo/gallery/desktop/fixtures-lineups.webp"><img src="docs/demo/gallery/desktop/fixtures-lineups.webp" width="460" alt="PSG and Inter lineups with player portraits on the desktop pitch"></a></td>
+      <td><a href="docs/demo/gallery/mobile/fixtures-lineups.webp"><img src="docs/demo/gallery/mobile/fixtures-lineups.webp" width="170" alt="PSG player portraits and formation on a phone"></a></td>
+      <td><a href="docs/demo/gallery/mobile/fixtures-lineups-away.webp"><img src="docs/demo/gallery/mobile/fixtures-lineups-away.webp" width="170" alt="Inter player portraits and formation on a phone"></a></td>
     </tr>
   </tbody>
 </table>
@@ -131,17 +145,61 @@ Scroll below the pitch to read both starting squads and expand the bench.
   </tbody>
 </table>
 
+### Club and player profiles
+
+Open a club from the standings to see its squad and coaches. Player profiles show season statistics, transfers, trophies and recorded absences where available.
+
+<details>
+<summary>Real Madrid and Kylian Mbappé</summary>
+
+<table>
+  <thead><tr><th>Desktop</th><th>Mobile</th></tr></thead>
+  <tbody>
+    <tr><td colspan="2"><strong>Club overview</strong> · Real Madrid's league-stage record and club information.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/fixtures-club-profile.webp"><img src="docs/demo/gallery/desktop/fixtures-club-profile.webp" width="510" alt="Club overview on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/fixtures-club-profile.webp"><img src="docs/demo/gallery/mobile/fixtures-club-profile.webp" width="200" alt="Club overview on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Club squad</strong> · Player portraits and the season roster.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/fixtures-club-squad.webp"><img src="docs/demo/gallery/desktop/fixtures-club-squad.webp" width="510" alt="Club squad on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/fixtures-club-squad.webp"><img src="docs/demo/gallery/mobile/fixtures-club-squad.webp" width="200" alt="Club squad on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Player career</strong> · Kylian Mbappé's clubs and recorded career data.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/fixtures-player-career.webp"><img src="docs/demo/gallery/desktop/fixtures-player-career.webp" width="510" alt="Player career on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/fixtures-player-career.webp"><img src="docs/demo/gallery/mobile/fixtures-player-career.webp" width="200" alt="Player career on mobile"></a></td>
+    </tr>
+  </tbody>
+</table>
+
+</details>
+
+### Before kickoff
+
+Open the match preview to check reported absences. These captures show the archived availability report for Real Madrid–Borussia Dortmund.
+
+<table>
+  <thead><tr><th>Desktop</th><th>Mobile</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/fixtures-match-preview.webp"><img src="docs/demo/gallery/desktop/fixtures-match-preview.webp" width="510" alt="Real Madrid and Borussia Dortmund availability on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/fixtures-match-preview.webp"><img src="docs/demo/gallery/mobile/fixtures-match-preview.webp" width="200" alt="Real Madrid and Borussia Dortmund availability on mobile"></a></td>
+    </tr>
+  </tbody>
+</table>
+
 ## Application gallery
 
 [![LMuML home screen with the active round and player standings](docs/demo/gallery/desktop/player-home.webp)](docs/demo/gallery/desktop/player-home.webp)
 
-The README contains 33 desktop and mobile pairs. Expand a workflow to see the remaining screens. All captures use fictional clubs, players, and results. The interface is in Polish.
+The gallery shows the same workflows on desktop and on a phone. Competition screens use historical API-Football data. The game replay includes two completed 18-match rounds and a third with open matches, a half-time score and settled picks. The participants and predictions are test data. The interface is in Polish.
 
 [Matchday and predictions](#matchday-and-predictions) · [Fixtures and standings](#fixtures-and-standings) · [Rankings and statistics](#rankings-and-statistics) · [Account and accessibility](#account-and-accessibility) · [Administration](#administration)
 
 ### Matchday and predictions
 
-Open the active round from the home screen, enter scores, and see the save confirmation.
+Open the active round from Home, jump to the next missing score, and save the picks together. Edit a submitted pick any time before that match kicks off.
 
 <details open>
 <summary>Home, quick picks, and saved predictions</summary>
@@ -151,20 +209,30 @@ Open the active round from the home screen, enter scores, and see the save confi
     <tr><th>Desktop</th><th>Mobile</th></tr>
   </thead>
   <tbody>
-    <tr><td colspan="2"><strong>Home dashboard</strong> · Active round, upcoming matches, and shortcuts to standings.</td></tr>
+    <tr><td colspan="2"><strong>Home dashboard</strong> · Active round, remaining picks, and the latest round recap.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/player-home.webp"><img src="docs/demo/gallery/desktop/player-home.webp" width="510" alt="Home dashboard on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/player-home.webp"><img src="docs/demo/gallery/mobile/player-home.webp" width="200" alt="Home dashboard on mobile"></a></td>
     </tr>
-    <tr><td colspan="2"><strong>Quick picks</strong> · The full prediction round opened directly from the home screen.</td></tr>
+    <tr><td colspan="2"><strong>Quick picks</strong> · The full prediction round, with drafts shared between Home and My Predictions.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/player-quick-picks.webp"><img src="docs/demo/gallery/desktop/player-quick-picks.webp" width="510" alt="Quick picks on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/player-quick-picks.webp"><img src="docs/demo/gallery/mobile/player-quick-picks.webp" width="200" alt="Quick picks on mobile"></a></td>
     </tr>
-    <tr><td colspan="2"><strong>My predictions</strong> · Saved picks and match deadlines in the round editor.</td></tr>
+    <tr><td colspan="2"><strong>My predictions</strong> · Match deadlines, missing-pick navigation, and batch save confirmation.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/player-predictions.webp"><img src="docs/demo/gallery/desktop/player-predictions.webp" width="510" alt="My predictions on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/player-predictions.webp"><img src="docs/demo/gallery/mobile/player-predictions.webp" width="200" alt="My predictions on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Restored draft</strong> · An unsaved score remains editable in the same round after reloading the page.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-draft.webp"><img src="docs/demo/gallery/desktop/player-draft.webp" width="510" alt="Restored draft on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-draft.webp"><img src="docs/demo/gallery/mobile/player-draft.webp" width="200" alt="Restored draft on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Next-goal scenarios</strong> · See what your saved pick would be worth after a goal for either team.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-next-goal.webp"><img src="docs/demo/gallery/desktop/player-next-goal.webp" width="510" alt="Next-goal scenarios on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-next-goal.webp"><img src="docs/demo/gallery/mobile/player-next-goal.webp" width="200" alt="Next-goal scenarios on mobile"></a></td>
     </tr>
   </tbody>
 </table>
@@ -173,7 +241,7 @@ Open the active round from the home screen, enter scores, and see the save confi
 
 ### Fixtures and standings
 
-Browse the schedule, see qualification cutoffs in the league table, or switch to the knockout bracket.
+Browse the schedule, see qualification cutoffs in the league table, or switch to the knockout bracket. Open a club from the standings to see its squad, coaches and player histories.
 
 <details>
 <summary>Season schedule, league table, and knockout bracket</summary>
@@ -205,7 +273,7 @@ Browse the schedule, see qualification cutoffs in the league table, or switch to
 
 ### Rankings and statistics
 
-Compare players by round or season, then explore individual results and club progress. The game scores predictions against the result after 90 minutes plus stoppage time. [Scoring and deadlines](docs/decisions/0007-prediction-score-and-deadline.md).
+Compare players by round or season, then explore player results, club progress and competition statistics. Regulation time plus stoppage time determines the points for each pick. [Scoring and deadlines](docs/decisions/0007-prediction-score-and-deadline.md)
 
 <details>
 <summary>Leaderboards, revealed predictions, and charts</summary>
@@ -215,10 +283,25 @@ Compare players by round or season, then explore individual results and club pro
     <tr><th>Desktop</th><th>Mobile</th></tr>
   </thead>
   <tbody>
-    <tr><td colspan="2"><strong>Rankings</strong> · Season positions and points from completed rounds.</td></tr>
+    <tr><td colspan="2"><strong>Rankings</strong> · Official positions, points and the latest round's contribution. Filters collapse on phones.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/player-rankings.webp"><img src="docs/demo/gallery/desktop/player-rankings.webp" width="510" alt="Rankings on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/player-rankings.webp"><img src="docs/demo/gallery/mobile/player-rankings.webp" width="200" alt="Rankings on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>In-play ranking</strong> · Projected places sit alongside the official classification.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-live-ranking.webp"><img src="docs/demo/gallery/desktop/player-live-ranking.webp" width="510" alt="In-play ranking on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-live-ranking.webp"><img src="docs/demo/gallery/mobile/player-live-ranking.webp" width="200" alt="In-play ranking on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Player duel</strong> · Compare several players' picks and points from the same round.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-duel.webp"><img src="docs/demo/gallery/desktop/player-duel.webp" width="510" alt="Player duel on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-duel.webp"><img src="docs/demo/gallery/mobile/player-duel.webp" width="200" alt="Player duel on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Players and the model</strong> · Compare revealed picks with the stored pre-match forecast.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-model-comparison.webp"><img src="docs/demo/gallery/desktop/player-model-comparison.webp" width="510" alt="Players and the model on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-model-comparison.webp"><img src="docs/demo/gallery/mobile/player-model-comparison.webp" width="200" alt="Players and the model on mobile"></a></td>
     </tr>
     <tr><td colspan="2"><strong>Round and player selection</strong> · Choose a completed round and find a participant.</td></tr>
     <tr>
@@ -252,7 +335,7 @@ Compare players by round or season, then explore individual results and club pro
 
 ### Account and accessibility
 
-See the account flow and how larger text looks with comfort mode enabled.
+Account forms have optional password visibility and put errors beside the affected field. Open <strong>Czytelność</strong> (Readability) for larger type, more room around controls and reduced motion.
 
 <details>
 <summary>Account screens, password reset, and comfort mode</summary>
@@ -262,7 +345,7 @@ See the account flow and how larger text looks with comfort mode enabled.
     <tr><th>Desktop</th><th>Mobile</th></tr>
   </thead>
   <tbody>
-    <tr><td colspan="2"><strong>Sign in</strong> · Email and password form.</td></tr>
+    <tr><td colspan="2"><strong>Sign in</strong> · Email and password form with a show-password control.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/account-sign-in.webp"><img src="docs/demo/gallery/desktop/account-sign-in.webp" width="510" alt="Sign in on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/account-sign-in.webp"><img src="docs/demo/gallery/mobile/account-sign-in.webp" width="200" alt="Sign in on mobile"></a></td>
@@ -292,7 +375,7 @@ See the account flow and how larger text looks with comfort mode enabled.
       <td><a href="docs/demo/gallery/desktop/account-change-password.webp"><img src="docs/demo/gallery/desktop/account-change-password.webp" width="510" alt="Change password on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/account-change-password.webp"><img src="docs/demo/gallery/mobile/account-change-password.webp" width="200" alt="Change password on mobile"></a></td>
     </tr>
-    <tr><td colspan="2"><strong>Appearance dialog</strong> · The comfort mode control and its effect.</td></tr>
+    <tr><td colspan="2"><strong>Readability settings</strong> · Comfort mode and the background motion setting.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/appearance-comfort-dialog.webp"><img src="docs/demo/gallery/desktop/appearance-comfort-dialog.webp" width="510" alt="Appearance dialog on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/appearance-comfort-dialog.webp"><img src="docs/demo/gallery/mobile/appearance-comfort-dialog.webp" width="200" alt="Appearance dialog on mobile"></a></td>
@@ -329,10 +412,15 @@ Manage the active season, check import health, and publish rounds from a dedicat
       <td><a href="docs/demo/gallery/desktop/admin-season-and-sync.webp"><img src="docs/demo/gallery/desktop/admin-season-and-sync.webp" width="510" alt="Active season and synchronization on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/admin-season-and-sync.webp"><img src="docs/demo/gallery/mobile/admin-season-and-sync.webp" width="200" alt="Active season and synchronization on mobile"></a></td>
     </tr>
-    <tr><td colspan="2"><strong>Round builder</strong> · Matchday blocks and the round draft.</td></tr>
+    <tr><td colspan="2"><strong>Round builder</strong> · Provider calendar dates and locally selected matchday blocks.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/admin-round-builder.webp"><img src="docs/demo/gallery/desktop/admin-round-builder.webp" width="510" alt="Round builder on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/admin-round-builder.webp"><img src="docs/demo/gallery/mobile/admin-round-builder.webp" width="200" alt="Round builder on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Season calendar</strong> · Filter matchday blocks by competition phase before adding them to a round.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/admin-round-calendar.webp"><img src="docs/demo/gallery/desktop/admin-round-calendar.webp" width="510" alt="Season matchday calendar on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/admin-round-calendar.webp"><img src="docs/demo/gallery/mobile/admin-round-calendar.webp" width="200" alt="Season matchday calendar on mobile"></a></td>
     </tr>
     <tr><td colspan="2"><strong>Saved rounds</strong> · Previously published rounds and their match selections.</td></tr>
     <tr>
@@ -356,7 +444,7 @@ Manage the active season, check import health, and publish rounds from a dedicat
 
 ## Run the demo
 
-The [portfolio deployment](deploy/demo/) runs the fictional season and a read-only public API. The local rehearsal below also supports account creation and persistent predictions.
+The [portfolio deployment](deploy/demo/) runs a fictional season with a read-only public API and an in-browser practice editor. Use the local rehearsal below to try account creation and save predictions to PostgreSQL.
 
 With Docker and Compose running, use these commands from the repository root:
 
@@ -371,12 +459,12 @@ Open [localhost:8443](https://localhost:8443). The demo has an isolated database
 
 | Area | Responsibility |
 | --- | --- |
-| [`frontend/`](frontend/) | React and TypeScript, feature-based modules, shadcn/ui, and Zod validation |
-| [`backend/`](backend/) | Java 25, Spring Boot, feature packages, JdbcClient queries, and Flyway migrations |
-| [`scripts/`](scripts/) | Local database setup, diagnostics, and the fixture import cycle |
+| [`frontend/`](frontend/) | React, TypeScript, shadcn/ui, Zod contracts, and Chart.js |
+| [`backend/`](backend/) | Java 25 and Spring Boot, JDBC queries, Flyway migrations, and the game rules |
+| [`scripts/`](scripts/) | Local database setup, diagnostics, and scheduled API-Football import modes |
 | [`deploy/rehearsal/`](deploy/rehearsal/) | Flyway, demo data, and the application behind Caddy |
 
-After an import, Spring sends the new fixture revision over WebSocket. React fetches the updated data through REST. PostgreSQL is the source of truth, and Redis caches the public fixture catalog. [Architecture guide](docs/architecture.md) · [Architecture decisions](docs/decisions/README.md).
+The API-Football worker batches requests and stores results in PostgreSQL under a separate database role. Spring publishes a revision over WebSocket after an import, and React fetches the updated data through REST. Redis caches the public fixture catalogue. Page visits read the stored football data without using the provider's request quota. [Architecture guide](docs/architecture.md) · [Architecture decisions](docs/decisions/README.md) · [Provider import plan](docs/planning/api-football-pro.md)
 
 ## Quality checks
 
