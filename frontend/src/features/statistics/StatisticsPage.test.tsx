@@ -1,13 +1,15 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { mockWebSocket } from "@/test/mock-web-socket";
 import { StatisticsPage } from "./StatisticsPage";
+import { PlayerLeaderboardCategory } from "./api/player-leaderboards";
 
 const seasonCode = "demo-2026";
 const gamePath = `/api/v1/seasons/${seasonCode}/prediction-statistics`;
 const playerPath = `/api/v1/player/seasons/${seasonCode}/statistics`;
 const sessionPath = "/api/v1/player/session";
 const matchesPath = `/api/v1/seasons/${seasonCode}/matches`;
+const playerLeaderboardsPath = `/api/v1/seasons/${seasonCode}/player-leaderboards`;
 const game = {
   seasonName: "Sezon demonstracyjny",
   playersWithSettledPredictions: 17,
@@ -25,6 +27,7 @@ const playerSession = {
   },
 };
 const playerTotals = { points: 2, settledPredictions: 6, exactScores: 2, correctOutcomes: 3 };
+const guestSession = { authenticated: false, player: null, csrfToken: "guest-token" };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -32,7 +35,7 @@ it("shows season totals to guests without requesting personal results", async ()
   const fetchStatistics = vi.fn(async (path: string) => {
     if (path === gamePath) return Response.json(game);
     if (path === sessionPath) {
-      return Response.json({ authenticated: false, player: null, csrfToken: "guest-token" });
+      return Response.json(guestSession);
     }
     return new Response(null, { status: 401 });
   });
@@ -48,6 +51,84 @@ it("shows season totals to guests without requesting personal results", async ()
     await within(screen.getByRole("region", { name: "Gra w liczbach" })).findByText("182"),
   ).toBeInTheDocument();
   expect(fetchStatistics).not.toHaveBeenCalledWith(playerPath, expect.anything());
+});
+
+it("shows provider season leaderboards to guests and switches categories without refetching", async () => {
+  const capturedAt = "2026-11-25T13:40:00Z";
+  const row = {
+    rank: 1,
+    playerId: 7,
+    playerName: "Jan Kowalski",
+    playerPhotoUrl: null,
+    teamId: 25,
+    teamName: "Przykładowy klub",
+    teamLogoUrl: null,
+    appearances: 7,
+    minutes: 603,
+    value: 9,
+  };
+  const fetchLeaderboards = vi.fn(() =>
+    Response.json({
+      categories: [
+        { category: PlayerLeaderboardCategory.Goals, capturedAt, rows: [row] },
+        { category: PlayerLeaderboardCategory.Assists, capturedAt, rows: [{ ...row, value: 5 }] },
+        { category: PlayerLeaderboardCategory.RedCards, capturedAt, rows: [] },
+      ],
+    }),
+  );
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === gamePath) return Response.json(game);
+    if (path === sessionPath) return Response.json(guestSession);
+    if (path === playerLeaderboardsPath) return fetchLeaderboards();
+    return new Response(null, { status: 404 });
+  });
+
+  render(<StatisticsPage seasonCode={seasonCode} />);
+
+  const panel = within(screen.getByRole("region", { name: "Klasyfikacje piłkarzy" }));
+  const goalsTable = within(await panel.findByRole("table", { name: "Strzelcy" }));
+  expect(goalsTable.getByRole("rowheader")).toHaveTextContent(row.playerName);
+  expect(goalsTable.getByRole("rowheader")).toHaveTextContent(row.teamName);
+  expect(goalsTable.getByRole("cell", { name: "9" })).toBeVisible();
+  expect(panel.getByText("25 lis 2026, 14:40")).toHaveAttribute("datetime", capturedAt);
+
+  fireEvent.mouseDown(panel.getByRole("tab", { name: "Asysty" }), { button: 0 });
+  const assistsTable = within(panel.getByRole("table", { name: "Asysty" }));
+  expect(assistsTable.getByRole("cell", { name: "5" })).toBeVisible();
+
+  fireEvent.keyDown(panel.getByRole("tab", { name: "Żółte kartki" }), { key: "Enter" });
+  expect(panel.getByText("Brak zapisanej klasyfikacji w tej kategorii.")).toBeVisible();
+  expect(panel.queryByRole("table")).not.toBeInTheDocument();
+
+  fireEvent.keyDown(panel.getByRole("tab", { name: "Czerwone kartki" }), { key: "Enter" });
+  expect(panel.getByText("Brak wyników w tej kategorii.")).toBeVisible();
+  expect(fetchLeaderboards).toHaveBeenCalledOnce();
+});
+
+it("retries a failed leaderboard read and renders the empty-season state", async () => {
+  const fetchLeaderboards = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ categories: [] }));
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === gamePath) return Response.json(game);
+    if (path === sessionPath) return Response.json(guestSession);
+    if (path === playerLeaderboardsPath) return fetchLeaderboards();
+    return new Response(null, { status: 404 });
+  });
+
+  render(<StatisticsPage seasonCode={seasonCode} />);
+
+  const panel = within(screen.getByRole("region", { name: "Klasyfikacje piłkarzy" }));
+  expect(await panel.findByRole("alert")).toHaveTextContent(
+    "Nie udało się wczytać klasyfikacji piłkarzy.",
+  );
+  fireEvent.click(panel.getByRole("button"));
+  expect(
+    await panel.findByText("Brak zapisanych klasyfikacji piłkarzy w tym sezonie."),
+  ).toBeVisible();
+  expect(panel.queryByRole("alert")).not.toBeInTheDocument();
+  expect(fetchLeaderboards).toHaveBeenCalledTimes(2);
 });
 
 it("shows signed points by round and accuracy from settled predictions", async () => {

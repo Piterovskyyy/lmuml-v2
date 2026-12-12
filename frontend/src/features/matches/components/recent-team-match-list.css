@@ -1,0 +1,43 @@
+.recent-team-match-list {
+  margin-block-start: 0.5rem;
+}
+
+.recent-team-match-list > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.6rem;
+  border-block-start: 1px solid var(--border);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.recent-team-match-list > li > strong {
+  max-inline-size: 6rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-team-match-list small {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.recent-team-match-opponent {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+.recent-team-match-opponent > .team-crest {
+  flex-shrink: 0;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+}
+
+.recent-team-match-opponent > .team-crest > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}

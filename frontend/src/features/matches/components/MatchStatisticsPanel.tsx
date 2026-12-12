@@ -1,7 +1,11 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { ChartNoAxesColumn } from "lucide-react";
 import { Tabs } from "radix-ui";
-import { fetchMatchStatistics, type MatchStatistics } from "../api/match-statistics";
+import {
+  fetchMatchStatistics,
+  MatchStatisticsPeriod,
+  type MatchStatistics,
+} from "../api/match-statistics";
 import type { FootballMatch } from "../api/season-matches";
 import { matchStatisticsLabels } from "../model/match-statistics-labels";
 import { MatchDetailStatus, useMatchDetail } from "../api/use-match-detail";
@@ -21,12 +25,26 @@ const metrics = [
   suffix?: string;
 }[];
 
+const periodLabels: Record<MatchStatisticsPeriod, string> = {
+  [MatchStatisticsPeriod.FullMatch]: "Cały mecz",
+  [MatchStatisticsPeriod.FirstHalf]: "1. połowa",
+  [MatchStatisticsPeriod.SecondHalf]: "2. połowa",
+};
+
+function hasMetric(
+  snapshot: Pick<MatchStatistics, "home" | "away">,
+  key: keyof MatchStatistics["home"],
+) {
+  return snapshot.home[key] !== null || snapshot.away[key] !== null;
+}
+
 function MatchTeamStatisticsPanel({ match }: { match: FootballMatch }) {
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
   const { id: matchId, homeTeam, awayTeam } = match;
+  const [period, setPeriod] = useState(MatchStatisticsPeriod.FullMatch);
 
-  const { state, reload } = useMatchDetail(matchId, fetchMatchStatistics);
+  const { state, reload } = useMatchDetail(matchId, fetchMatchStatistics, match.kickoffAt);
 
   function retry() {
     panel.current?.focus({ preventScroll: true });
@@ -34,9 +52,16 @@ function MatchTeamStatisticsPanel({ match }: { match: FootballMatch }) {
   }
 
   const data = state.status === MatchDetailStatus.Ready ? state.data : null;
-  const availableMetrics = data
-    ? metrics.filter(({ key }) => data.home[key] !== null || data.away[key] !== null)
-    : [];
+  const halves =
+    data?.periods.filter((half) => metrics.some(({ key }) => hasMetric(half, key))) ?? [];
+  const selectedHalf = halves.find((half) => half.period === period);
+  const selectedPeriod = selectedHalf?.period ?? MatchStatisticsPeriod.FullMatch;
+  const snapshot = selectedHalf ?? data;
+  const snapshots = data ? [data, ...halves] : [];
+  // Keep the same rows across periods so the controls and open dialog stay in place.
+  const availableMetrics = metrics.filter(({ key }) =>
+    snapshots.some((item) => hasMetric(item, key)),
+  );
 
   return (
     <section className="match-statistics" aria-labelledby={headingId} ref={panel} tabIndex={-1}>
@@ -54,16 +79,41 @@ function MatchTeamStatisticsPanel({ match }: { match: FootballMatch }) {
       {state.status === MatchDetailStatus.Error && (
         <MatchDetailError message="Nie udało się wczytać statystyk." retry={retry} />
       )}
-      {data && availableMetrics.length > 0 && (
+      {snapshot && availableMetrics.length > 0 && (
         <>
+          {halves.length > 0 && (
+            <fieldset className="match-statistics-periods">
+              <legend className="sr-only">Okres meczu</legend>
+              <div className="match-statistics-period-options">
+                {Object.values(MatchStatisticsPeriod)
+                  .filter(
+                    (value) =>
+                      value === MatchStatisticsPeriod.FullMatch ||
+                      halves.some((half) => half.period === value),
+                  )
+                  .map((value) => (
+                    <label key={value}>
+                      <input
+                        className="sr-only"
+                        type="radio"
+                        name={`${headingId}-period`}
+                        checked={selectedPeriod === value}
+                        onChange={() => setPeriod(value)}
+                      />
+                      <span>{periodLabels[value]}</span>
+                    </label>
+                  ))}
+              </div>
+            </fieldset>
+          )}
           <div className="match-statistics-legend" aria-hidden="true">
             <span>{homeTeam.name}</span>
             <span>{awayTeam.name}</span>
           </div>
           <dl className="match-statistics-metrics">
             {availableMetrics.map((metric) => {
-              const home = data.home[metric.key];
-              const away = data.away[metric.key];
+              const home = snapshot.home[metric.key];
+              const away = snapshot.away[metric.key];
               const comparable = home !== null && away !== null && home + away > 0;
               const suffix = "suffix" in metric ? metric.suffix : undefined;
               return (
@@ -91,7 +141,7 @@ function MatchTeamStatisticsPanel({ match }: { match: FootballMatch }) {
               );
             })}
           </dl>
-          <MatchDetailCaptureTime capturedAt={data.capturedAt} />
+          <MatchDetailCaptureTime capturedAt={snapshot.capturedAt} />
         </>
       )}
     </section>

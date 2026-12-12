@@ -36,17 +36,6 @@
   line-height: 1.45;
 }
 
-.team-progress-picker select {
-  min-height: 2.75rem;
-  width: 100%;
-  min-width: 0;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 0.55rem;
-  color: var(--foreground);
-  background: var(--popover);
-}
-
 .team-progress-modes {
   display: flex;
   flex-wrap: wrap;
@@ -122,7 +111,11 @@
   margin-top: 0.75rem;
 }
 
-.team-progress-values:is([data-mode="goals"], [data-mode="placement"]) {
+.team-progress-values:is(
+  [data-mode="goals"],
+  [data-mode="placement"],
+  [data-mode="official-placement"]
+) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
 }
 

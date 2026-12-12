@@ -9,6 +9,7 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
+import { PlayerPhoto } from "@/components/football/PlayerPhoto";
 import {
   fetchMatchEvents,
   MatchEventKind,
@@ -55,18 +56,28 @@ const appearance = {
 >;
 
 function EventPlayers({ event }: { event: MatchEvent }) {
-  const { kind, playerName, relatedPlayerName } = event;
+  const { kind, playerName, playerPhotoUrl, relatedPlayerName, relatedPlayerPhotoUrl } = event;
 
   if (kind === MatchEventKind.Substitution) {
     return (
       <dl className="match-event-substitution">
         <div>
           <dt>Schodzi</dt>
-          <dd>{playerName ?? "Brak danych"}</dd>
+          <dd className="match-event-player">
+            {playerName && (
+              <PlayerPhoto url={playerPhotoUrl} className="match-detail-player-photo" />
+            )}
+            <span>{playerName ?? "Brak danych"}</span>
+          </dd>
         </div>
         <div>
           <dt>Wchodzi</dt>
-          <dd>{relatedPlayerName ?? "Brak danych"}</dd>
+          <dd className="match-event-player">
+            {relatedPlayerName && (
+              <PlayerPhoto url={relatedPlayerPhotoUrl} className="match-detail-player-photo" />
+            )}
+            <span>{relatedPlayerName ?? "Brak danych"}</span>
+          </dd>
         </div>
       </dl>
     );
@@ -85,9 +96,19 @@ function EventPlayers({ event }: { event: MatchEvent }) {
 
   return (
     <>
-      {playerName && <p className="match-event-player">{playerName}</p>}
+      {playerName && (
+        <p className="match-event-player">
+          <PlayerPhoto url={playerPhotoUrl} className="match-detail-player-photo" />
+          <span>{playerName}</span>
+        </p>
+      )}
       {!playerName && isIndividual && <p>Brak danych o zawodniku</p>}
-      {hasAssist && <p>Asysta · {relatedPlayerName}</p>}
+      {hasAssist && (
+        <p className="match-event-assist">
+          <PlayerPhoto url={relatedPlayerPhotoUrl} className="match-detail-player-photo" />
+          <span>Asysta · {relatedPlayerName}</span>
+        </p>
+      )}
     </>
   );
 }
@@ -137,7 +158,7 @@ export function MatchEventsPanel({ match }: { match: FootballMatch }) {
   const panel = useRef<HTMLElement>(null);
   const { id: matchId } = match;
 
-  const { state, reload } = useMatchDetail(matchId, fetchMatchEvents);
+  const { state, reload } = useMatchDetail(matchId, fetchMatchEvents, match.kickoffAt);
 
   function retry() {
     panel.current?.focus({ preventScroll: true });

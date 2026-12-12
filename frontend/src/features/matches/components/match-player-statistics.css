@@ -59,7 +59,7 @@
 
 .match-player-stat-card > summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0.55rem;
   min-height: 2.75rem;
@@ -67,6 +67,10 @@
   border-radius: 0.6rem;
   list-style: none;
   cursor: pointer;
+}
+
+.match-player-stat-card .match-detail-player-photo {
+  --match-player-photo-size: 2rem;
 }
 
 .match-player-stat-card > summary::-webkit-details-marker {

@@ -1,0 +1,27 @@
+.team-form-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--team-form-gap, 0.32rem);
+}
+
+.team-form-marker {
+  --result-tone: var(--muted-foreground);
+  display: grid;
+  min-width: var(--team-form-marker-size, 1.65rem);
+  min-height: var(--team-form-marker-size, 1.65rem);
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--result-tone) 30%, var(--border));
+  border-radius: 0.38rem;
+  background: color-mix(in srgb, var(--result-tone) 13%, var(--card));
+  color: var(--result-tone);
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.team-form-marker[data-result="W"] {
+  --result-tone: var(--success);
+}
+
+.team-form-marker[data-result="L"] {
+  --result-tone: var(--destructive);
+}

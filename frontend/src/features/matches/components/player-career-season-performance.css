@@ -1,0 +1,64 @@
+.career-season-performance {
+  min-inline-size: 0;
+}
+
+.career-season-chart {
+  margin-block: 0.6rem;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface-tint);
+}
+
+.career-season-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+  color: var(--muted-foreground);
+}
+
+.career-season-picker select {
+  width: auto;
+  min-inline-size: 5rem;
+  max-inline-size: 100%;
+}
+
+.career-season-canvas {
+  position: relative;
+  block-size: clamp(8.5rem, 27vw, 11rem);
+  min-inline-size: 0;
+  margin-block-start: 0.45rem;
+}
+
+.career-season-canvas canvas {
+  touch-action: pan-y;
+}
+
+.career-season-values {
+  margin-block-start: 0.55rem;
+}
+
+.career-season-year {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.career-season-values dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.25rem), 1fr));
+  gap: 0.35rem;
+  margin-block-start: 0.45rem;
+}
+
+.career-season-values dt {
+  color: var(--muted-foreground);
+}
+
+.career-season-values dd {
+  margin: 0.1rem 0 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}

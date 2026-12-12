@@ -2,12 +2,15 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Chart } from "chart.js";
 import { ArrowRight, ChartNoAxesColumnIncreasing, RefreshCw } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
+import { NativeSelect } from "@/components/ui/native-select";
 import { commonCopy } from "@/lib/common-copy";
 import { COMPETITION_HREFS, CompetitionView } from "@/lib/player-routes";
 import { Button } from "@/components/ui/button";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { SeasonMatchesStatus, useSeasonMatches } from "@/features/matches/api/use-season-matches";
 import { LEAGUE_TEAM_COUNT } from "@/features/matches/model/competition-stage";
+import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
+import { useSeasonStandingsHistory } from "../api/use-season-standings-history";
 import { buildLeaguePlacementHistory } from "../model/league-placement-history";
 import {
   collectLeagueProgress,
@@ -17,21 +20,40 @@ import {
 import { statisticsLabels } from "../model/statistics-labels";
 import "./team-league-progress.css";
 
-type PlacementPoint = { matchday: number; position: number; shared: boolean };
+type PlacementPoint = { key: string; axisLabel: string; position: number; shared?: boolean };
 
 enum ChartMode {
   Points = "points",
   Goals = "goals",
   Placement = "placement",
+  OfficialPlacement = "official-placement",
+}
+
+function isPlacementMode(mode: ChartMode): boolean {
+  return mode === ChartMode.Placement || mode === ChartMode.OfficialPlacement;
 }
 
 const chartModes = [
   { id: ChartMode.Points, label: statisticsLabels.points },
   { id: ChartMode.Goals, label: statisticsLabels.goals },
   { id: ChartMode.Placement, label: statisticsLabels.placement },
+  { id: ChartMode.OfficialPlacement, label: statisticsLabels.officialPlacement },
 ] as const;
 
 const noMatches: readonly FootballMatch[] = [];
+const observationDay = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: DISPLAY_TIME_ZONE,
+  day: "numeric",
+  month: "short",
+});
+const observationTime = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: DISPLAY_TIME_ZONE,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
 
 function ClubProgressChart({
   club,
@@ -49,6 +71,8 @@ function ClubProgressChart({
   const results = useMemo(() => resultsByMatchday(club, matchdays), [club, matchdays]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const isPlacement = isPlacementMode(mode);
+  const official = mode === ChartMode.OfficialPlacement;
 
   useEffect(() => {
     const element = canvas.current;
@@ -104,12 +128,14 @@ function ClubProgressChart({
                     fill: "origin",
                   },
                 ]
-              : mode === ChartMode.Placement
+              : isPlacement
                 ? [
                     {
                       ...lineStyle,
                       cubicInterpolationMode: "default" as const,
-                      label: statisticsLabels.placement,
+                      label: official
+                        ? statisticsLabels.officialPlacement
+                        : statisticsLabels.placement,
                       data: placements.map(({ position }) => position),
                       borderColor: primary,
                     },
@@ -130,12 +156,12 @@ function ClubProgressChart({
                       pointStyle: "rectRot" as const,
                     },
                   ];
-          const isPlacement = mode === ChartMode.Placement;
-
           chart = new Chart(element, {
             type: "line",
             data: {
-              labels: (isPlacement ? placements : results).map(({ matchday }) => String(matchday)),
+              labels: isPlacement
+                ? placements.map(({ axisLabel }) => axisLabel)
+                : results.map(({ matchday }) => String(matchday)),
               datasets: series,
             },
             options: {
@@ -158,7 +184,12 @@ function ClubProgressChart({
                 tooltip: {
                   displayColors: false,
                   callbacks: {
-                    title: ([item]) => (item ? `Kolejka ${item.label}` : ""),
+                    title: ([item]) => {
+                      if (!item) return "";
+                      return official
+                        ? observationTime.format(new Date(placements[item.dataIndex].key))
+                        : `Kolejka ${item.label}`;
+                    },
                     label: ({ dataset, formattedValue }) =>
                       mode === ChartMode.Points
                         ? `${formattedValue} pkt`
@@ -181,7 +212,7 @@ function ClubProgressChart({
       cancelled = true;
       chart?.destroy();
     };
-  }, [matchdays, mode, placements, reduceMotion, results]);
+  }, [isPlacement, matchdays, mode, official, placements, reduceMotion, results]);
 
   return (
     <figure className="team-progress-figure">
@@ -203,15 +234,23 @@ function ClubProgressChart({
           Nie udało się wyświetlić wykresu. Wyniki są poniżej.
         </p>
       )}
-      {mode === ChartMode.Placement ? (
+      {isPlacement ? (
         <ol
           className="team-progress-values"
           data-mode={mode}
-          aria-label="Miejsce z wyników po pełnych kolejkach"
+          aria-label={
+            official
+              ? "Oficjalne miejsca według daty odczytu"
+              : "Miejsce z wyników po pełnych kolejkach"
+          }
         >
-          {placements.map(({ matchday, position, shared }) => (
-            <li key={matchday}>
-              <span>Kolejka {matchday}</span>
+          {placements.map(({ key, axisLabel, position, shared }) => (
+            <li key={key}>
+              {official ? (
+                <time dateTime={key}>{observationTime.format(new Date(key))}</time>
+              ) : (
+                <span>Kolejka {axisLabel}</span>
+              )}
               <strong>{position}. miejsce</strong>
               {shared && <span>Dzielone</span>}
             </li>
@@ -284,6 +323,22 @@ export function TeamLeagueProgress({
     clubs.find(({ team }) => team.id === selectedClubId) ??
     clubs.find(({ results }) => results.size > 0) ??
     clubs[0];
+  const official = mode === ChartMode.OfficialPlacement;
+  const { history, reload: reloadHistory } = useSeasonStandingsHistory(
+    seasonCode,
+    club?.team.id,
+    official,
+    data?.standings?.capturedAt,
+  );
+  const officialPlacements = useMemo(
+    () =>
+      history?.observations.map(({ capturedAt, position }) => ({
+        key: capturedAt,
+        axisLabel: observationDay.format(new Date(capturedAt)),
+        position,
+      })) ?? [],
+    [history],
+  );
   const placements = useMemo(() => {
     if (!club) return [];
     return placementHistory.flatMap(({ matchday, positions, sharedPositions }) => {
@@ -292,7 +347,7 @@ export function TeamLeagueProgress({
       const shared =
         sharedPositions &&
         [...positions].some(([id, place]) => id !== club.team.id && place === position);
-      return [{ matchday, position, shared }];
+      return [{ key: String(matchday), axisLabel: String(matchday), position, shared }];
     });
   }, [club, placementHistory]);
 
@@ -308,7 +363,7 @@ export function TeamLeagueProgress({
         {club && (
           <div className="team-progress-picker">
             <label htmlFor={`${id}-club`}>Wybierz drużynę</label>
-            <select
+            <NativeSelect
               id={`${id}-club`}
               value={club.team.id}
               onChange={(event) => setSelectedClubId(event.target.value)}
@@ -318,7 +373,7 @@ export function TeamLeagueProgress({
                   {team.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         )}
       </div>
@@ -359,9 +414,28 @@ export function TeamLeagueProgress({
                 </Button>
               ))}
             </div>
-            {mode === ChartMode.Placement && placements.length === 0 ? (
+            {official && history?.failed && (
+              <div className="statistics-message statistics-message-action">
+                <p role="status">Nie udało się odświeżyć oficjalnej historii tabeli.</p>
+                <Button type="button" variant="outline" onClick={reloadHistory}>
+                  <RefreshCw aria-hidden="true" /> {commonCopy.retry}
+                </Button>
+              </div>
+            )}
+            {official && !history ? (
+              <p className="statistics-message" role="status">
+                Wczytuję oficjalną historię tabeli…
+              </p>
+            ) : official && officialPlacements.length === 0 ? (
+              !history?.failed && (
+                <p className="statistics-message">
+                  Brakuje zapisanej historii tej drużyny. Szacunek znajdziesz w widoku „Miejsce z
+                  wyników”.
+                </p>
+              )
+            ) : mode === ChartMode.Placement && placements.length === 0 ? (
               <p className="statistics-message">Brakuje pełnych wyników od pierwszej kolejki.</p>
-            ) : mode !== ChartMode.Placement && club.results.size === 0 ? (
+            ) : !isPlacementMode(mode) && club.results.size === 0 ? (
               <p className="statistics-message">
                 Ta drużyna nie ma jeszcze zakończonego meczu z pełnym wynikiem.
               </p>
@@ -369,12 +443,16 @@ export function TeamLeagueProgress({
               <ClubProgressChart
                 club={club}
                 matchdays={matchdays}
-                placements={placements}
+                placements={official ? officialPlacements : placements}
                 mode={mode}
                 reduceMotion={reduceMotion}
               />
             )}
-            {mode === ChartMode.Placement ? (
+            {official ? (
+              <p className="team-progress-note">
+                Każdy punkt to pozycja w oficjalnej tabeli w chwili pobrania. Daty w czasie polskim.
+              </p>
+            ) : mode === ChartMode.Placement ? (
               <p className="team-progress-note">
                 Szacowane miejsca na podstawie wyników po pełnych kolejkach. Przy remisie, którego
                 nie rozstrzygają dostępne dane, kluby dzielą miejsce.

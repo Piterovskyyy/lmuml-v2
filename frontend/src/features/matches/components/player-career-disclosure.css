@@ -1,0 +1,130 @@
+.player-career {
+  margin-inline: 0.65rem;
+  padding-block: 0.25rem 0.5rem;
+  border-block-start: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.player-career-trigger {
+  min-block-size: 2.75rem;
+  color: var(--primary);
+}
+
+.player-career-trigger[aria-expanded="true"] > svg,
+.player-career-more[open] > summary > svg {
+  rotate: 180deg;
+}
+
+.player-career-panel:not([hidden]) {
+  display: grid;
+  gap: 1rem;
+  margin-block: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.player-career-panel h4,
+.player-career-panel h5 {
+  font-weight: 650;
+}
+
+.player-career-panel h5 {
+  margin-block-end: 0.4rem;
+}
+
+.player-profile-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 0.5rem;
+  margin-block-start: 0.4rem;
+}
+
+.player-profile-facts > div {
+  min-inline-size: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--surface-tint);
+}
+
+.player-profile-facts dt {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+}
+
+.player-profile-facts dd {
+  margin: 0;
+  font-weight: 550;
+}
+
+.player-career-panel p,
+.player-career-seasons,
+.player-career-transfer-meta,
+.player-career-absence > span,
+.player-career-unknown-team {
+  color: var(--muted-foreground);
+}
+
+.player-career-list > li {
+  min-inline-size: 0;
+  padding-block: 0.55rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.player-career-team-row,
+.player-career-transfer-meta,
+.player-career-absence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.player-career-absence > span {
+  font-variant-numeric: tabular-nums;
+}
+
+.player-career-team-name {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-inline-size: 0;
+  font-weight: 550;
+}
+
+.player-career-team-name > .team-crest {
+  flex: none;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+}
+
+.player-career-team-name > .team-crest > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.player-career-transfer-clubs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.45rem;
+  margin-block-start: 0.3rem;
+}
+
+.player-career-transfer-clubs > svg,
+.player-career-more > summary > svg {
+  color: var(--primary);
+}
+
+.player-career-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.player-career-more > summary::-webkit-details-marker {
+  display: none;
+}

@@ -128,7 +128,11 @@ export async function fetchSeasonMatches(
 
 export async function fetchSeasonData<T>(
   seasonCode: string,
-  resource: "matches" | "betting-rounds",
+  resource:
+    | "matches"
+    | "betting-rounds"
+    | `teams/${string}/profile`
+    | `teams/${string}/players/${number}/career`,
   schema: z.ZodType<T>,
   signal?: AbortSignal,
 ): Promise<T> {

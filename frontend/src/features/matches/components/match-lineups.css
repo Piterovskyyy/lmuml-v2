@@ -79,6 +79,20 @@
   font-weight: 650;
 }
 
+.lineup-summary-coach {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.lineup-summary-coach dd {
+  --lineup-photo-size: 1.7rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem;
+  line-height: 1.3;
+}
+
 .lineup-roster,
 .lineup-starters {
   display: grid;
@@ -115,19 +129,51 @@
   border-top: 1px solid var(--border);
 }
 
-.lineup-shirt {
+.lineup-player-portrait {
+  position: relative;
+  display: inline-grid;
+  justify-self: center;
+}
+
+.lineup-player-photo {
   display: grid;
   place-items: center;
-  min-width: 1.85rem;
-  height: 1.85rem;
-  padding-inline: 0.22rem;
-  border: 1px solid color-mix(in srgb, var(--lineup-accent) 40%, var(--border));
-  border-radius: 0.45rem;
+  width: var(--lineup-photo-size, 2.4rem);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--lineup-accent) 42%, var(--border));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lineup-accent) 12%, var(--card));
+  color: var(--muted-foreground);
+}
+
+.lineup-player-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.lineup-player-photo svg {
+  width: 55%;
+  height: 55%;
+}
+
+.lineup-player-number {
+  position: absolute;
+  inset-inline-start: -0.15rem;
+  inset-block-end: 0;
+  min-width: 1rem;
+  padding: 0.08rem 0.14rem;
+  border: 1px solid color-mix(in srgb, var(--lineup-accent) 42%, var(--border));
+  border-radius: 0.32rem;
   background: var(--card);
-  color: var(--lineup-accent);
-  font-size: 0.8rem;
+  color: var(--foreground);
+  font-size: 0.62rem;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
 }
 
 .lineup-player-text {
@@ -253,7 +299,7 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(10, minmax(0, 1fr));
-  grid-template-rows: repeat(var(--lineup-depths), minmax(3.45rem, 1fr));
+  grid-template-rows: repeat(var(--lineup-depths), minmax(3.85rem, 1fr));
   align-items: center;
   row-gap: 0.35rem;
   min-width: 0;
@@ -277,6 +323,7 @@
 }
 
 .lineup-pitch-player {
+  --lineup-photo-size: clamp(1.7rem, 11cqi, 2.2rem);
   position: relative;
   display: grid;
   grid-column: var(--lineup-lane) / span 2;
@@ -293,13 +340,10 @@
   grid-row: var(--lineup-depth-reverse);
 }
 
-.lineup-pitch-player .lineup-shirt {
-  min-width: 1.52rem;
-  height: 1.52rem;
-  border-color: color-mix(in srgb, var(--lineup-accent) 48%, var(--pitch-line));
-  border-radius: 50%;
-  background: #092821;
-  font-size: 0.74rem;
+.lineup-pitch-player .lineup-player-photo {
+  border-color: color-mix(in srgb, var(--lineup-accent) 44%, var(--pitch-line));
+  background: color-mix(in srgb, var(--lineup-accent) 12%, #092821);
+  color: #c4e6d9;
 }
 
 .lineup-pitch-name {
@@ -345,6 +389,17 @@
   gap: 0.3rem 0.55rem;
 }
 
+@container (max-width: 19rem) {
+  .lineup-pitch-player :is([data-kind="substituted-on"], [data-kind="substituted-off"]) {
+    flex-direction: column;
+    gap: 0;
+    max-inline-size: 100%;
+    padding-inline: 0.06rem;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
 @container (min-width: 33rem) {
   .lineup-rosters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -373,7 +428,7 @@
   .lineup-pitch-half {
     grid-template-columns: repeat(var(--lineup-depths), minmax(0, 1fr));
     grid-template-rows: repeat(10, minmax(1.3rem, 1fr));
-    min-height: 21rem;
+    min-height: 23rem;
   }
 
   .lineup-pitch-half::before {
@@ -396,6 +451,7 @@
   }
 
   .lineup-pitch-player {
+    --lineup-photo-size: 2.5rem;
     grid-column: var(--lineup-depth);
     grid-row: var(--lineup-lane-reverse) / span 2;
     gap: 0.17rem;
@@ -404,11 +460,6 @@
   .lineup-pitch-half[data-side="away"] > .lineup-pitch-player {
     grid-column: var(--lineup-depth-reverse);
     grid-row: var(--lineup-lane) / span 2;
-  }
-
-  .lineup-pitch-player .lineup-shirt {
-    min-width: 1.8rem;
-    height: 1.8rem;
   }
 
   .lineup-pitch-name {

@@ -8,7 +8,12 @@ import { PlayerAccountError } from "@/features/account/api/player-account";
 import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { GameStatisticsDetail } from "./components/GameStatisticsDetail";
 import { PersonalPredictionInsights } from "./components/PersonalPredictionInsights";
+import {
+  SeasonPlayerLeaderboards,
+  seasonLeaderboardsCopy,
+} from "./components/SeasonPlayerLeaderboards";
 import { TeamLeagueProgress } from "./components/TeamLeagueProgress";
+import { fetchPlayerLeaderboards } from "./api/player-leaderboards";
 import {
   fetchGameStatistics,
   fetchPlayerStatistics,
@@ -196,6 +201,7 @@ export function StatisticsPage({
   const player = session.state.status === "ready" ? session.player : undefined;
   const playerScope = player ? JSON.stringify([player.player.id, player.csrfToken]) : null;
   const personal = useStatistics(seasonCode, fetchPlayerStatistics, playerScope, resultsRevision);
+  const leaders = useStatistics(seasonCode, fetchPlayerLeaderboards, "public", 0);
   const gameData = game.result?.data;
   const personalData = personal.result?.data;
   const expiredSession =
@@ -288,6 +294,30 @@ export function StatisticsPage({
               />
               <GameStatisticsDetail data={gameData} />
             </>
+          )}
+        </section>
+        <section
+          className="ranking-panel statistics-panel"
+          aria-labelledby="season-leaderboards-title"
+        >
+          <h2 id="season-leaderboards-title">{seasonLeaderboardsCopy.title}</h2>
+          {!leaders.result && (
+            <p className="statistics-message" role="status">
+              {seasonLeaderboardsCopy.loading}
+            </p>
+          )}
+          {leaders.result?.status === "error" && (
+            <StatisticsError
+              message={
+                leaders.result.data
+                  ? seasonLeaderboardsCopy.refreshError
+                  : seasonLeaderboardsCopy.loadError
+              }
+              retry={leaders.retry}
+            />
+          )}
+          {leaders.result?.data && (
+            <SeasonPlayerLeaderboards key={seasonCode} data={leaders.result.data} />
           )}
         </section>
         {!showPersonalFirst && personalPanel}

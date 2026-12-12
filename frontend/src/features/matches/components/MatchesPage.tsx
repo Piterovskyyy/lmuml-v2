@@ -246,7 +246,13 @@ export function MatchesPage({
             </Button>
           </div>
         )}
-        {view === CompetitionView.Standings && <LeagueTable table={competition.table} />}
+        {view === CompetitionView.Standings && data && (
+          <LeagueTable
+            table={competition.table}
+            seasonCode={data.season.code}
+            competitionLabel={`${data.competition.name} · ${seasonLabel}`}
+          />
+        )}
         {view === CompetitionView.Bracket && (
           <KnockoutBracket rounds={competition.bracket} seasonCode={seasonCode} />
         )}

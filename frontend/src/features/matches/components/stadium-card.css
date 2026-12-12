@@ -1,0 +1,92 @@
+.stadium-card {
+  margin-block-start: 0.65rem;
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface-tint);
+  overflow-wrap: anywhere;
+}
+
+.stadium-card > img {
+  display: block;
+  inline-size: 100%;
+  block-size: clamp(6.5rem, 24dvh, 12rem);
+  object-fit: cover;
+  background: var(--background);
+}
+
+.stadium-card-body {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.8rem;
+}
+
+.stadium-card-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.stadium-card-label > svg,
+.match-venue > summary > svg {
+  flex: none;
+  color: var(--primary);
+}
+
+.stadium-card h4 {
+  font-weight: 650;
+}
+
+.stadium-card p,
+.stadium-card-facts {
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+
+.stadium-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin-block-start: 0.3rem;
+}
+
+.stadium-card-facts dd {
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+.match-venue {
+  margin-block-start: 0.7rem;
+}
+
+.match-venue > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  inline-size: fit-content;
+  min-block-size: 2.75rem;
+  padding-inline: 0.35rem;
+  border-radius: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.86rem;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+
+.match-venue > summary::-webkit-details-marker {
+  display: none;
+}
+
+.match-venue > summary:hover {
+  color: var(--foreground);
+  background: var(--surface-tint);
+}
+
+.match-venue[open] > summary > svg:last-child {
+  rotate: 180deg;
+}
+
+.match-venue .stadium-card {
+  margin-block-start: 0.15rem;
+}

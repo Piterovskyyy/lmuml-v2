@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { ChevronDown, Users } from "lucide-react";
+import { PlayerPhoto } from "@/components/football/PlayerPhoto";
 import { Input } from "@/components/ui/input";
 import { fetchMatchPlayerStatistics, type PlayerStatistics } from "../api/match-player-statistics";
 import type { FootballMatch } from "../api/season-matches";
@@ -31,6 +32,7 @@ function PlayerStatisticsCard({ player, group }: { player: PlayerStatistics; gro
   return (
     <details className="match-player-stat-card" name={group}>
       <summary>
+        <PlayerPhoto url={player.photoUrl} className="match-detail-player-photo" />
         <span className="match-player-stat-identity">
           <strong>{player.name}</strong>
           {description && <span>{description}</span>}
@@ -111,7 +113,7 @@ export function MatchPlayerStatisticsPanel({ match }: { match: FootballMatch }) 
   const panel = useRef<HTMLElement>(null);
   const { id: matchId } = match;
 
-  const { state, reload } = useMatchDetail(matchId, fetchMatchPlayerStatistics);
+  const { state, reload } = useMatchDetail(matchId, fetchMatchPlayerStatistics, match.kickoffAt);
 
   function retry() {
     panel.current?.focus({ preventScroll: true });

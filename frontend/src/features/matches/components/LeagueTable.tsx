@@ -3,6 +3,7 @@ import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
 import { FormResult } from "../api/season-matches";
 import type { LeagueTableModel } from "../model/league-table";
+import { ClubProfileDialog } from "./ClubProfileDialog";
 import "./league-table-zones.css";
 
 const qualificationZones = [
@@ -17,7 +18,15 @@ const formLabels = {
   [FormResult.Loss]: { short: "P", label: "przegrana" },
 };
 
-export function LeagueTable({ table }: { table: LeagueTableModel }) {
+export function LeagueTable({
+  table,
+  seasonCode,
+  competitionLabel,
+}: {
+  table: LeagueTableModel;
+  seasonCode: string;
+  competitionLabel: string;
+}) {
   const [showBalance, setShowBalance] = useState(false);
   const teamsAtPosition = new Map<number, number>();
   for (const { position } of table.rows) {
@@ -121,7 +130,11 @@ export function LeagueTable({ table }: { table: LeagueTableModel }) {
                 <span className="league-table-team">
                   <TeamCrest name={row.team.name} logoUrl={row.team.logoUrl} />
                   <span>
-                    {row.team.name}
+                    <ClubProfileDialog
+                      row={row}
+                      seasonCode={seasonCode}
+                      competitionLabel={competitionLabel}
+                    />
                     {!!row.form?.length && (
                       <span className="league-team-form">
                         <span className="sr-only">

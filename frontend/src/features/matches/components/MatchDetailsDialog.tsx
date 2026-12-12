@@ -25,7 +25,9 @@ import { roundLabel } from "../model/round-label";
 import { MatchState } from "../model/match-status";
 import { MatchEventsPanel } from "./MatchEventsPanel";
 import { MatchLineupsPanel } from "./MatchLineupsPanel";
+import { MatchPreviewPanel } from "./MatchPreviewPanel";
 import { MatchStatisticsPanel } from "./MatchStatisticsPanel";
+import { MatchVenue } from "./MatchVenue";
 import "./match-details.css";
 
 const kickoffDate = new Intl.DateTimeFormat("pl-PL", {
@@ -63,17 +65,56 @@ export function MatchDetailsDialog({
   const [triggeredOpen, setTriggeredOpen] = useState(false);
   const open = Boolean(onClose) || triggeredOpen;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const panelsRef = useRef<HTMLDivElement>(null);
   const hasDetailsTabs = matchDetailStates.has(match.status.state);
+  const scheduled = match.status.state === MatchState.Scheduled;
   const details = scoreDetails(match);
 
-  function scrollToDetails() {
-    const scrollArea = scrollRef.current;
-    const panels = panelsRef.current;
-    if (scrollArea && panels) {
-      scrollArea.scrollTop = panels.offsetTop;
-    }
+  function resetPanelScroll() {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }
+
+  const summary = (
+    <>
+      {!scheduled && (
+        <>
+          {!hasDetailsTabs && (
+            <div className="detail-teams">
+              <TeamCrest name={match.homeTeam.name} logoUrl={match.homeTeam.logoUrl} />
+              <strong>
+                {formatScore(primaryScore(match))}
+                <span>{primaryScoreLabel(match)}</span>
+              </strong>
+              <TeamCrest name={match.awayTeam.name} logoUrl={match.awayTeam.logoUrl} />
+            </div>
+          )}
+          <dl className="score-breakdown">
+            <div>
+              <dt>Do przerwy</dt>
+              <dd>{formatScore(match.scores.halfTime)}</dd>
+            </div>
+            <div className="regulation-result">
+              <dt>Po 90 minutach</dt>
+              <dd>{formatScore(match.scores.regulationTime)}</dd>
+            </div>
+            {details.map((detail) => (
+              <div key={detail.label}>
+                <dt>{detail.label}</dt>
+                <dd>{detail.score}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="detail-note">
+            Wynik po 90 minutach obejmuje doliczony czas gry. Nie obejmuje dogrywki ani serii
+            karnych. Kreska oznacza brak danych.
+          </p>
+        </>
+      )}
+      {seasonCode && (
+        <CopyLinkButton href={matchHref(seasonCode, match.id)} label="Kopiuj link do meczu" />
+      )}
+      {open && <MatchVenue key={match.id} matchId={match.id} />}
+    </>
+  );
 
   const scrollArea = (
     <div
@@ -83,52 +124,29 @@ export function MatchDetailsDialog({
       aria-label="Dane meczu"
       tabIndex={0}
     >
-      <div className="detail-teams">
-        <TeamCrest name={match.homeTeam.name} logoUrl={match.homeTeam.logoUrl} />
-        <strong>
-          {formatScore(primaryScore(match))}
-          <span>{primaryScoreLabel(match)}</span>
-        </strong>
-        <TeamCrest name={match.awayTeam.name} logoUrl={match.awayTeam.logoUrl} />
-      </div>
-      <dl className="score-breakdown">
-        <div>
-          <dt>Do przerwy</dt>
-          <dd>{formatScore(match.scores.halfTime)}</dd>
-        </div>
-        <div className="regulation-result">
-          <dt>Po 90 minutach</dt>
-          <dd>{formatScore(match.scores.regulationTime)}</dd>
-        </div>
-        {details.map((detail) => (
-          <div key={detail.label}>
-            <dt>{detail.label}</dt>
-            <dd>{detail.score}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="detail-note">
-        Wynik po 90 minutach obejmuje doliczony czas gry. Nie obejmuje dogrywki ani serii karnych.
-        Kreska oznacza brak danych.
-      </p>
-      {seasonCode && (
-        <CopyLinkButton href={matchHref(seasonCode, match.id)} label="Kopiuj link do meczu" />
-      )}
-      {open && hasDetailsTabs && (
-        <div ref={panelsRef} className="match-detail-panels">
-          <Tabs.Content value={MatchDetailTab.Events}>
+      {hasDetailsTabs ? (
+        <>
+          <Tabs.Content className="match-event-section" value={MatchDetailTab.Events}>
+            {summary}
             <MatchEventsPanel match={match} />
           </Tabs.Content>
           <Tabs.Content value={MatchDetailTab.Statistics}>
-            <MatchStatisticsPanel match={match} onScopeChange={scrollToDetails} />
+            <MatchStatisticsPanel match={match} onScopeChange={resetPanelScroll} />
           </Tabs.Content>
           <Tabs.Content value={MatchDetailTab.Lineups}>
             <MatchLineupsPanel match={match} />
           </Tabs.Content>
-        </div>
-      )}
-      {open && match.status.state === MatchState.Scheduled && (
-        <MatchLineupsPanel key={match.id} match={match} />
+        </>
+      ) : (
+        <>
+          {summary}
+          {open && scheduled && (
+            <>
+              <MatchPreviewPanel match={match} />
+              <MatchLineupsPanel key={match.id} match={match} />
+            </>
+          )}
+        </>
       )}
     </div>
   );
@@ -148,6 +166,7 @@ export function MatchDetailsDialog({
       <DialogContent
         className="match-dialog"
         data-match-tabs={hasDetailsTabs || undefined}
+        data-match-preview={scheduled || undefined}
         onCloseAutoFocus={
           restoreFocus &&
           ((event) => {
@@ -168,13 +187,21 @@ export function MatchDetailsDialog({
               : "Termin do ustalenia"}{" "}
             · czas polski
           </DialogDescription>
+          {hasDetailsTabs && (
+            <div className="match-header-score" role="group" aria-label="Wynik meczu">
+              <TeamCrest name={match.homeTeam.name} logoUrl={match.homeTeam.logoUrl} />
+              <strong>{formatScore(primaryScore(match))}</strong>
+              <TeamCrest name={match.awayTeam.name} logoUrl={match.awayTeam.logoUrl} />
+              {match.status.state === MatchState.Finished && <span>Po 90 min</span>}
+            </div>
+          )}
         </DialogHeader>
         {hasDetailsTabs ? (
           <Tabs.Root
             key={match.id}
             defaultValue={MatchDetailTab.Events}
             activationMode="manual"
-            onValueChange={scrollToDetails}
+            onValueChange={resetPanelScroll}
             className="match-detail-sections"
           >
             <div className="match-detail-navigation">

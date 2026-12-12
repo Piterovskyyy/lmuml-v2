@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useMatchdayRefresh } from "../model/use-matchday-refresh";
 
 export enum MatchDetailStatus {
   Loading = "loading",
@@ -13,19 +14,44 @@ type MatchDetailState<T> =
 
 type MatchDetailLoader<T> = (matchId: string, signal: AbortSignal) => Promise<T | null>;
 
-export function useMatchDetail<T>(matchId: string, load: MatchDetailLoader<T>) {
-  const [attempt, setAttempt] = useState(0);
+const fixtureRefreshWindow = { before: 40 * 60_000, after: 4 * 60 * 60_000 };
+
+export function useMatchDetail<T>(
+  matchId: string,
+  load: MatchDetailLoader<T>,
+  kickoffAt?: string | null,
+) {
+  const [attempt, setAttempt] = useState({ number: 0, background: false });
   const [snapshot, setSnapshot] = useState<{
     matchId: string;
     attempt: number;
     state: MatchDetailState<T>;
   }>();
 
+  const kickoffs = useMemo(() => (kickoffAt ? [kickoffAt] : undefined), [kickoffAt]);
+  useMatchdayRefresh(
+    kickoffs,
+    () => setAttempt((previous) => ({ number: previous.number + 1, background: true })),
+    fixtureRefreshWindow,
+  );
+
   useEffect(() => {
     const controller = new AbortController();
 
     function finish(state: MatchDetailState<T>) {
-      if (!controller.signal.aborted) setSnapshot({ matchId, attempt, state });
+      if (!controller.signal.aborted) {
+        setSnapshot((previous) => ({
+          matchId,
+          attempt: attempt.number,
+          state:
+            attempt.background &&
+            state.status === MatchDetailStatus.Error &&
+            previous?.matchId === matchId &&
+            previous.state.status === MatchDetailStatus.Ready
+              ? previous.state
+              : state,
+        }));
+      }
     }
 
     load(matchId, controller.signal).then(
@@ -42,9 +68,12 @@ export function useMatchDetail<T>(matchId: string, load: MatchDetailLoader<T>) {
   }, [attempt, load, matchId]);
 
   const state: MatchDetailState<T> =
-    snapshot?.matchId === matchId && snapshot.attempt === attempt
+    snapshot?.matchId === matchId && (snapshot.attempt === attempt.number || attempt.background)
       ? snapshot.state
       : { status: MatchDetailStatus.Loading };
 
-  return { state, reload: () => setAttempt((previous) => previous + 1) };
+  return {
+    state,
+    reload: () => setAttempt((previous) => ({ number: previous.number + 1, background: false })),
+  };
 }
