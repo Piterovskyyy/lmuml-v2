@@ -5,19 +5,16 @@ import { commonCopy } from "@/lib/common-copy";
 import { HttpStatus } from "@/lib/http-status";
 import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
 import { readPredictionReturnHash } from "@/lib/player-routes";
+import { AccountField, type AccountFieldIssue, type AccountFormFeedback } from "../account-field";
 import {
   AccountAction,
   AccountMode,
   actionError,
+  actionFieldIssue,
   maximumNameLength,
   minimumNameLength,
 } from "../account-presentation";
-import {
-  PlayerAccountError,
-  playerAccountApi,
-  type PlayerPasswordChange,
-  type PlayerSession,
-} from "../api/player-account";
+import { PlayerAccountError, playerAccountApi, type PlayerSession } from "../api/player-account";
 import { isValidPlayerPassword, newPasswordError, passwordPolicyError } from "../password-policy";
 import { consumePasswordResetLink } from "../password-reset-link";
 import { PlayerPasswordForm } from "./PlayerPasswordForm";
@@ -44,10 +41,12 @@ export function PlayerAccountPage() {
   const [email, setEmail] = useState("");
   const [working, setWorking] = useState<AccountAction | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [fieldIssue, setFieldIssue] = useState<AccountFieldIssue | null>(null);
   const pending = useRef(false);
   const focusOnReturn = useRef(false);
   const emailField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const loginModeButton = useRef<HTMLButtonElement>(null);
   const profileHeading = useRef<HTMLHeadingElement>(null);
 
@@ -82,6 +81,7 @@ export function PlayerAccountPage() {
       if (token === null) return;
       setResetToken(token);
       setFeedback(null);
+      setFieldIssue(null);
     }
     captureResetLink();
     window.addEventListener("hashchange", captureResetLink);
@@ -91,6 +91,12 @@ export function PlayerAccountPage() {
   useEffect(() => {
     if (feedback?.focusPassword && !working) passwordField.current?.focus();
   }, [feedback, working]);
+
+  useEffect(() => {
+    if (!fieldIssue || working) return;
+    const control = formRef.current?.elements.namedItem(fieldIssue.field);
+    if (control instanceof HTMLInputElement) control.focus();
+  }, [fieldIssue, working]);
 
   useEffect(() => {
     if (mode === AccountMode.ForgotPassword && resetToken === null && state.status === "ready") {
@@ -117,6 +123,7 @@ export function PlayerAccountPage() {
     setMode(next);
     setResetToken(null);
     setFeedback(null);
+    setFieldIssue(null);
   }
 
   function returnToAccount() {
@@ -133,6 +140,7 @@ export function PlayerAccountPage() {
     pending.current = true;
     setWorking(action);
     setFeedback(null);
+    setFieldIssue(null);
     try {
       await operation();
       await onSuccess();
@@ -156,12 +164,15 @@ export function PlayerAccountPage() {
           });
         }
       } else {
-        setFeedback({
-          kind: "error",
-          text: actionError(action, status),
-          focusPassword:
-            action === AccountAction.Login && status === HttpStatus.Unauthorized ? true : undefined,
-        });
+        const issue = actionFieldIssue(action, status);
+        if (issue) {
+          if (action === AccountAction.Login && passwordField.current) {
+            passwordField.current.value = "";
+          }
+          setFieldIssue(issue);
+        } else {
+          setFeedback({ kind: "error", text: actionError(action, status) });
+        }
       }
     } finally {
       pending.current = false;
@@ -175,11 +186,37 @@ export function PlayerAccountPage() {
   const confirmingReset = resetToken !== null;
   const backLabel = session?.authenticated ? "Wróć do konta" : "Wróć do logowania";
 
+  const formFeedback: AccountFormFeedback = {
+    formRef,
+    issue: fieldIssue,
+    onChange(event) {
+      if (!(event.target instanceof HTMLInputElement) || !fieldIssue) return;
+      const field = event.target.name;
+      const revisesLoginEmail =
+        mode === AccountMode.Login &&
+        fieldIssue.field === AccountField.Password &&
+        field === AccountField.Email;
+      const revisesPasswordConfirmation =
+        fieldIssue.field === AccountField.RepeatPassword && field === AccountField.NewPassword;
+      if (field === fieldIssue.field || revisesLoginEmail || revisesPasswordConfirmation) {
+        setFieldIssue(null);
+      }
+    },
+  };
+
+  function showFieldIssue(issue: AccountFieldIssue) {
+    setFeedback(null);
+    setFieldIssue(issue);
+  }
+
   function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!session || pending.current) return;
     const normalizedEmail = email.trim();
-    if (!normalizedEmail) return;
+    if (!normalizedEmail || emailField.current?.validity.typeMismatch) {
+      showFieldIssue({ field: AccountField.Email, message: "Podaj poprawny adres e-mail." });
+      return;
+    }
     if (requestingReset) {
       void submit(
         AccountAction.RequestPasswordReset,
@@ -195,13 +232,9 @@ export function PlayerAccountPage() {
     }
     if (session.authenticated) return;
     const data = new FormData(event.currentTarget);
-    const password = String(data.get("password") ?? "");
-    const displayName = String(data.get("displayName") ?? "").trim();
+    const password = String(data.get(AccountField.Password) ?? "");
+    const displayName = String(data.get(AccountField.DisplayName) ?? "").trim();
     if (registering) {
-      if (data.get("privacyNoticeRead") !== "on") {
-        setFeedback({ kind: "error", text: "Potwierdź zapoznanie się z polityką prywatności." });
-        return;
-      }
       // Native length limits use UTF-16 units. The server validates Unicode code points.
       const nameLength = Array.from(displayName).length;
       if (
@@ -209,22 +242,25 @@ export function PlayerAccountPage() {
         nameLength > maximumNameLength ||
         /\p{Cc}/u.test(displayName)
       ) {
-        setFeedback({
-          kind: "error",
-          text: playerNameError,
-        });
+        showFieldIssue({ field: AccountField.DisplayName, message: playerNameError });
         return;
       }
       if (!isValidPlayerPassword(password)) {
-        setFeedback({
-          kind: "error",
-          text: passwordPolicyError,
+        showFieldIssue({ field: AccountField.Password, message: passwordPolicyError });
+        return;
+      }
+      if (data.get(AccountField.PrivacyNotice) !== "on") {
+        showFieldIssue({
+          field: AccountField.PrivacyNotice,
+          message: "Potwierdź zapoznanie się z polityką prywatności.",
         });
         return;
       }
     }
-    if (!password) return;
-    if (passwordField.current) passwordField.current.value = "";
+    if (!password) {
+      showFieldIssue({ field: AccountField.Password, message: "Wpisz hasło do konta." });
+      return;
+    }
     if (registering) {
       void submit(
         AccountAction.Register,
@@ -272,10 +308,10 @@ export function PlayerAccountPage() {
     event.preventDefault();
     if (!session || !resetToken || pending.current) return;
     const data = new FormData(event.currentTarget);
-    const newPassword = String(data.get("newPassword") ?? "");
-    const validationError = newPasswordError(newPassword, data.get("repeatPassword"));
-    if (validationError) {
-      setFeedback({ kind: "error", text: validationError });
+    const newPassword = String(data.get(AccountField.NewPassword) ?? "");
+    const issue = newPasswordError(newPassword, data.get(AccountField.RepeatPassword));
+    if (issue) {
+      showFieldIssue(issue);
       return;
     }
     void submit(
@@ -296,13 +332,26 @@ export function PlayerAccountPage() {
     );
   }
 
-  function changePassword(change: PlayerPasswordChange) {
+  function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!session?.authenticated || pending.current) return;
+    const data = new FormData(event.currentTarget);
+    const currentPassword = String(data.get(AccountField.CurrentPassword) ?? "");
+    const newPassword = String(data.get(AccountField.NewPassword) ?? "");
+    if (!currentPassword) {
+      showFieldIssue({ field: AccountField.CurrentPassword, message: "Wpisz obecne hasło." });
+      return;
+    }
+    const issue = newPasswordError(newPassword, data.get(AccountField.RepeatPassword));
+    if (issue) {
+      showFieldIssue(issue);
+      return;
+    }
     setEmail(session.player.email);
     setMode(AccountMode.Login);
     void submit(
       AccountAction.ChangePassword,
-      () => playerAccountApi.changePassword(session.csrfToken, change),
+      () => playerAccountApi.changePassword(session.csrfToken, { currentPassword, newPassword }),
       async () => {
         const refreshed = await loadSession();
         setFeedback({
@@ -395,6 +444,7 @@ export function PlayerAccountPage() {
           )}
           {session && confirmingReset && (
             <PlayerPasswordResetForm
+              {...formFeedback}
               validLink={Boolean(resetToken)}
               disabled={!!working}
               saving={working === AccountAction.ConfirmPasswordReset}
@@ -424,10 +474,12 @@ export function PlayerAccountPage() {
                   </Button>
                 )}
                 <PlayerPasswordForm
+                  {...formFeedback}
                   email={session.player.email}
                   disabled={!!working}
                   saving={working === AccountAction.ChangePassword}
                   onSave={changePassword}
+                  onClose={() => setFieldIssue(null)}
                 />
                 <Button type="button" variant="ghost" disabled={!!working} onClick={signOut}>
                   <LogOut aria-hidden="true" />
@@ -438,6 +490,8 @@ export function PlayerAccountPage() {
           )}
           {session && !confirmingReset && (!session.authenticated || requestingReset) && (
             <PlayerCredentialsForm
+              key={mode}
+              {...formFeedback}
               mode={mode}
               working={working}
               email={email}

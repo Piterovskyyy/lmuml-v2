@@ -132,6 +132,10 @@ it("keeps a wrong password generic, then uses the refreshed CSRF token to sign o
   fireEvent.click(login);
   expect(await screen.findByRole("alert")).toHaveTextContent("Nieprawidłowy e-mail lub hasło.");
   expect(screen.getByLabelText("Hasło")).toHaveValue("");
+  expect(screen.getByLabelText("Hasło")).toHaveAccessibleDescription(
+    "Nieprawidłowy e-mail lub hasło.",
+  );
+  expect(screen.getByLabelText("Hasło")).toHaveFocus();
 
   fireEvent.change(screen.getByLabelText("Hasło"), { target: { value: testPassword } });
   fireEvent.click(login);
@@ -149,6 +153,45 @@ it("keeps a wrong password generic, then uses the refreshed CSRF token to sign o
   const [, logoutRequest] = fetchMock.mock.calls.find(([url]) => url === `${accountPath}/logout`)!;
   expect(submittedCsrf(logoutRequest)).toBe(signedIn.csrfToken);
   expect(screen.queryByText(signedIn.player.email)).not.toBeInTheDocument();
+});
+
+it("links invalid registration fields to their errors and clears them when switching form", async () => {
+  const fetchMock = vi.fn(async () => Response.json(signedOut));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PlayerAccountPage />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Rejestracja" }));
+  const email = screen.getByLabelText("Adres e-mail");
+  const password = screen.getByLabelText("Hasło");
+  const register = screen.getByRole("button", { name: "Załóż konto" });
+
+  fireEvent.change(email, { target: { value: "niepoprawny-e-mail" } });
+  fireEvent.click(register);
+  expect(email).toHaveFocus();
+  expect(email).toHaveAttribute("aria-invalid", "true");
+  expect(email).toHaveAccessibleDescription("Podaj poprawny adres e-mail.");
+
+  fireEvent.change(email, { target: { value: signedIn.player.email } });
+  fireEvent.change(screen.getByLabelText("Nazwa gracza"), {
+    target: { value: signedIn.player.displayName },
+  });
+  fireEvent.change(password, { target: { value: "krótkie" } });
+  fireEvent.click(register);
+  expect(email).not.toHaveAttribute("aria-invalid");
+  expect(password).toHaveFocus();
+  expect(password).toHaveAccessibleDescription(/Hasło musi mieć/);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Pokaż hasło" }));
+  expect(password).toHaveAttribute("type", "text");
+  expect(password).toHaveValue("krótkie");
+  fireEvent.click(screen.getByRole("button", { name: "Ukryj hasło" }));
+  expect(password).toHaveAttribute("type", "password");
+
+  fireEvent.click(screen.getByRole("button", { name: "Logowanie" }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Hasło")).toHaveValue("");
+  expect(screen.getByLabelText("Hasło")).toHaveAttribute("type", "password");
 });
 
 it("checks password confirmation, handles an incorrect current password and returns to login after saving", async () => {
@@ -174,11 +217,16 @@ it("checks password confirmation, handles an incorrect current password and retu
   const save = screen.getByRole("button", { name: "Zapisz nowe hasło" });
   fireEvent.click(save);
   expect(screen.getByRole("alert")).toHaveTextContent("Nowe hasła różnią się.");
+  expect(screen.getByLabelText("Powtórz nowe hasło")).toHaveFocus();
+  expect(screen.getByLabelText("Powtórz nowe hasło")).toHaveAccessibleDescription(
+    /Nowe hasła różnią się/,
+  );
   expect(fetchMock.mock.calls.some(([url]) => url === `${accountPath}/password`)).toBe(false);
 
   fireEvent.change(screen.getByLabelText("Powtórz nowe hasło"), { target: { value: newPassword } });
   fireEvent.click(save);
   expect(await screen.findByRole("alert")).toHaveTextContent("Obecne hasło jest nieprawidłowe.");
+  expect(screen.getByLabelText("Obecne hasło")).toHaveFocus();
 
   fireEvent.change(screen.getByLabelText("Obecne hasło"), { target: { value: testPassword } });
   fireEvent.click(save);

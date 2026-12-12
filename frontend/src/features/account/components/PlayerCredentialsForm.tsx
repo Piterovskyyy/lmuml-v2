@@ -2,6 +2,7 @@ import type { FormEventHandler, RefObject } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AccountField, fieldAria, type AccountFormFeedback } from "../account-field";
 import {
   AccountMode,
   accountForms,
@@ -9,9 +10,11 @@ import {
   type AccountAction,
 } from "../account-presentation";
 import { maximumPasswordLength, passwordLengthHint } from "../password-policy";
+import { AccountFieldError } from "./AccountFieldError";
+import { PlayerPasswordInput } from "./PlayerPasswordInput";
 import { PlayerPrivacyNotice } from "./PlayerPrivacyNotice";
 
-type PlayerCredentialsFormProps = {
+type PlayerCredentialsFormProps = AccountFormFeedback & {
   mode: AccountMode;
   working: AccountAction | null;
   email: string;
@@ -35,6 +38,9 @@ export function PlayerCredentialsForm({
   onForgotPassword,
   onCancel,
   backLabel,
+  formRef,
+  issue,
+  onChange,
 }: PlayerCredentialsFormProps) {
   const registering = mode === AccountMode.Register;
   const requestingReset = mode === AccountMode.ForgotPassword;
@@ -43,19 +49,23 @@ export function PlayerCredentialsForm({
 
   return (
     <form
+      ref={formRef}
       className="player-account-form"
       onSubmit={onSubmit}
+      onChange={onChange}
+      noValidate
       aria-labelledby="player-account-form-title"
     >
       <div className="player-account-form-heading">
         <h2 id="player-account-form-title">{accountForm.title}</h2>
         <p>{accountForm.description}</p>
       </div>
-      <label>
-        Adres e-mail
+      <div className="player-account-field">
+        <label htmlFor="player-account-email">Adres e-mail</label>
         <Input
+          id="player-account-email"
           ref={emailField}
-          name="email"
+          name={AccountField.Email}
           type="email"
           autoComplete={mode === AccountMode.Login ? "username" : "email"}
           value={email}
@@ -63,31 +73,39 @@ export function PlayerCredentialsForm({
           maxLength={254}
           required
           disabled={disabled}
+          {...fieldAria(AccountField.Email, issue)}
         />
-      </label>
+        <AccountFieldError field={AccountField.Email} issue={issue} />
+      </div>
       {registering && (
-        <label>
-          Nazwa gracza
+        <div className="player-account-field">
+          <label htmlFor="player-account-name">Nazwa gracza</label>
           <Input
-            name="displayName"
+            id="player-account-name"
+            name={AccountField.DisplayName}
             autoComplete="nickname"
             maxLength={maximumNameLength * 2}
             required
             disabled={disabled}
+            {...fieldAria(AccountField.DisplayName, issue)}
           />
-        </label>
+          <AccountFieldError field={AccountField.DisplayName} issue={issue} />
+        </div>
       )}
       {!requestingReset && (
         <div className="player-account-password-field">
           <label htmlFor="player-password">Hasło</label>
-          <Input
+          <PlayerPasswordInput
             ref={passwordField}
             id="player-password"
-            name="password"
-            type="password"
+            name={AccountField.Password}
             autoComplete={registering ? "new-password" : "current-password"}
             maxLength={maximumPasswordLength * 2}
-            aria-describedby={registering ? "player-password-hint" : undefined}
+            {...fieldAria(
+              AccountField.Password,
+              issue,
+              registering ? "player-password-hint" : undefined,
+            )}
             required
             disabled={disabled}
           />
@@ -103,9 +121,10 @@ export function PlayerCredentialsForm({
             </Button>
           )}
           {registering && <p id="player-password-hint">{passwordLengthHint}</p>}
+          <AccountFieldError field={AccountField.Password} issue={issue} />
         </div>
       )}
-      {registering && <PlayerPrivacyNotice disabled={disabled} />}
+      {registering && <PlayerPrivacyNotice disabled={disabled} issue={issue} />}
       <div className="player-account-form-actions">
         <Button type="submit" disabled={disabled}>
           {working === accountForm.action ? accountForm.pending : accountForm.submit}

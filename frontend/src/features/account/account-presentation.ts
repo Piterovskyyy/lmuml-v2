@@ -1,4 +1,5 @@
 import { HttpStatus } from "@/lib/http-status";
+import { AccountField, type AccountFieldIssue } from "./account-field";
 import { passwordPolicyError } from "./password-policy";
 
 export enum AccountMode {
@@ -111,4 +112,18 @@ export function actionError(action: AccountAction, status?: number): string {
   if (status === HttpStatus.TooManyRequests) return "Za dużo prób. Spróbuj ponownie później.";
   const { fallback, byStatus } = actionMessages[action];
   return (status === undefined ? undefined : byStatus?.[status]) ?? fallback;
+}
+
+const errorFields: Partial<Record<AccountAction, Partial<Record<number, AccountField>>>> = {
+  [AccountAction.Login]: { [HttpStatus.Unauthorized]: AccountField.Password },
+  [AccountAction.Register]: { [HttpStatus.Conflict]: AccountField.Email },
+  [AccountAction.ChangePassword]: {
+    [HttpStatus.BadRequest]: AccountField.NewPassword,
+    [HttpStatus.UnprocessableContent]: AccountField.CurrentPassword,
+  },
+};
+
+export function actionFieldIssue(action: AccountAction, status?: number): AccountFieldIssue | null {
+  const field = status === undefined ? undefined : errorFields[action]?.[status];
+  return field ? { field, message: actionError(action, status) } : null;
 }
