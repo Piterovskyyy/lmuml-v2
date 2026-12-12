@@ -21,6 +21,7 @@ import {
   type ScoredPlayerPrediction,
   type SubmittedPrediction,
 } from "../api/player-predictions";
+import { useRoundDrafts } from "./round-draft-store";
 
 type ServerClock = { time: number; receivedAt: number };
 type MatchRejection = PredictionParticipants & {
@@ -28,18 +29,15 @@ type MatchRejection = PredictionParticipants & {
   kickoffAt: string | null;
 };
 type SavedPrediction = PredictionScore &
-  Partial<PredictionParticipants> & {
-    points: number | null;
-    provisionalPoints?: number;
-    requiresConfirmation?: boolean;
-  };
-type MatchDraft = PredictionParticipants & { score: PredictionDraft };
-
+  Partial<PredictionParticipants> &
+  Pick<
+    ScoredPlayerPrediction,
+    "points" | "provisionalPoints" | "requiresConfirmation" | "nextGoal"
+  >;
 type RoundEditor = {
   saved: Record<string, SavedPrediction>;
   outcomeCounts: Record<string, MatchPredictionOutcome>;
   outcomesCheckedAt: number | null;
-  drafts: Record<string, MatchDraft>;
   rejected: Record<string, MatchRejection>;
   clock: ServerClock | null;
   loading: boolean;
@@ -53,7 +51,6 @@ const emptyEditor: RoundEditor = {
   saved: {},
   outcomeCounts: {},
   outcomesCheckedAt: null,
-  drafts: {},
   rejected: {},
   clock: null,
   loading: true,
@@ -111,6 +108,7 @@ export function editableMatch(editor: RoundEditor, match: FootballMatch, serverT
 }
 
 export function useRoundPredictions(
+  playerId: string,
   roundId: string,
   matches: readonly FootballMatch[],
   active: boolean,
@@ -123,14 +121,19 @@ export function useRoundPredictions(
   const pendingWrites = useRef(new Set<string>());
   const savedVersions = useRef(new Map<string, number>());
   const checkedFixtures = useRef(new Map<string, readonly FootballMatch[]>());
-  const editor = editors[roundId] ?? emptyEditor;
+  const draftStore = useRoundDrafts(playerId, roundId);
+  const { drafts, read: readDrafts, update: updateDrafts } = draftStore;
+  const otherEditorWriting = draftStore.writing && !pendingWrites.current.has(roundId);
+  const currentEditor = editors[roundId] ?? emptyEditor;
+  const editor = otherEditorWriting ? { ...currentEditor, saving: true } : currentEditor;
   const { clock, outcomesCheckedAt, loading, loadError, saving } = editor;
   const now = useRoundServerTime(clock, matches, active);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || otherEditorWriting) return;
     const controller = new AbortController();
     const version = savedVersions.current.get(roundId);
+    const observedDrafts = readDrafts();
     const canApply = () =>
       !controller.signal.aborted && version === savedVersions.current.get(roundId);
     setEditors((previous) => ({
@@ -160,6 +163,22 @@ export function useRoundPredictions(
             loadError: false,
           },
         }));
+        // A refresh can confirm a save whose response was lost. Keep edits made after the read.
+        updateDrafts((current) => {
+          let next = current;
+          for (const match of matches) {
+            const draft = current[match.id];
+            if (!draft || draft !== observedDrafts[match.id]) continue;
+            if (
+              !matchesParticipants(draft, match) ||
+              !draftChanged(draft.score, currentSaved(saved[match.id], match))
+            ) {
+              if (next === current) next = { ...current };
+              delete next[match.id];
+            }
+          }
+          return next;
+        });
       })
       .catch((error: unknown) => {
         if (!canApply()) return;
@@ -175,7 +194,7 @@ export function useRoundPredictions(
         }));
       });
     return () => controller.abort();
-  }, [active, kickoffRefresh, matches, roundId]);
+  }, [active, kickoffRefresh, matches, otherEditorWriting, readDrafts, roundId, updateDrafts]);
 
   useEffect(() => {
     if (!active || outcomesCheckedAt === null || loading || loadError || saving) return;
@@ -188,20 +207,25 @@ export function useRoundPredictions(
 
   function updateDraft(match: FootballMatch, draft: PredictionDraft) {
     const matchId = match.id;
-    setEditors((previous) => {
-      const current = previous[roundId] ?? emptyEditor;
-      const drafts = { ...current.drafts };
+    updateDrafts((current) => {
+      const next = { ...current };
       if (
-        !draftChanged(draft, currentSaved(current.saved[matchId], match)) &&
-        !current.saving &&
-        !current.loading &&
-        !current.loadError
+        !draftChanged(draft, currentSaved(editor.saved[matchId], match)) &&
+        !draftStore.isWriting() &&
+        !editor.loading &&
+        !editor.loadError
       ) {
-        delete drafts[matchId];
+        delete next[matchId];
       } else {
-        drafts[matchId] = { score: draft, ...predictionParticipants(match) };
+        next[matchId] = { score: draft, ...predictionParticipants(match) };
       }
-      return { ...previous, [roundId]: { ...current, drafts, feedback: undefined } };
+      return next;
+    });
+    setEditors((previous) => {
+      const current = previous[roundId];
+      return current?.feedback
+        ? { ...previous, [roundId]: { ...current, feedback: undefined } }
+        : previous;
     });
   }
 
@@ -210,6 +234,10 @@ export function useRoundPredictions(
       return false;
     }
     pendingWrites.current.add(roundId);
+    if (!draftStore.beginWrite()) {
+      pendingWrites.current.delete(roundId);
+      return false;
+    }
     setEditors((previous) => ({
       ...previous,
       [roundId]: { ...previous[roundId], saving: true, withdrawing, feedback: undefined },
@@ -218,21 +246,21 @@ export function useRoundPredictions(
   }
 
   function resetDrafts() {
-    setEditors((previous) => {
-      const current = previous[roundId];
-      if (!active || !current?.clock || current.saving || current.loading || current.loadError) {
-        return previous;
-      }
-      const currentTime = serverTimeNow(current.clock);
-      const drafts = { ...current.drafts };
+    if (!active || !editor.clock || draftStore.isWriting() || editor.loading || editor.loadError) {
+      return;
+    }
+    const currentTime = serverTimeNow(editor.clock);
+    updateDrafts((current) => {
+      const next = { ...current };
       for (const match of matches) {
-        if (editableMatch(current, match, currentTime)) delete drafts[match.id];
+        if (editableMatch(editor, match, currentTime)) delete next[match.id];
       }
-      return {
-        ...previous,
-        [roundId]: { ...current, drafts, feedback: { kind: "drafts-reset" } },
-      };
+      return next;
     });
+    setEditors((previous) => ({
+      ...previous,
+      [roundId]: { ...previous[roundId], feedback: { kind: "drafts-reset" } },
+    }));
   }
 
   function refreshAfterUnknownWrite(
@@ -276,17 +304,6 @@ export function useRoundPredictions(
       savedVersions.current.set(roundId, (savedVersions.current.get(roundId) ?? 0) + 1);
       setEditors((previous) => {
         const current = previous[roundId];
-        const drafts = { ...current.drafts };
-        for (const [id, score] of Object.entries(saved)) {
-          const draft = drafts[id];
-          if (
-            draft &&
-            draft.homeTeamId === score.homeTeamId &&
-            draft.awayTeamId === score.awayTeamId &&
-            !draftChanged(draft.score, score)
-          )
-            delete drafts[id];
-        }
         const rejected = { ...current.rejected };
         for (const { matchId, reason } of result.rejected) {
           const match = matches.find(({ id }) => id === matchId);
@@ -301,7 +318,6 @@ export function useRoundPredictions(
           ...previous,
           [roundId]: {
             ...current,
-            drafts,
             saved: { ...current.saved, ...saved },
             rejected,
             clock,
@@ -316,6 +332,22 @@ export function useRoundPredictions(
           },
         };
       });
+      updateDrafts((current) => {
+        let next = current;
+        for (const [id, score] of Object.entries(saved)) {
+          const draft = current[id];
+          if (
+            draft &&
+            draft.homeTeamId === score.homeTeamId &&
+            draft.awayTeamId === score.awayTeamId &&
+            !draftChanged(draft.score, score)
+          ) {
+            if (next === current) next = { ...current };
+            delete next[id];
+          }
+        }
+        return next;
+      });
       if (
         result.rejected.some(({ reason }) => reason === PredictionWriteStatus.ParticipantsChanged)
       ) {
@@ -325,6 +357,7 @@ export function useRoundPredictions(
       refreshAfterUnknownWrite(error, "save");
     } finally {
       pendingWrites.current.delete(roundId);
+      draftStore.finishWrite();
     }
   }
 
@@ -353,14 +386,10 @@ export function useRoundPredictions(
       setEditors((previous) => {
         const current = previous[roundId];
         const saved = { ...current.saved };
-        const drafts = { ...current.drafts };
         const rejected = { ...current.rejected };
         let withdrawn = 0;
         for (const { matchId, status } of results) {
           if (status === PredictionWriteStatus.Withdrawn) {
-            if (drafts[matchId] && !draftChanged(drafts[matchId].score, saved[matchId])) {
-              delete drafts[matchId];
-            }
             delete saved[matchId];
             delete rejected[matchId];
             withdrawn += 1;
@@ -384,7 +413,6 @@ export function useRoundPredictions(
           [roundId]: {
             ...current,
             saved,
-            drafts,
             rejected,
             clock,
             loading: false,
@@ -395,10 +423,29 @@ export function useRoundPredictions(
           },
         };
       });
+      updateDrafts((current) => {
+        let next = current;
+        for (const { matchId, status } of results) {
+          const draft = current[matchId];
+          const match = matchById.get(matchId);
+          if (
+            status === PredictionWriteStatus.Withdrawn &&
+            draft &&
+            match &&
+            matchesParticipants(draft, match) &&
+            !draftChanged(draft.score, editor.saved[matchId])
+          ) {
+            if (next === current) next = { ...current };
+            delete next[matchId];
+          }
+        }
+        return next;
+      });
     } catch (error) {
       refreshAfterUnknownWrite(error, batch ? "batch-withdraw" : "withdraw");
     } finally {
       pendingWrites.current.delete(roundId);
+      draftStore.finishWrite();
     }
   }
 
@@ -408,7 +455,7 @@ export function useRoundPredictions(
     entry: (match: FootballMatch) => {
       const stored = editor.saved[match.id];
       const saved = currentSaved(stored, match);
-      const draft = editor.drafts[match.id];
+      const draft = drafts[match.id];
       return {
         saved,
         previous: saved ? undefined : stored,

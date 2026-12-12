@@ -6,6 +6,7 @@ export const predictionCopy = {
   selectRound: "Wybierz rundę",
   loadingRounds: "Wczytuję rundy…",
   closed: "Typowanie zamknięte",
+  matchDetails: "Szczegóły meczu",
   noPick: "Brak typu",
   matchUnavailable: "Mecz nie należy już do tej rundy.",
   participantsChanged: "Zmieniono drużyny w tym meczu. Typ wymaga ponownego wpisania.",

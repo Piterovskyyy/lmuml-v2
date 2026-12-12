@@ -1,10 +1,8 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { ArrowRight, ChartNoAxesColumn } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
 import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { HomeCompetitionPreview } from "./components/HomeCompetitionPreview";
 import { HomeGameOverview } from "./components/HomeGameOverview";
+import { HomeIntro } from "./components/HomeIntro";
 import { HomeRoundPredictions } from "./components/HomeRoundPredictions";
 import { HomeRoundRecap } from "./components/HomeRoundRecap";
 import "./home.css";
@@ -31,28 +29,13 @@ export function HomePage({
       aria-labelledby="home-title"
     >
       <div className="home-hero">
-        <div className="home-intro">
-          <h1 id="home-title">
-            Wieczór <span>meczowy.</span>
-          </h1>
-          <p>Typuj wyniki ze znajomymi i sprawdź, kto najlepiej przewiduje mecze.</p>
-          <div className="home-intro-actions">
-            <Button asChild>
-              <a href={PLAYER_PAGES[AppPage.Competitions].href}>
-                {PLAYER_PAGES[AppPage.Competitions].label} <ArrowRight aria-hidden="true" />
-              </a>
-            </Button>
-            <Button asChild variant="outline">
-              <a href={PLAYER_PAGES[AppPage.Statistics].href}>
-                <ChartNoAxesColumn aria-hidden="true" /> {PLAYER_PAGES[AppPage.Statistics].label}
-              </a>
-            </Button>
-          </div>
-        </div>
         {seasonCode ? (
           <HomeRoundPredictions key={seasonCode} seasonCode={seasonCode} session={session} />
         ) : (
-          seasonFallback
+          <>
+            <HomeIntro />
+            {seasonFallback}
+          </>
         )}
       </div>
       {seasonCode && (

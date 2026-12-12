@@ -1,0 +1,112 @@
+.next-goal-preview {
+  min-width: 0;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.625rem;
+  background: var(--surface-tint);
+}
+
+.next-goal-preview > summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  gap: 0.55rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: inherit;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.next-goal-preview > summary::-webkit-details-marker {
+  display: none;
+}
+
+.next-goal-preview > summary:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.next-goal-preview > summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.next-goal-preview > summary > svg {
+  flex: none;
+  color: var(--primary);
+}
+
+.next-goal-preview > summary > svg:last-child {
+  margin-inline-start: auto;
+}
+
+.next-goal-preview[open] > summary > svg:last-child {
+  rotate: 180deg;
+}
+
+.next-goal-content {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0 0.75rem 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.next-goal-scenarios {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+  gap: 0.5rem;
+}
+
+.next-goal-scenario {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
+.next-goal-team {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.next-goal-scenario strong,
+.next-goal-score {
+  color: var(--foreground);
+  font-weight: 650;
+}
+
+.next-goal-score,
+.next-goal-points {
+  font-variant-numeric: tabular-nums;
+}
+
+.next-goal-points {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+}
+
+.next-goal-points > strong {
+  font-size: 1rem;
+}
+
+.next-goal-change {
+  font-weight: 600;
+}
+
+.next-goal-change[data-change="1"] {
+  color: var(--success);
+}
+
+.next-goal-change[data-change="-1"] {
+  color: var(--destructive);
+}

@@ -161,8 +161,13 @@ export function App() {
             <div data-page={page} id={MAIN_CONTENT_ID}>
               {page === AppPage.Ranking ? (
                 <RankingPage seasonCode={seasonCode} navigation={rankingNavigation} />
-              ) : page === AppPage.PlayerPredictions ? (
-                <PlayersPredictionsPage seasonCode={seasonCode} navigation={rankingNavigation} />
+              ) : page === AppPage.PlayerPredictions || page === AppPage.PlayerDuel ? (
+                <PlayersPredictionsPage
+                  key={page}
+                  page={page}
+                  seasonCode={seasonCode}
+                  navigation={rankingNavigation}
+                />
               ) : (
                 <StatisticsPage
                   seasonCode={seasonCode}

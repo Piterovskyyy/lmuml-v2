@@ -44,7 +44,7 @@ final class PredictionLeaderboard {
     record Placement(int position, PlayerTotal player) {}
 
     record PlayerTotal(UUID playerId, String displayName, long points, int exactScores, int correctOutcomes,
-            int settledPredictions, long latestRoundPoints) {
+            int predictions, long latestRoundPoints) {
         static PlayerTotal from(UUID playerId, String displayName, PredictionScoring.Settlement result,
                 long latestRoundPoints) {
             return new PlayerTotal(playerId, displayName, result.points(), result.exactScore() ? 1 : 0,
@@ -53,7 +53,7 @@ final class PredictionLeaderboard {
 
         PlayerTotal add(PlayerTotal other) {
             return new PlayerTotal(playerId, displayName, points + other.points, exactScores + other.exactScores,
-                    correctOutcomes + other.correctOutcomes, settledPredictions + other.settledPredictions,
+                    correctOutcomes + other.correctOutcomes, predictions + other.predictions,
                     latestRoundPoints + other.latestRoundPoints);
         }
     }

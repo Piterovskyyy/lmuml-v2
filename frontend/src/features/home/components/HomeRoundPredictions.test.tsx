@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
 import type { PublishedRounds } from "@/features/predictions/api/published-rounds";
 import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
+import { PublishedPredictionsPage } from "@/features/predictions/components/PublishedPredictionsPage";
 import { HomeRoundPredictions } from "./HomeRoundPredictions";
 
 const seasonCode = "sample-2026";
@@ -144,9 +145,9 @@ it("opens multiple match days and saves the completed edits in one request for t
   try {
     render(<QuickPicksWithSession />);
 
-    const toggle = await screen.findByRole("button", { name: "Typuj rundę" });
+    const toggle = await screen.findByRole("button", { name: "Uzupełnij typy · zostało 1" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("Mecze do typowania:")).toHaveTextContent("Mecze do typowania: 2");
+    expect(screen.getByText("Otwarte mecze:")).toHaveTextContent("Otwarte mecze: 2");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 
     fireEvent.click(toggle);
@@ -172,7 +173,7 @@ it("opens multiple match days and saves the completed edits in one request for t
     fireEvent.click(screen.getByRole("button", { name: "Zwiń panel typowania" }));
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(toggle).toHaveFocus();
-    fireEvent.click(screen.getByRole("button", { name: "Typuj rundę" }));
+    fireEvent.click(screen.getByRole("button", { name: "Uzupełnij typy · zostało 1" }));
     expect(await screen.findByRole("textbox", { name: /^Gole: Arsenal/ })).toHaveValue("3");
 
     fireEvent.change(screen.getByRole("textbox", { name: /^Gole: Barcelona/ }), {
@@ -195,7 +196,10 @@ it("opens multiple match days and saves the completed edits in one request for t
       ],
     ]);
     expect(screen.getAllByText("Typ zapisany")).toHaveLength(2);
-    expect(screen.getByRole("link", { name: "Moje typy" })).toHaveAttribute("href", "#typy");
+    expect(screen.getByRole("link", { name: "Moje typy" })).toHaveAttribute(
+      "href",
+      `#typy?round=${roundId}`,
+    );
   } finally {
     vi.unstubAllGlobals();
   }
@@ -205,7 +209,7 @@ it("keeps unsaved scores in the missing filter and clears the count only after s
   const fetchMock = serveQuickPicks();
   try {
     render(<QuickPicksWithSession />);
-    fireEvent.click(await screen.findByRole("button", { name: "Typuj rundę" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Uzupełnij typy · zostało 1" }));
     const filter = await screen.findByRole("button", { name: "Do uzupełnienia (1)" });
     const form = within(screen.getByRole("form", { name: "Typy w kolejce" }));
     expect(form.getByText("Zapisane typy")).toHaveTextContent("1 z 2");
@@ -243,18 +247,18 @@ it("advances the closest round at kickoff and preserves unsaved picks in the ope
   try {
     await act(async () => render(<QuickPicksWithSession />));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Typuj rundę" }));
+      fireEvent.click(screen.getByRole("button", { name: "Uzupełnij typy · zostało 1" }));
     });
     const barcelonaGoals = screen.getByRole("textbox", { name: /^Gole: Barcelona/ });
     fireEvent.change(barcelonaGoals, { target: { value: "4" } });
 
     await act(async () => vi.advanceTimersByTimeAsync(30 * 60_000 - 1));
     expect(screen.getByText("Runda 1")).toBeVisible();
-    expect(screen.getByText("Mecze do typowania:")).toHaveTextContent("Mecze do typowania: 2");
+    expect(screen.getByText("Otwarte mecze:")).toHaveTextContent("Otwarte mecze: 2");
 
     await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(screen.getByText("Runda 2")).toBeVisible();
-    expect(screen.getByText("Mecze do typowania:")).toHaveTextContent("Mecze do typowania: 1");
+    expect(screen.getByText("Otwarte mecze:")).toHaveTextContent("Otwarte mecze: 1");
     expect(screen.getByRole("heading", { name: "Typy w rundzie 1" })).toBeVisible();
     expect(barcelonaGoals).toHaveValue("4");
 
@@ -269,4 +273,20 @@ it("advances the closest round at kickoff and preserves unsaved picks in the ope
     vi.useRealTimers();
     vi.unstubAllGlobals();
   }
+});
+
+it("keeps the same open round and draft when moving from Start to My Picks", async () => {
+  serveQuickPicks();
+  const home = render(<QuickPicksWithSession />);
+  fireEvent.click(await screen.findByRole("button", { name: "Uzupełnij typy · zostało 1" }));
+  fireEvent.change(screen.getByRole("textbox", { name: /^Gole: Barcelona/ }), {
+    target: { value: "3" },
+  });
+  home.unmount();
+
+  render(<PublishedPredictionsPage seasonCode={seasonCode} />);
+  expect(await screen.findByRole("combobox", { name: "Wybierz rundę" })).toHaveValue(roundId);
+  const draft = await screen.findByRole("textbox", { name: /^Gole: Barcelona/ });
+  expect(draft).toHaveValue("3");
+  expect(screen.getByText("Niezapisane zmiany: 1")).toBeVisible();
 });

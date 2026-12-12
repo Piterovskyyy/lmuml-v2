@@ -15,28 +15,8 @@ import {
 import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchDayFilter } from "@/features/matches/model/use-match-day-filter";
 import type { PlayersPredictions } from "../api/players-predictions";
-import { canRevealPrediction } from "@/features/predictions/model/prediction-availability";
+import { countRevealedOutcomes } from "../model/outcome-counts";
 import "./match-prediction-distributions.css";
-
-function countRevealedOutcomes(matches: readonly FootballMatch[], data: PlayersPredictions) {
-  const byMatch = new Map<string, PredictionOutcomeCounts>();
-  for (const match of matches) {
-    if (canRevealPrediction(match, data.serverNow)) {
-      byMatch.set(match.id, { home: 0, draw: 0, away: 0 });
-    }
-  }
-  for (const player of data.players) {
-    for (const prediction of player.predictions) {
-      const counts = byMatch.get(prediction.matchId);
-      if (!counts) continue;
-      const { homeGoals, awayGoals } = prediction;
-      if (homeGoals > awayGoals) counts.home += 1;
-      else if (homeGoals < awayGoals) counts.away += 1;
-      else counts.draw += 1;
-    }
-  }
-  return byMatch;
-}
 
 function hiddenMessage(match: FootballMatch) {
   if (match.status.state === MatchState.Cancelled || match.status.state === MatchState.Unknown) {

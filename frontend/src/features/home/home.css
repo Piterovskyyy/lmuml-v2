@@ -49,6 +49,10 @@
   margin-top: 1.35rem;
 }
 
+.home-intro-actions > .ui-button {
+  min-block-size: 2.75rem;
+}
+
 .home-round-summary {
   position: relative;
   min-width: 0;
@@ -195,9 +199,5 @@
   .home-round-editor .prediction-save-bar {
     display: grid;
     gap: 0.4rem;
-  }
-
-  .home-round-editor .prediction-save-bar > .ui-button {
-    justify-self: start;
   }
 }

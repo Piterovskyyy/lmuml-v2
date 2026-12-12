@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { FinishType, MatchState } from "@/features/matches/model/match-status";
 import type { PublishedRounds } from "@/features/predictions/api/published-rounds";
+import { AppPage } from "@/lib/player-routes";
 import type { PlayersPredictions } from "./api/players-predictions";
 import { PlayersPredictionsPage } from "./PlayersPredictionsPage";
 
@@ -131,7 +132,10 @@ function installFetch(
   return fetchMock;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
 
 it("shows per-match picks and points, hidden future picks and the current player", async () => {
   installFetch();
@@ -234,6 +238,76 @@ it("compares revealed picks by match without applying the player filter or fetch
   expect(screen.queryByRole("button", { name: /Bartek/ })).not.toBeInTheDocument();
 });
 
+it("opens the model comparison using forecasts and picks already loaded for the round", async () => {
+  const season = structuredClone(rounds);
+  season.rounds[0].modelForecasts = [
+    { matchId: matchId(1), capturedAt: "2030-01-09T10:00:00Z", home: 25, draw: 25, away: 50 },
+  ];
+  const picks = structuredClone(predictions);
+  picks.players[1].predictions[0] = {
+    matchId: matchId(1),
+    homeGoals: 2,
+    awayGoals: 0,
+    points: 9,
+  };
+  const fetchMock = vi.fn(async (path: string) =>
+    Response.json(path === roundsEndpoint ? season : picks),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PlayersPredictionsPage seasonCode={seasonCode} />);
+
+  const tab = await screen.findByRole("button", { name: "Gracze kontra model" });
+  fireEvent.click(tab);
+  expect(tab).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("region", { name: "Trafione rozstrzygnięcia" })).toBeVisible();
+  expect(screen.getByRole("article", { name: "Gospodarze 1 — Goście 1" })).toBeVisible();
+  expect(
+    screen.queryByRole("article", { name: "Gospodarze 2 — Goście 2" }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([roundsEndpoint, endpoint(roundId)]);
+});
+
+it("opens a personal model comparison and changes its common sample when selecting another player", async () => {
+  const href = `/#typy-graczy?round=${roundId}&view=model-comparison&scope=mine`;
+  window.history.replaceState(null, "", href);
+  const season = structuredClone(rounds);
+  season.rounds[0].matches[1] = match(2);
+  season.rounds[0].modelForecasts = [
+    { matchId: matchId(1), capturedAt: "2030-01-09T10:00:00Z", home: 50, draw: 25, away: 25 },
+    { matchId: matchId(2), capturedAt: "2030-01-09T10:00:00Z", home: 25, draw: 25, away: 50 },
+  ];
+  const picks = structuredClone(predictions);
+  picks.players[0].predictions = [{ matchId: matchId(1), homeGoals: 1, awayGoals: 0, points: 8 }];
+  picks.players[1].predictions = [
+    { matchId: matchId(1), homeGoals: 1, awayGoals: 1, points: 4 },
+    { matchId: matchId(2), homeGoals: 2, awayGoals: 0, points: 9 },
+  ];
+  const fetchMock = vi.fn(async (path: string) =>
+    Response.json(path === roundsEndpoint ? season : picks),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PlayersPredictionsPage seasonCode={seasonCode} />);
+
+  const selector = await screen.findByRole("combobox", { name: "Czyje typy porównać?" });
+  const summary = within(screen.getByRole("region", { name: "Trafione rozstrzygnięcia" }));
+  expect(selector).toHaveValue(playerId);
+  expect(summary.getByText("Ty")).toBeVisible();
+  expect(summary.getAllByText("1 / 1")).toHaveLength(2);
+  const firstMatch = within(screen.getByRole("article", { name: "Gospodarze 1 — Goście 1" }));
+  expect(firstMatch.getByText("Twój typ")).toBeVisible();
+  expect(firstMatch.getByText("1 : 0")).toBeVisible();
+  expect(
+    within(screen.getByRole("article", { name: "Gospodarze 2 — Goście 2" })).getByText("Brak typu"),
+  ).toBeVisible();
+
+  fireEvent.change(selector, { target: { value: picks.players[1].id } });
+  expect(summary.getByText("Bartek")).toBeVisible();
+  expect(summary.getAllByText("1 / 2")).toHaveLength(2);
+  expect(firstMatch.getByText("1 : 1")).toBeVisible();
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([roundsEndpoint, endpoint(roundId)]);
+});
+
 it("loads the selected round and ignores a response from a superseded selection", async () => {
   let finishPrevious!: (response: Response) => void;
   const previousResponse = new Promise<Response>((resolve) => {
@@ -258,6 +332,94 @@ it("loads the selected round and ignores a response from a superseded selection"
   });
   expect(select).toHaveValue(roundId);
   expect(screen.getByRole("button", { name: /Żółw z trybun/ })).toBeInTheDocument();
+});
+
+it("opens a linked duel round and compares two players using that round's data", async () => {
+  window.history.replaceState(null, "", `/#pojedynek?round=${previousRoundId}`);
+  const previous = {
+    ...predictions,
+    roundId: previousRoundId,
+    players: predictions.players.map((player) => ({
+      ...player,
+      predictions: [{ ...player.predictions[0], matchId: matchId(10) }],
+    })),
+  };
+  const fetchMock = installFetch(async (path) =>
+    Response.json(path === endpoint(previousRoundId) ? previous : predictions),
+  );
+  render(<PlayersPredictionsPage seasonCode={seasonCode} page={AppPage.PlayerDuel} />);
+
+  const left = await screen.findByRole("combobox", { name: "Pierwszy gracz" });
+  const right = screen.getByRole("combobox", { name: "Drugi gracz" });
+  expect(left).toHaveValue(playerId);
+  expect(right).toHaveValue(predictions.players[1].id);
+  expect(screen.getByRole("heading", { name: /Gospodarze 10.*Goście 10/ })).toBeVisible();
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+    roundsEndpoint,
+    endpoint(previousRoundId),
+  ]);
+  expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Wybierz rundę" }), {
+    target: { value: roundId },
+  });
+  expect(window.location.hash).toBe(`#pojedynek?round=${roundId}`);
+  expect(await screen.findByRole("heading", { name: /Gospodarze 1.*Goście 1/ })).toBeVisible();
+  expect(
+    screen.queryByRole("heading", { name: /Gospodarze 10.*Goście 10/ }),
+  ).not.toBeInTheDocument();
+});
+
+it("compares four distinct players, shows tied leaders and returns to a duel after removing players", async () => {
+  const thirdId = "70000000-0000-4000-8000-000000000003";
+  const fourthId = "70000000-0000-4000-8000-000000000004";
+  const response = structuredClone(predictions);
+  response.players.push(
+    {
+      id: thirdId,
+      displayName: "Celina",
+      isCurrentPlayer: false,
+      predictions: [{ matchId: matchId(1), homeGoals: 1, awayGoals: 0, points: 9 }],
+    },
+    {
+      id: fourthId,
+      displayName: "Daniel",
+      isCurrentPlayer: false,
+      predictions: [
+        { matchId: matchId(2), homeGoals: 1, awayGoals: 0, points: null, provisionalPoints: 5 },
+      ],
+    },
+  );
+  const fetchMock = installFetch(async () => Response.json(response));
+  render(<PlayersPredictionsPage seasonCode={seasonCode} page={AppPage.PlayerDuel} />);
+
+  const addPlayer = await screen.findByRole("combobox", { name: "Dodaj gracza" });
+  expect(within(addPlayer).queryByRole("option", { name: "Bartek" })).not.toBeInTheDocument();
+  fireEvent.change(addPlayer, { target: { value: thirdId } });
+  const players = screen.getByRole("list", { name: "Wybrani gracze" });
+  expect(within(players).getAllByRole("listitem")).toHaveLength(3);
+  fireEvent.change(addPlayer, { target: { value: fourthId } });
+  expect(within(players).getAllByRole("listitem")).toHaveLength(4);
+  expect(within(players).getByRole("button", { name: "Usuń z porównania Daniel" })).toHaveFocus();
+  expect(addPlayer).toBeDisabled();
+  expect(screen.getByRole("heading", { name: "Wyniki porównania" })).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Remis na prowadzeniu Żółw z trybun i Celina",
+  );
+  expect(screen.getByText("12 pkt między skrajnymi wynikami")).toBeVisible();
+  expect(screen.getByText("5 pkt", { selector: "strong" })).toHaveTextContent("5 pkt na żywo");
+  expect(screen.getAllByText("Brak typu")).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole("button", { name: "Usuń z porównania Celina" }));
+  expect(within(players).getByRole("button", { name: "Usuń z porównania Daniel" })).toHaveFocus();
+  expect(addPlayer).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Usuń z porównania Żółw z trybun" }));
+  expect(screen.getByRole("combobox", { name: "Pierwszy gracz" })).toHaveValue(
+    predictions.players[1].id,
+  );
+  expect(screen.getByRole("heading", { name: "Wynik pojedynku" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Usuń z porównania/ })).not.toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
 it("clears displayed picks when the server denies a refresh", async () => {

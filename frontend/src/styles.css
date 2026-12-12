@@ -222,6 +222,12 @@ input,
   background: var(--surface-tint);
   padding-inline: 1rem;
   gap: 0.55rem;
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
+}
+.settings-trigger[data-comfort-active] {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
 }
 [data-page] main:focus {
   outline: none;

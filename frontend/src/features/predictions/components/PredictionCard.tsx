@@ -8,6 +8,8 @@ import { TeamCrest } from "@/components/football/TeamCrest";
 import { Input } from "@/components/ui/input";
 import { formatKickoffTime } from "@/features/matches/model/match-presentation";
 import { cn } from "@/lib/utils";
+import type { NextGoalScenario } from "../api/prediction-contract";
+import type { MatchPreviewSummary } from "../api/published-rounds";
 import { predictionCopy } from "../model/prediction-copy";
 import {
   draftChanged,
@@ -19,6 +21,8 @@ import {
   type PredictionEntry,
   type PredictionScore,
 } from "../model/prediction-score";
+import { PredictionTeamContext } from "./PredictionTeamContext";
+import { NextGoalPreview } from "./NextGoalPreview";
 
 type CardTeam = { name: string; logoUrl: string | null };
 
@@ -41,10 +45,12 @@ export function PredictionCard({
   editable,
   entry,
   outcomeCounts,
+  previewSummary,
   onChange,
   savedLabel = "Typ zapisany",
   points,
   provisionalPoints,
+  nextGoal,
   rejection,
   actions,
 }: {
@@ -52,10 +58,12 @@ export function PredictionCard({
   editable: boolean;
   entry: PredictionEntry;
   outcomeCounts?: PredictionOutcomeCounts;
+  previewSummary?: MatchPreviewSummary;
   onChange: (draft: PredictionDraft) => void;
   savedLabel?: string;
   points?: number | null;
   provisionalPoints?: number;
+  nextGoal?: NextGoalScenario;
   rejection?: string;
   actions?: ReactNode;
 }) {
@@ -73,13 +81,18 @@ export function PredictionCard({
   const time = formatKickoffTime(match.kickoffAt);
   const label = `${match.homeTeam.name} — ${match.awayTeam.name}`;
   const hintId = `${match.id}-hint`;
+  const preview = editable ? previewSummary : undefined;
 
   function change(side: keyof PredictionDraft, value: string) {
     if (isPredictionGoalDraft(value)) onChange({ ...entry.draft, [side]: value });
   }
 
   return (
-    <article className={cn("prediction-card", !editable && "prediction-locked")} aria-label={label}>
+    <article
+      className={cn("prediction-card", !editable && "prediction-locked")}
+      data-prediction-match={match.id}
+      aria-label={label}
+    >
       <div className="prediction-card-content">
         <div className="prediction-meta">
           <div className="prediction-meta-context">
@@ -94,7 +107,12 @@ export function PredictionCard({
         </div>
         <div className="prediction-matchup">
           <div className="prediction-team prediction-home">
-            <span>{match.homeTeam.name}</span>
+            <div className="prediction-team-label">
+              <span>{match.homeTeam.name}</span>
+              {preview && (
+                <PredictionTeamContext name={match.homeTeam.name} summary={preview.home} />
+              )}
+            </div>
             <TeamCrest name={match.homeTeam.name} logoUrl={match.homeTeam.logoUrl} />
           </div>
           <div className="prediction-score">
@@ -148,11 +166,24 @@ export function PredictionCard({
           </div>
           <div className="prediction-team prediction-away">
             <TeamCrest name={match.awayTeam.name} logoUrl={match.awayTeam.logoUrl} />
-            <span>{match.awayTeam.name}</span>
+            <div className="prediction-team-label">
+              <span>{match.awayTeam.name}</span>
+              {preview && (
+                <PredictionTeamContext name={match.awayTeam.name} summary={preview.away} />
+              )}
+            </div>
           </div>
         </div>
         {outcomeCounts && (
           <PredictionOutcomeBar counts={outcomeCounts} label="Jak typowali gracze" />
+        )}
+        {nextGoal && provisionalPoints !== undefined && (
+          <NextGoalPreview
+            nextGoal={nextGoal}
+            currentPoints={provisionalPoints}
+            homeTeam={match.homeTeam.name}
+            awayTeam={match.awayTeam.name}
+          />
         )}
         <div className="prediction-card-footer">
           <div className="prediction-feedback">

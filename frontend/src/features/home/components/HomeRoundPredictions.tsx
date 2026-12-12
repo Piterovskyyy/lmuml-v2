@@ -1,14 +1,18 @@
-import { AppPage, PLAYER_PAGES, predictionSignInHref } from "@/lib/player-routes";
+import { AppPage, predictionSignInHref, roundHash } from "@/lib/player-routes";
 import { commonCopy } from "@/lib/common-copy";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
-import { MatchState } from "@/features/matches/model/match-status";
 import type { PublishedRounds } from "@/features/predictions/api/published-rounds";
 import type { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
 import { PlayerRoundPredictions } from "@/features/predictions/components/PlayerRoundPredictions";
+import {
+  EMPTY_PREDICTION_ROUNDS,
+  useOpenPredictionRound,
+} from "@/features/predictions/model/use-open-prediction-round";
+import { HomeIntro } from "./HomeIntro";
 import "@/features/predictions/published-rounds.css";
 
 const quickPickCopy = {
@@ -18,8 +22,6 @@ const quickPickCopy = {
 } as const;
 
 type Round = PublishedRounds["rounds"][number];
-const EMPTY_ROUNDS: readonly Round[] = [];
-const MAX_TIMEOUT_MS = 2_147_483_647;
 
 const kickoffFormat = new Intl.DateTimeFormat("pl-PL", {
   timeZone: DISPLAY_TIME_ZONE,
@@ -30,61 +32,6 @@ const kickoffFormat = new Intl.DateTimeFormat("pl-PL", {
   minute: "2-digit",
 });
 
-function nextOpenRound(rounds: readonly Round[], now: number) {
-  let next: { round: Round; kickoff: number } | undefined;
-  for (const round of rounds) {
-    const open = round.matches.flatMap((match) => {
-      if (match.status.state !== MatchState.Scheduled || !match.kickoffAt) return [];
-      const kickoff = Date.parse(match.kickoffAt);
-      return kickoff > now ? [{ match, kickoff }] : [];
-    });
-    open.sort((a, b) => a.kickoff - b.kickoff);
-    const earliest = open[0];
-    if (earliest && (!next || earliest.kickoff < next.kickoff)) {
-      next = {
-        round: { ...round, matches: open.map(({ match }) => match) },
-        kickoff: earliest.kickoff,
-      };
-    }
-  }
-  return next;
-}
-
-function useNextOpenRound(rounds: readonly Round[]) {
-  const initial = useMemo(() => nextOpenRound(rounds, Date.now()), [rounds]);
-  const [snapshot, setSnapshot] = useState<{
-    rounds: readonly Round[];
-    next: ReturnType<typeof nextOpenRound>;
-  }>();
-
-  useEffect(() => {
-    let timer: number | undefined;
-
-    function update() {
-      window.clearTimeout(timer);
-      const now = Date.now();
-      const next = nextOpenRound(rounds, now);
-      setSnapshot({ rounds, next });
-      if (next) {
-        timer = window.setTimeout(update, Math.min(MAX_TIMEOUT_MS, next.kickoff - now));
-      }
-    }
-
-    function onVisibilityChange() {
-      if (document.visibilityState === "visible") update();
-    }
-
-    update();
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [rounds]);
-
-  return snapshot?.rounds === rounds ? snapshot.next : initial;
-}
-
 export function HomeRoundPredictions({
   seasonCode,
   session,
@@ -93,7 +40,7 @@ export function HomeRoundPredictions({
   session: ReturnType<typeof usePredictionSession>;
 }) {
   const { data, loading, failed, reload } = usePublishedRounds(seasonCode);
-  const next = useNextOpenRound(data?.rounds ?? EMPTY_ROUNDS);
+  const { next } = useOpenPredictionRound(data?.rounds ?? EMPTY_PREDICTION_ROUNDS);
   const round = next?.round;
   const { state, player, refresh } = session;
   const id = useId();
@@ -102,22 +49,38 @@ export function HomeRoundPredictions({
   const toggle = useRef<HTMLButtonElement>(null);
   const predictionsLink = useRef<HTMLAnchorElement>(null);
   // The summary advances at kickoff while the open editor stays on the chosen round.
-  const [editor, setEditor] = useState<{ round: Round; expanded: boolean }>();
-  const openedRound = editor?.round;
+  const [openedRound, setOpenedRound] = useState<Round>();
+  const [progress, setProgress] = useState<{
+    playerId: string;
+    roundId: string;
+    count: number | null;
+  }>();
   const refreshedRound = data?.rounds.find(({ id }) => id === openedRound?.id);
   const editorRound = useMemo(() => {
-    if (!openedRound || !refreshedRound) return openedRound;
+    if (!openedRound) return round;
+    if (openedRound === round || !refreshedRound) return openedRound;
     const openedMatches = new Set(openedRound.matches.map(({ id }) => id));
     return {
       ...refreshedRound,
       matches: refreshedRound.matches.filter(({ id }) => openedMatches.has(id)),
     };
-  }, [openedRound, refreshedRound]);
-  const expanded = Boolean(editor?.expanded && player);
-  const editorActive = expanded && state.status === "ready";
+  }, [openedRound, refreshedRound, round]);
+  const playerId = player?.player.id;
+  const expanded = Boolean(openedRound && playerId);
+  const editorActive = Boolean(editorRound && playerId && state.status === "ready");
+  const missingCount =
+    progress && progress.playerId === playerId && progress.roundId === round?.id
+      ? progress.count
+      : null;
+  const changeProgress = useCallback(
+    (roundId: string, count: number | null) => {
+      if (playerId) setProgress({ playerId, roundId, count });
+    },
+    [playerId],
+  );
 
   function collapseEditor() {
-    setEditor((previous) => previous && { ...previous, expanded: false });
+    setOpenedRound(undefined);
     (round ? toggle.current : predictionsLink.current)?.focus();
   }
 
@@ -128,8 +91,29 @@ export function HomeRoundPredictions({
     }
   }, [expanded]);
 
+  const canOpenEditor = (round || expanded) && player && (state.status === "ready" || expanded);
+  const primaryAction = canOpenEditor ? (
+    <Button
+      ref={toggle}
+      type="button"
+      aria-expanded={expanded}
+      aria-controls={editorRound ? editorId : undefined}
+      onClick={() => (expanded ? collapseEditor() : setOpenedRound(round))}
+    >
+      {expanded
+        ? quickPickCopy.collapse
+        : missingCount === null
+          ? quickPickCopy.open
+          : missingCount === 0
+            ? "Zobacz swoje typy"
+            : `Uzupełnij typy · zostało ${missingCount}`}
+      <ChevronDown aria-hidden="true" />
+    </Button>
+  ) : undefined;
+
   return (
     <>
+      <HomeIntro primaryAction={primaryAction} />
       <section className="home-round-summary" aria-labelledby={`${id}-title`}>
         <header className="home-round-heading">
           <h2 id={`${id}-title`}>Najbliższa runda</h2>
@@ -138,7 +122,7 @@ export function HomeRoundPredictions({
         {next && (
           <div className="home-round-details">
             <p>
-              Mecze do typowania: <strong>{next.round.matches.length}</strong>
+              Otwarte mecze: <strong>{next.round.matches.length}</strong>
             </p>
             <p>
               Najbliższy termin{" "}
@@ -171,29 +155,16 @@ export function HomeRoundPredictions({
           </div>
         )}
         <div className="home-round-actions">
-          {(round || expanded) &&
-            (state.status === "ready" || expanded) &&
-            (player ? (
-              <Button
-                ref={toggle}
-                type="button"
-                aria-expanded={expanded}
-                aria-controls={editor ? editorId : undefined}
-                onClick={() => {
-                  if (expanded) collapseEditor();
-                  else if (round) setEditor({ round, expanded: true });
-                }}
-              >
-                {expanded ? quickPickCopy.collapse : quickPickCopy.open}
-                <ChevronDown aria-hidden="true" />
-              </Button>
-            ) : (
-              <Button asChild variant="outline">
-                <a href={predictionSignInHref(round?.id)}>{quickPickCopy.signIn}</a>
-              </Button>
-            ))}
+          {round && state.status === "ready" && !player && (
+            <Button asChild variant="outline">
+              <a href={predictionSignInHref(round?.id)}>{quickPickCopy.signIn}</a>
+            </Button>
+          )}
           <Button asChild variant="ghost">
-            <a ref={predictionsLink} href={PLAYER_PAGES[AppPage.Predictions].href}>
+            <a
+              ref={predictionsLink}
+              href={roundHash(AppPage.Predictions, openedRound?.id ?? round?.id)}
+            >
               Moje typy <ArrowRight aria-hidden="true" />
             </a>
           </Button>
@@ -238,12 +209,15 @@ export function HomeRoundPredictions({
           )}
           <PlayerRoundPredictions
             key={player.player.id}
+            playerId={player.player.id}
             round={editorRound}
             seasonCode={seasonCode}
             active={editorActive}
+            visible={expanded}
             csrfToken={player.csrfToken}
             refreshSession={refresh}
             refreshFixtures={reload}
+            onMissingCount={changeProgress}
           />
           <div className="home-round-editor-actions">
             <Button type="button" variant="outline" onClick={collapseEditor}>

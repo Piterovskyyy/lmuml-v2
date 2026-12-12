@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { RefreshCw, Trophy } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Activity, ListFilter, RefreshCw, Trophy } from "lucide-react";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,6 +64,9 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
   }, [invalidLink, roundId, throughId]);
   const scopeId = useId();
   const searchId = useId();
+  const filtersId = useId();
+  const liveSection = useRef<HTMLElement>(null);
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState(RankingSort.Points);
   const [attempt, setAttempt] = useState(0);
@@ -144,6 +147,9 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
     normalizedSearch(displayName).includes(searchTerm);
   const entries = state.data?.entries.filter(matchesSearch) ?? [];
   const liveEntries = state.data?.liveEntries ?? [];
+  const projectedEntries = state.data?.projectedEntries;
+  const showProjection = Boolean(projectedEntries?.length);
+  const hasLive = showProjection || liveEntries.length > 0;
 
   return (
     <main tabIndex={-1} className="ranking-page page-container" aria-labelledby="ranking-title">
@@ -155,12 +161,27 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
           <h1 id="ranking-title">{PLAYER_PAGES[AppPage.Ranking].label}</h1>
           {metadata && <p>{metadata.seasonName}</p>}
         </div>
-        <RankingScoringGuide />
       </header>
       {navigation}
       <section className="ranking-panel" aria-label="Klasyfikacja graczy">
+        <div className="ranking-quick-controls">
+          {metadata && (
+            <Button
+              type="button"
+              variant="outline"
+              className="ranking-filter-toggle"
+              aria-controls={filtersId}
+              aria-expanded={filtersExpanded}
+              onClick={() => setFiltersExpanded((previous) => !previous)}
+            >
+              <ListFilter aria-hidden="true" />
+              {searchTerm ? "Filtry · wyszukiwanie" : "Filtry rankingu"}
+            </Button>
+          )}
+          <RankingScoringGuide />
+        </div>
         {metadata && (
-          <>
+          <div className="ranking-filter-body" id={filtersId} data-expanded={filtersExpanded}>
             <div className="ranking-modes" role="group" aria-label="Klasyfikacja rankingu">
               {rankingSorts.map((mode) => (
                 <Button
@@ -211,7 +232,7 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
                 <RefreshCw aria-hidden="true" /> {commonCopy.refresh}
               </Button>
             </div>
-          </>
+          </div>
         )}
         {invalidLink && (
           <p className="ranking-status" role="status">
@@ -247,7 +268,24 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
         {state.data && (
           <>
             <div className="ranking-scope">
-              <h2 id="ranking-scope-heading">{scopeTitle}</h2>
+              <div className="ranking-scope-title">
+                <h2 id="ranking-scope-heading">{scopeTitle}</h2>
+                {hasLive && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      liveSection.current?.focus({ preventScroll: true });
+                      liveSection.current?.scrollIntoView?.({
+                        block: "start",
+                        behavior: "instant",
+                      });
+                    }}
+                  >
+                    <Activity aria-hidden="true" /> Na żywo
+                  </Button>
+                )}
+              </div>
               {cumulative && (
                 <p>
                   Suma punktów od początku sezonu do tej rundy, według aktualnych wyników meczów.
@@ -282,7 +320,14 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
                   : "Ranking pojawi się po rozliczeniu pierwszych typów."}
               </p>
             )}
-            {liveEntries.length > 0 && <LiveRanking entries={liveEntries.filter(matchesSearch)} />}
+            {hasLive && (
+              <LiveRanking
+                entries={liveEntries.filter(matchesSearch)}
+                projected={showProjection ? projectedEntries?.filter(matchesSearch) : undefined}
+                sort={sort}
+                sectionRef={liveSection}
+              />
+            )}
           </>
         )}
       </section>

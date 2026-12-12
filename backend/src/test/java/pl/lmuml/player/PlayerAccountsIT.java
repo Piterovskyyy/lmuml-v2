@@ -398,8 +398,11 @@ class PlayerAccountsIT {
 
         results.update("UPDATE lmuml.matches SET kickoff_at = statement_timestamp() - INTERVAL '1 hour' WHERE id = ?",
                 SECOND_MATCH);
+        var liveSecond = updatedSecond.withPoints(null, 10);
+        liveSecond.set("nextGoal",
+                JSON.valueToTree(Map.of("homeGoals", 3, "awayGoals", 0, "homePoints", 9, "awayPoints", 9)));
         assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
-                updatedFirst.withPoints(10), updatedSecond.withPoints(null, 10));
+                updatedFirst.withPoints(10), liveSecond);
 
         results.update("UPDATE lmuml.matches SET provider_status = 'AET' WHERE id = ?", SECOND_MATCH);
         assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
@@ -540,6 +543,15 @@ class PlayerAccountsIT {
         assertThat(season.path("liveEntries")).isEqualTo(expectedLive);
         assertThat(readRanking(mvc, get(RANKING).param("roundId", secondRound)).path("liveEntries"))
                 .isEqualTo(JSON.createArrayNode());
+        var projected = publicRanking.path("projectedEntries");
+        assertThat(projected).hasSize(8);
+        var liveOnly = projected.get(5);
+        assertThat(liveOnly.path("displayName").asString()).isEqualTo("Feliks");
+        assertThat(liveOnly.path("position").asInt()).isEqualTo(6);
+        assertThat(liveOnly.path("officialPosition").isNull()).isTrue();
+        assertThat(liveOnly.path("points").asInt()).isEqualTo(4);
+        assertThat(readRanking(mvc, get(RANKING).param("roundId", secondRound)).path("projectedEntries"))
+                .isEqualTo(JSON.createArrayNode());
         assertThat(season.path("seasonName").asString()).isEqualTo("Ranking 2026");
         assertThat(season.path("fixturesCapturedAt").asString()).isEqualTo("2026-11-25T19:00:00Z");
         assertThat(season.path("roundId").isNull()).isTrue();
@@ -594,6 +606,7 @@ class PlayerAccountsIT {
         mvc.perform(get(PLAYER + "/seasons/missing-season/ranking").session(browser)).andExpect(status().isNotFound());
 
         assertCumulativeRanking(mvc, browser, season, firstRound, secondRound, draftRound, otherSeasonRound);
+        assertProjectedRanking(database, mvc, browser, season.path("entries"));
 
         database.update("""
                 UPDATE lmuml.matches SET fulltime_home = 0, fulltime_away = 0 WHERE api_football_id = 49301
@@ -608,6 +621,43 @@ class PlayerAccountsIT {
                 new RankingEntry(7, "Daria", -3, 0, 0, 1, false, 0L));
         assertRankingDeltaRound(database, mvc, browser, firstRound, secondRound, draftRound);
         assertRankingRefreshKickoffs(database, mvc, browser, firstRound, secondRound);
+    }
+
+    private static void assertProjectedRanking(JdbcTemplate database, MockMvc mvc, MockHttpSession browser,
+            JsonNode officialEntries) throws Exception {
+        database.update("""
+                INSERT INTO lmuml.player_predictions (player_id, match_id, home_team_id, away_team_id,
+                    home_goals, away_goals)
+                SELECT p.id, m.id, m.home_team_id, m.away_team_id, score.goals, score.goals
+                FROM (VALUES ('ada.ranking@example.test', 1), ('hubert.ranking@example.test', 2)) score(email, goals)
+                JOIN lmuml.players p ON p.email = score.email
+                CROSS JOIN lmuml.matches m
+                WHERE m.api_football_id = 49304
+                """);
+        try {
+            var ranking = readRanking(mvc, get(RANKING).session(browser));
+            assertThat(ranking.path("entries")).isEqualTo(officialEntries);
+            assertThat(ranking.path("projectedEntries").get(0)).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
+                    "position", 1, "officialPosition", 1, "displayName", "Ada", "points", 26, "livePoints", 8,
+                    "livePredictions", 1, "exactScores", 1, "correctOutcomes", 3, "isCurrentPlayer", true)));
+
+            database.update("UPDATE lmuml.players SET display_name = 'Ada' WHERE email = 'hubert.ranking@example.test'");
+            var byExact = readRanking(mvc, get(RANKING).session(browser).param("sort", "EXACT_SCORES"))
+                    .path("projectedEntries");
+            assertThat(byExact.get(0)).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
+                    "position", 1, "officialPosition", 3, "displayName", "Ada", "points", 20, "livePoints", 10,
+                    "livePredictions", 1, "exactScores", 2, "correctOutcomes", 2, "isCurrentPlayer", false)));
+            assertThat(byExact.get(1).path("displayName").asString()).isEqualTo("Ada");
+            assertThat(byExact.get(1).path("isCurrentPlayer").asBoolean()).isTrue();
+        } finally {
+            database.update("UPDATE lmuml.players SET display_name = 'Hubert' WHERE email = 'hubert.ranking@example.test'");
+            database.update("""
+                    DELETE FROM lmuml.player_predictions
+                    WHERE match_id = (SELECT id FROM lmuml.matches WHERE api_football_id = 49304)
+                      AND player_id IN (SELECT id FROM lmuml.players
+                                        WHERE email IN ('ada.ranking@example.test', 'hubert.ranking@example.test'))
+                    """);
+        }
     }
 
     private static void assertCumulativeRanking(MockMvc mvc, MockHttpSession player, JsonNode season,
@@ -925,12 +975,16 @@ class PlayerAccountsIT {
         assertThat(guestBody.path("players")).allSatisfy(player ->
                 assertThat(player.path("isCurrentPlayer").asBoolean()).isFalse());
         assertThat(guestResponse.getContentAsString()).doesNotContain(viewerId.toString(), hiddenPlayer.toString(),
-                "@example.test", communityMatch(22).toString());
-        assertThat(readPredictions(mvc, browser, roundId).path("predictions")).anySatisfy(prediction -> {
-            assertThat(prediction.path("matchId").asString()).isEqualTo(communityMatch(2).toString());
-            assertThat(prediction.path("points").isNull()).isTrue();
-            assertThat(prediction.path("provisionalPoints").asInt()).isEqualTo(4);
-        });
+                "@example.test", communityMatch(22).toString(), "nextGoal");
+        var ownPredictions = readPredictions(mvc, browser, roundId).path("predictions");
+        assertThat(ownPredictions).filteredOn(prediction -> !prediction.path("nextGoal").isMissingNode())
+                .singleElement().satisfies(prediction -> {
+                    assertThat(prediction.path("matchId").asString()).isEqualTo(communityMatch(2).toString());
+                    assertThat(prediction.path("points").isNull()).isTrue();
+                    assertThat(prediction.path("provisionalPoints").asInt()).isEqualTo(4);
+                    assertThat(prediction.path("nextGoal")).isEqualTo(JSON.valueToTree(
+                            Map.of("homeGoals", 1, "awayGoals", 1, "homePoints", 10, "awayPoints", 3)));
+                });
 
         var response = mvc.perform(get(path).session(browser)).andExpect(status().isOk()).andReturn().getResponse();
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -1090,7 +1144,7 @@ class PlayerAccountsIT {
             return withPoints(points, null);
         }
 
-        JsonNode withPoints(Integer points, Integer provisionalPoints) {
+        ObjectNode withPoints(Integer points, Integer provisionalPoints) {
             return forFixture(new ScoredPrediction(matchId, homeGoals, awayGoals, points, provisionalPoints));
         }
 

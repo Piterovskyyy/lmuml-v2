@@ -63,19 +63,21 @@
   font-weight: 600;
 }
 
-.published-controls select {
-  min-width: 0;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 0.625rem;
-  background: var(--card);
-  color: var(--foreground);
+.published-round-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 1.25rem;
 }
 
 .published-round-title {
-  margin-bottom: 1.25rem;
   overflow-wrap: anywhere;
+}
+
+.published-model-link {
+  min-block-size: 2.75rem;
 }
 
 .published-round-title,
@@ -135,6 +137,45 @@
   font-size: 0.875rem;
 }
 
+.prediction-save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.prediction-save-actions .ui-button {
+  min-height: 2.75rem;
+}
+
+@media (max-width: 46rem) {
+  .published-prediction-form .prediction-save-bar {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 25rem) {
+  .prediction-save-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .prediction-save-actions .ui-button {
+    padding-inline: 0.375rem;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .prediction-save-actions .ui-button:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .prediction-save-actions .ui-button > svg {
+    display: none;
+  }
+}
+
 .published-prediction-form .prediction-card-footer {
   flex-wrap: wrap;
 }
@@ -149,13 +190,44 @@
 
 .prediction-card-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 0.375rem;
   margin-inline-start: auto;
+  max-inline-size: 100%;
+}
+
+.prediction-card-details {
+  min-block-size: 2.75rem;
+}
+
+.prediction-form-legend {
+  margin-block: 0 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.5;
 }
 
 @media (max-width: 380px) {
   .published-prediction-form .prediction-feedback {
     flex-basis: auto;
+  }
+
+  .prediction-card-actions:has(> button + button) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    margin-inline-start: 0;
+  }
+
+  .prediction-card-actions:has(> button + button) > button {
+    min-width: 0;
+    height: auto;
+    min-height: 2.75rem;
+    gap: 0.3rem;
+    padding-inline: 0.45rem;
+    line-height: 1.2;
+    white-space: normal;
   }
 }

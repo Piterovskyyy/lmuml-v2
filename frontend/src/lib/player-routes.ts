@@ -2,6 +2,7 @@ export enum AppPage {
   Home = "start",
   Predictions = "typy",
   PlayerPredictions = "typy-graczy",
+  PlayerDuel = "pojedynek",
   Competitions = "mecze",
   Ranking = "ranking",
   Statistics = "statystyki",
@@ -15,6 +16,12 @@ export enum CompetitionView {
   Bracket = "bracket",
 }
 
+export enum PlayersPredictionsView {
+  Players = "players",
+  Matches = "matches",
+  ModelComparison = "model-comparison",
+}
+
 export const COMPETITION_HREFS = {
   [CompetitionView.Overview]: "#rozgrywki",
   [CompetitionView.Fixtures]: "#mecze",
@@ -26,6 +33,7 @@ export const PLAYER_PAGES = {
   [AppPage.Home]: { href: "#start", label: "Start" },
   [AppPage.Predictions]: { href: "#typy", label: "Moje typy" },
   [AppPage.PlayerPredictions]: { href: "#typy-graczy", label: "Typy graczy" },
+  [AppPage.PlayerDuel]: { href: "#pojedynek", label: "Pojedynek" },
   [AppPage.Competitions]: { href: COMPETITION_HREFS[CompetitionView.Overview], label: "Rozgrywki" },
   [AppPage.Ranking]: { href: "#ranking", label: "Ranking" },
   [AppPage.Statistics]: { href: "#statystyki", label: "Statystyki" },
@@ -55,7 +63,8 @@ export function readPlayerPage(hash: string, search: string): AppPage {
   );
 }
 
-type RoundPage = AppPage.Predictions | AppPage.Ranking;
+type RoundPage =
+  AppPage.Predictions | AppPage.Ranking | AppPage.PlayerPredictions | AppPage.PlayerDuel;
 const guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 export function readPlayerRouteId(
@@ -76,6 +85,46 @@ export function roundHash(page: RoundPage, roundId?: string, cumulative = false)
   return roundId
     ? `${route}?${cumulative ? "through" : "round"}=${encodeURIComponent(roundId)}`
     : route;
+}
+
+const ownModelComparisonScope = "mine";
+
+export function playerPredictionsHash(
+  roundId: string | undefined,
+  view = PlayersPredictionsView.Players,
+  ownComparison = false,
+): `#${string}` {
+  const route = PLAYER_PAGES[AppPage.PlayerPredictions].href;
+  const params = new URLSearchParams();
+  if (roundId) params.set("round", roundId);
+  if (view !== PlayersPredictionsView.Players) params.set("view", view);
+  if (view === PlayersPredictionsView.ModelComparison && ownComparison) {
+    params.set("scope", ownModelComparisonScope);
+  }
+  const query = params.toString();
+  return query ? `${route}?${query}` : route;
+}
+
+export function readPlayerPredictionsOptions(hash: string): {
+  view: PlayersPredictionsView;
+  ownComparison: boolean;
+} {
+  const query = hash.indexOf("?");
+  if (query === -1 || hashRoute(hash) !== PLAYER_PAGES[AppPage.PlayerPredictions].href) {
+    return { view: PlayersPredictionsView.Players, ownComparison: false };
+  }
+  const params = new URLSearchParams(hash.slice(query + 1));
+  const views = params.getAll("view");
+  const scopes = params.getAll("scope");
+  const view =
+    Object.values(PlayersPredictionsView).find(
+      (option) => views.length === 1 && option === views[0],
+    ) ?? PlayersPredictionsView.Players;
+  const ownComparison =
+    view === PlayersPredictionsView.ModelComparison &&
+    scopes.length === 1 &&
+    scopes[0] === ownModelComparisonScope;
+  return { view, ownComparison };
 }
 
 function seasonHref(seasonCode: string, hash: `#${string}`): string {
@@ -110,10 +159,14 @@ export function readPredictionReturnHash(hash: string): `#${string}` | undefined
   return roundId ? roundHash(AppPage.Predictions, roundId) : undefined;
 }
 
-export type RankingPageRoute = AppPage.Ranking | AppPage.PlayerPredictions | AppPage.Statistics;
+export type RankingPageRoute =
+  AppPage.Ranking | AppPage.PlayerPredictions | AppPage.PlayerDuel | AppPage.Statistics;
 
 export function isRankingPage(page: AppPage): page is RankingPageRoute {
   return (
-    page === AppPage.Ranking || page === AppPage.PlayerPredictions || page === AppPage.Statistics
+    page === AppPage.Ranking ||
+    page === AppPage.PlayerPredictions ||
+    page === AppPage.PlayerDuel ||
+    page === AppPage.Statistics
   );
 }
