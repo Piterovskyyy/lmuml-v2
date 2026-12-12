@@ -1,5 +1,6 @@
 package pl.lmuml;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -65,13 +66,22 @@ class DatabaseMigrationsIT {
 
     @Test
     void createsEmptyTablesAndDoesNotRepeatMigrationOrRemoveExistingData() {
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(26);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(47);
         for (String table : new String[] {"competitions", "seasons", "teams", "matches",
                 "api_football_snapshots", "season_standings", "betting_rounds",
                 "betting_round_groups", "betting_round_matches", "players", "player_predictions", "active_season",
                 "match_statistics", "match_event_snapshots", "match_events", "match_lineups", "match_lineup_players",
                 "match_player_stat_snapshots", "match_player_statistics", "season_sync_attempts",
-                "match_detail_auto_attempts", "manual_season_sync_requests"}) {
+                "match_detail_auto_attempts", "manual_season_sync_requests", "match_preview_team_recent_matches",
+                "season_team_profiles", "season_team_players", "season_team_player_entries",
+                "season_team_player_sync_attempts",
+                "football_coaches", "season_team_coaches", "coach_trophies", "football_coach_sync_attempts",
+                "football_player_career", "football_player_career_sync_attempts", "football_players",
+                "football_venues", "football_venue_sync_attempts", "football_player_profiles",
+                "football_player_trophies", "football_player_absences", "season_fixture_round_calendars",
+                "football_team_squads", "football_team_squad_entries", "football_team_squad_sync_attempts",
+                "match_half_statistics", "match_half_statistics_attempts", "football_player_statistics_seasons",
+                "football_player_season_statistics", "match_model_forecasts"}) {
             assertThat(migrator.queryForObject("SELECT count(*) FROM lmuml." + table, Integer.class))
                     .isZero();
         }
@@ -85,13 +95,106 @@ class DatabaseMigrationsIT {
         assertThat(migrator.queryForObject("SELECT count(*) FROM lmuml.matches", Integer.class)).isEqualTo(3);
         assertThat(migrator.queryForObject(
                 "SELECT count(*) FROM lmuml.flyway_schema_history WHERE version IS NOT NULL AND success",
-                Integer.class)).isEqualTo(26);
+                Integer.class)).isEqualTo(47);
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.match_model_forecasts', 'SELECT')",
+                Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.match_model_forecasts', 'INSERT')",
+                Boolean.class)).isFalse();
+        assertThat(migrator.queryForObject(
+                "SELECT has_table_privilege('lmuml_importer_test', 'lmuml.match_model_forecasts', 'INSERT')",
+                Boolean.class)).isTrue();
         assertThat(runtime.queryForObject(
                 "SELECT has_table_privilege(current_user, 'lmuml.player_predictions', 'DELETE')", Boolean.class))
                 .isTrue();
         assertThat(migrator.queryForObject(
                 "SELECT has_table_privilege('lmuml_importer_test', 'lmuml.player_predictions', 'DELETE')", Boolean.class))
                 .isFalse();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.match_preview_team_recent_matches', 'SELECT')",
+                Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.match_preview_team_recent_matches', 'INSERT')",
+                Boolean.class)).isFalse();
+        assertThat(migrator.queryForObject(
+                "SELECT has_table_privilege('lmuml_importer_test', 'lmuml.match_preview_team_recent_matches', 'INSERT')",
+                Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.season_team_profiles', 'SELECT')",
+                Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.season_team_profiles', 'UPDATE')",
+                Boolean.class)).isFalse();
+        assertThat(migrator.queryForObject(
+                "SELECT has_table_privilege('lmuml_importer_test', 'lmuml.season_team_profiles', 'UPDATE')",
+                Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.season_team_players', 'SELECT')",
+                Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.season_team_players', 'UPDATE')",
+                Boolean.class)).isFalse();
+        assertThat(migrator.queryForObject(
+                "SELECT has_table_privilege('lmuml_importer_test', 'lmuml.season_team_players', 'UPDATE')",
+                Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.season_team_player_sync_attempts', 'SELECT')",
+                Boolean.class)).isFalse();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.season_team_coaches', 'SELECT')",
+                Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.coach_trophies', 'UPDATE')",
+                Boolean.class)).isFalse();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.football_coach_sync_attempts', 'SELECT')",
+                Boolean.class)).isFalse();
+        assertThat(migrator.queryForObject(
+                "SELECT has_table_privilege('lmuml_importer_test', 'lmuml.coach_trophies', 'UPDATE')",
+                Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.football_player_career', 'SELECT')",
+                Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.football_player_career', 'UPDATE')",
+                Boolean.class)).isFalse();
+        assertThat(runtime.queryForObject(
+                "SELECT has_table_privilege(current_user, 'lmuml.football_player_career_sync_attempts', 'SELECT')",
+                Boolean.class)).isFalse();
+        assertPermissionDenied("UPDATE lmuml.football_venues SET capacity = 1");
+        assertPermissionDenied("SELECT * FROM lmuml.football_venue_sync_attempts");
+        assertPermissionDenied("UPDATE lmuml.football_player_profiles SET height_cm = 1");
+        assertPermissionDenied("UPDATE lmuml.football_player_trophies SET items = '[]'");
+        assertThat(runtime.queryForObject("SELECT count(*) FROM lmuml.football_player_absences", Integer.class))
+                .isZero();
+        assertThat(migrator.queryForObject(
+                "SELECT has_table_privilege('lmuml_importer_test', 'lmuml.football_player_absences', 'UPDATE')",
+                Boolean.class)).isTrue();
+        assertPermissionDenied("UPDATE lmuml.football_player_absences SET items = '[]'");
+        assertThat(runtime.queryForObject("SELECT count(*) FROM lmuml.season_fixture_round_calendars", Integer.class))
+                .isZero();
+        assertThat(migrator.queryForObject(
+                "SELECT has_table_privilege('lmuml_importer_test', 'lmuml.season_fixture_round_calendars', 'UPDATE')",
+                Boolean.class)).isTrue();
+        assertPermissionDenied("UPDATE lmuml.season_fixture_round_calendars SET rounds = '[]'");
+        assertThat(runtime.queryForObject("SELECT count(*) FROM lmuml.football_team_squad_entries", Integer.class))
+                .isZero();
+        assertThat(migrator.queryForObject(
+                "SELECT has_table_privilege('lmuml_importer_test', 'lmuml.football_team_squad_entries', 'DELETE')",
+                Boolean.class)).isTrue();
+        assertPermissionDenied("DELETE FROM lmuml.football_team_squad_entries");
+        assertPermissionDenied("SELECT * FROM lmuml.football_team_squad_sync_attempts");
+        assertThat(runtime.queryForObject("SELECT count(*) FROM lmuml.match_half_statistics", Integer.class)).isZero();
+        assertThat(migrator.queryForObject(
+                "SELECT has_table_privilege('lmuml_importer_test', 'lmuml.match_half_statistics', 'UPDATE')",
+                Boolean.class)).isTrue();
+        assertPermissionDenied("UPDATE lmuml.match_half_statistics SET corners = 0");
+        assertPermissionDenied("SELECT * FROM lmuml.match_half_statistics_attempts");
+        assertThat(runtime.queryForObject("SELECT count(*) FROM lmuml.football_player_season_statistics", Integer.class))
+                .isZero();
+        assertPermissionDenied("SELECT * FROM lmuml.football_player_statistics_seasons");
+        assertPermissionDenied("UPDATE lmuml.football_player_season_statistics SET items = '[]'");
     }
 
     @Test
@@ -378,7 +481,12 @@ class DatabaseMigrationsIT {
         assertPermissionDenied("INSERT INTO lmuml.teams (id, name, api_football_id) VALUES (gen_random_uuid(), 'Extra team', 99999)");
         assertPermissionDenied("DELETE FROM lmuml.matches");
         assertPermissionDenied("DELETE FROM lmuml.season_standings");
-        assertPermissionDenied("UPDATE lmuml.fixture_snapshot_times SET captured_at = NOW()");
+        assertThat(runtime.queryForObject("""
+                SELECT has_table_privilege('lmuml.fixture_snapshot_times', 'UPDATE')
+                """, Boolean.class)).isFalse();
+        assertPermissionDenied("UPDATE lmuml.season_fixture_refresh_times SET captured_at = NOW()");
+        assertPermissionDenied("SELECT * FROM lmuml.api_football_pro_usage");
+        assertPermissionDenied("SELECT * FROM lmuml.match_preview_sync_attempts");
         assertPermissionDenied("DELETE FROM lmuml.active_season");
         assertPermissionDenied("UPDATE lmuml.active_season SET singleton = FALSE");
         assertPermissionDenied("SELECT * FROM lmuml.flyway_schema_history");
@@ -419,6 +527,101 @@ class DatabaseMigrationsIT {
     }
 
     @Test
+    void backfillsFootballPlayersWithoutTreatingDemoIdsAsRealPlayers() {
+        configuredFlyway("classpath:db/migration", "35").migrate();
+        loadFixtures();
+        migrator.update("UPDATE lmuml.seasons SET code = 'api-football-9001-2026' WHERE id = ?", FIRST_SEASON);
+        migrator.update("""
+                INSERT INTO lmuml.match_lineups (match_id, side, team_id, captured_at)
+                SELECT id, 'HOME', home_team_id, now() FROM lmuml.matches WHERE id IN (?, ?)
+                """, FIRST_MATCH, THIRD_MATCH);
+        migrator.update("""
+                INSERT INTO lmuml.match_lineup_players
+                    (match_id, side, starter, position_index, player_name, position, provider_player_id)
+                VALUES (?, 'HOME', TRUE, 0, 'Short Name', 'FORWARD', 33),
+                       (?, 'HOME', TRUE, 0, 'Demo Name', 'FORWARD', 77)
+                """, FIRST_MATCH, THIRD_MATCH);
+        migrator.update("""
+                INSERT INTO lmuml.season_team_players (season_id, team_id, captured_at, items)
+                VALUES (?, ?, now(), '[{"id":33,"name":"Full Name","nationality":"Poland","position":"FORWARD",
+                    "appearances":2,"starts":1,"minutes":105,"goals":1,"assists":0,"yellowCards":2,
+                    "averageRating":7.125}]'::jsonb)
+                """, FIRST_SEASON, FIRST_TEAM);
+        migrator.update("""
+                INSERT INTO lmuml.season_player_leaderboards
+                    (season_id, category, position, player_id, player_name, team_id, team_name, value, captured_at)
+                VALUES (?, 'GOALS', 1, 33, 'Short Name', 201, 'Home', 4, now())
+                """, FIRST_SEASON);
+
+        assertThat(configuredFlyway("classpath:db/migration", "36").migrate().migrationsExecuted).isOne();
+        assertThat(runtime.queryForList("SELECT api_football_id FROM lmuml.football_players", Long.class))
+                .containsExactly(33L);
+        assertThat(runtime.queryForMap("""
+                SELECT name, nationality, photo_url FROM lmuml.football_players WHERE api_football_id = 33
+                """))
+                .containsEntry("name", "Full Name")
+                .containsEntry("nationality", "Poland")
+                .containsEntry("photo_url", "https://media.api-sports.io/football/players/33.png");
+        assertIntegrityFailure("UPDATE lmuml.season_player_leaderboards SET player_id = 77");
+        assertPermissionDenied("UPDATE lmuml.football_players SET name = 'Changed'");
+
+        assertThat(configuredFlyway("classpath:db/migration", "37").migrate().migrationsExecuted).isOne();
+        assertThat(runtime.queryForMap("""
+                SELECT p.name, entry.position, entry.minutes, entry.assists, entry.yellow_cards, entry.red_cards,
+                       entry.average_rating
+                FROM lmuml.season_team_player_entries entry
+                JOIN lmuml.football_players p ON p.api_football_id = entry.player_provider_id
+                WHERE entry.season_id = ? AND entry.team_id = ?
+                """, FIRST_SEASON, FIRST_TEAM))
+                .containsEntry("name", "Full Name")
+                .containsEntry("position", "FORWARD")
+                .containsEntry("minutes", 105)
+                .containsEntry("assists", 0)
+                .containsEntry("yellow_cards", 2)
+                .containsEntry("red_cards", null)
+                .containsEntry("average_rating", new BigDecimal("7.125"));
+        assertIntegrityFailure("UPDATE lmuml.season_team_player_entries SET player_provider_id = 77");
+        assertPermissionDenied("DELETE FROM lmuml.season_team_player_entries");
+    }
+
+    @Test
+    void backfillsSharedCoachProfilesWithoutGuessingLegacyMatchIdentities() {
+        configuredFlyway("classpath:db/migration", "37").migrate();
+        loadFixtures();
+        migrator.update("""
+                INSERT INTO lmuml.season_team_coaches
+                    (season_id, team_id, coach_provider_id, captured_at, name, photo_url, nationality)
+                VALUES (?, ?, 41, '2026-10-24T05:00:00Z', 'Coach A',
+                        'https://media.api-sports.io/football/coachs/41.png', 'Poland'),
+                       (?, ?, 41, '2027-10-24T05:00:00Z', 'Coach A. Updated', NULL, NULL)
+                """, FIRST_SEASON, FIRST_TEAM, SECOND_SEASON, FIRST_TEAM);
+        migrator.update("""
+                INSERT INTO lmuml.coach_trophies (coach_provider_id, captured_at, items)
+                VALUES (41, now(), '[{"competition":"Example Cup"}]'), (42, now(), '[]')
+                """);
+        migrator.update("""
+                INSERT INTO lmuml.match_lineups (match_id, side, team_id, captured_at, coach_name)
+                VALUES (?, 'HOME', ?, now(), 'Coach A')
+                """, FIRST_MATCH, FIRST_TEAM);
+
+        assertThat(configuredFlyway("classpath:db/migration", "38").migrate().migrationsExecuted).isOne();
+        assertThat(runtime.queryForMap("""
+                SELECT name, photo_url, nationality FROM lmuml.football_coaches WHERE api_football_id = 41
+                """))
+                .containsEntry("name", "Coach A. Updated")
+                .containsEntry("photo_url", "https://media.api-sports.io/football/coachs/41.png")
+                .containsEntry("nationality", "Poland");
+        assertThat(runtime.queryForObject("SELECT count(*) FROM lmuml.season_team_coaches", Integer.class)).isEqualTo(2);
+        assertThat(runtime.queryForObject("""
+                SELECT count(*) FROM lmuml.coach_trophies t
+                JOIN lmuml.football_coaches c ON c.api_football_id = t.coach_provider_id
+                """, Integer.class)).isEqualTo(2);
+        assertThat(runtime.queryForObject("SELECT coach_provider_id FROM lmuml.match_lineups", Long.class)).isNull();
+        assertIntegrityFailure("UPDATE lmuml.coach_trophies SET coach_provider_id = 999 WHERE coach_provider_id = 42");
+        assertPermissionDenied("UPDATE lmuml.football_coaches SET name = 'Changed'");
+    }
+
+    @Test
     void rejectsChangingAnAlreadyAppliedMigration(@TempDir Path changedMigrations) throws Exception {
         flyway.migrate();
         String original = new ClassPathResource("db/migration/V1__create_match_schedule.sql")
@@ -437,7 +640,17 @@ class DatabaseMigrationsIT {
                 "V20__add_match_player_statistics.sql", "V21__link_match_lineup_players_to_events.sql",
                 "V22__track_season_sync_attempts.sql", "V23__track_automatic_match_detail_attempts.sql",
                 "V24__grant_player_prediction_withdrawal.sql", "V25__queue_manual_season_sync.sql",
-                "V26__bind_predictions_to_ordered_teams.sql"}) {
+                "V26__bind_predictions_to_ordered_teams.sql", "V27__retain_official_standings_history.sql",
+                "V28__add_season_player_leaderboards.sql", "V29__track_pro_fixture_refresh.sql",
+                "V30__add_match_previews.sql", "V31__add_team_recent_matches.sql",
+                "V32__add_season_team_profiles.sql", "V33__add_season_team_players.sql",
+                "V34__add_team_coaches_and_trophies.sql", "V35__add_player_careers.sql",
+                "V36__add_football_player_catalog.sql", "V37__normalize_season_team_player_entries.sql",
+                "V38__add_football_coach_catalog.sql", "V39__add_football_venue_catalog.sql",
+                "V40__add_football_player_profiles.sql", "V41__add_football_player_trophies.sql",
+                "V42__add_football_player_absences.sql", "V43__add_season_fixture_round_calendars.sql",
+                "V44__add_football_team_squads.sql", "V45__add_match_half_statistics.sql",
+                "V46__add_football_player_season_statistics.sql", "V47__add_match_model_forecasts.sql"}) {
             try (var input = new ClassPathResource("db/migration/" + name).getInputStream()) {
                 Files.copy(input, changedMigrations.resolve(name));
             }
