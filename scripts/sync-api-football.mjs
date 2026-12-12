@@ -6,6 +6,7 @@ import { automaticSamplesRoot } from "./automatic-samples.mjs";
 import { importJavaArguments } from "./import-api-football.mjs";
 import {
   backendJarPath,
+  apiFootballEnvironment,
   importBackendEnvironment,
   importDatabase,
   probeBackendEnvironment,
@@ -16,7 +17,7 @@ import { runMatchdaySync } from "./matchday-sync.mjs";
 import { isProviderId, parseFixtureDetailsList, parseProbeArguments, probeJavaArguments } from "./probe-api-football.mjs";
 import { watchMatchdaySync } from "./watch-matchday-sync.mjs";
 
-const usage = "Użycie: node scripts/sync-api-football.mjs (--watch | --matchday) [--with-details], --league <ID> --season <RRRR> [--standings | --matchday | --watch], --fixture-details <ID_MECZU> [<ID_MECZU> …] [--sequential] lub (--fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players) <ID_MECZU>";
+const usage = "Użycie: node scripts/sync-api-football.mjs --watch-pro, (--watch | --matchday) [--with-details], --league <ID> --season <RRRR> [--standings | --leaderboards | --matchday | --watch], --fixture-details <ID_MECZU> [<ID_MECZU> …] [--sequential] lub (--fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players) <ID_MECZU>";
 const maxFixturesPerRequest = 20;
 const fixtureRequestIntervalMs = 7_000;
 const matchdayMessages = {
@@ -106,6 +107,7 @@ export async function syncApiFootball(parameters, {
   await runJava(importJavaArguments({
     directory,
     standings: parameters.standings,
+    leaderboards: parameters.leaderboards,
     fixtureDetail: parameters.fixtureDetail,
     autoDetailsAt: planDetails ? autoDetailsAt : undefined,
   }, { jarPath: jar }), importEnvironment, signal);
@@ -219,6 +221,7 @@ export async function syncMatchdayCatalog(scope, {
 
 async function main() {
   const args = process.argv.slice(2);
+  const watchPro = args.length === 1 && args[0] === "--watch-pro";
   const withDetails = args.at(-1) === "--with-details";
   const argumentsList = withDetails ? args.slice(0, -1) : args;
   const mode = argumentsList.at(-1);
@@ -228,10 +231,10 @@ async function main() {
   try {
     if (withDetails && (!matchday || argumentsList.length !== 1)) throw new Error(usage);
     const scope = matchday ? argumentsList.slice(0, -1) : argumentsList;
-    parameters = matchday && argumentsList.length === 1
+    parameters = watchPro || (matchday && argumentsList.length === 1)
       ? null
       : parseFixtureDetailsList(scope) ?? parseProbeArguments(scope);
-    if (matchday && (parameters?.standings || parameters?.fixtureDetail || parameters?.fixtureIds)) {
+    if (matchday && (parameters?.standings || parameters?.leaderboards || parameters?.fixtureDetail || parameters?.fixtureIds)) {
       throw new Error(usage);
     }
   } catch {
@@ -248,7 +251,16 @@ async function main() {
     });
   }
   try {
-    if (matchday) {
+    if (watchPro) {
+      const local = await readLocalEnvironment();
+      await access(backendJarPath, constants.R_OK);
+      await launchJava(["-jar", backendJarPath], {
+        ...importBackendEnvironment(process.env, importDatabase(local)),
+        ...apiFootballEnvironment({ ...local, LMUML_API_FOOTBALL_ENABLED: "true" }),
+        SPRING_PROFILES_ACTIVE: "api-football-pro-sync",
+        SPRING_MAIN_KEEP_ALIVE: "true",
+      }, controller.signal);
+    } else if (matchday) {
       const synchronize = (scope, options) => {
         console.log(`Synchronizacja ligi ${scope.leagueId}, sezon ${scope.season}.`);
         return syncMatchdayCatalog(scope, {

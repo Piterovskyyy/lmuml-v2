@@ -4,13 +4,14 @@ import path from "node:path";
 import { backendJarPath, importBackendEnvironment, importDatabase, projectDirectory, readLocalEnvironment } from "./local-environment.mjs";
 import { parseFixtureDetailFlag } from "./probe-api-football.mjs";
 
-const usage = "Użycie: node scripts/import-api-football.mjs --directory <KATALOG_PRÓBEK> [--standings | --fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players | --fixture-details]";
+const usage = "Użycie: node scripts/import-api-football.mjs --directory <KATALOG_PRÓBEK> [--standings | --leaderboards | --fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players | --fixture-details]";
 
 export function parseImportArguments(argumentsList) {
   const mode = argumentsList.at(-1);
   const standings = mode === "--standings";
+  const leaderboards = mode === "--leaderboards";
   const fixtureDetail = parseFixtureDetailFlag(mode);
-  const scope = standings || fixtureDetail ? argumentsList.slice(0, -1) : argumentsList;
+  const scope = standings || leaderboards || fixtureDetail ? argumentsList.slice(0, -1) : argumentsList;
   const [flag, directory] = scope;
   if (scope.length !== 2 || flag !== "--directory"
       || typeof directory !== "string" || directory.trim() === ""
@@ -20,6 +21,7 @@ export function parseImportArguments(argumentsList) {
   return {
     directory: path.resolve(projectDirectory, directory),
     ...(standings ? { standings } : {}),
+    ...(leaderboards ? { leaderboards } : {}),
     ...(fixtureDetail ? { fixtureDetail } : {}),
   };
 }
@@ -35,6 +37,7 @@ export function importJavaArguments(parameters, { jarPath = backendJarPath } = {
     "--lmuml.api-football.enabled=false",
     "--lmuml.api-football.import.directory=" + parameters.directory,
     "--lmuml.api-football.import.standings=" + (parameters.standings === true),
+    ...(parameters.leaderboards ? ["--lmuml.api-football.import.leaderboards=true"] : []),
     ...(parameters.fixtureDetail ? [`--lmuml.api-football.import.fixture-${parameters.fixtureDetail}=true`] : []),
     ...(parameters.autoDetailsAt ? ["--lmuml.api-football.import.auto-details-at=" + parameters.autoDetailsAt] : []),
   ];

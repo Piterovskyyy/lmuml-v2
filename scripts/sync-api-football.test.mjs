@@ -304,6 +304,33 @@ test("sync stops before import when the probe fails even if it created a directo
   assert.ok(calls[0].args.includes("--lmuml.api-football.probe.standings=false"));
 });
 
+test("sync routes season leaderboards from the HTTP probe to the offline importer", async (t) => {
+  const paths = await testPaths(t);
+  const parameters = parseProbeArguments(["--league", "2", "--season", "2024", "--leaderboards"]);
+  const modes = [];
+
+  const directory = await syncApiFootball(parameters, {
+    ...paths, localEnvironment, inheritedEnvironment,
+    async runJava(args, env) {
+      const profile = env.SPRING_PROFILES_ACTIVE;
+      modes.push(profile);
+      if (profile === "api-football-probe") {
+        assert.ok(args.includes("--lmuml.api-football.probe.leaderboards=true"));
+        assert.ok(args.includes("--lmuml.api-football.probe.league-id=2"));
+        assert.equal(env.SPRING_DATASOURCE_PASSWORD, undefined);
+        await writeSample(args);
+      } else {
+        assert.ok(args.includes("--lmuml.api-football.import.leaderboards=true"));
+        assert.equal(env.LMUML_API_FOOTBALL_API_KEY, undefined);
+      }
+    },
+  });
+
+  assert.deepEqual(modes, ["api-football-probe", "api-football-import"]);
+  assert.deepEqual(parseImportArguments(["--directory", directory, "--leaderboards"]), { directory, leaderboards: true });
+  assert.throws(() => parseProbeArguments(["--league", "2", "--season", "2024", "--standings", "--leaderboards"]));
+});
+
 const fixtureDetails = ["statistics", "events", "lineups", "players", "details"];
 for (const fixtureDetail of fixtureDetails) {
   const flag = `--fixture-${fixtureDetail}`;
