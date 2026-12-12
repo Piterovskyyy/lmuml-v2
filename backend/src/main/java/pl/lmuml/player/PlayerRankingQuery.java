@@ -8,8 +8,10 @@ import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -20,6 +22,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import pl.lmuml.player.PredictionLeaderboard.Placement;
 import pl.lmuml.player.PredictionLeaderboard.PlayerTotal;
 import pl.lmuml.player.PredictionLeaderboard.Sort;
 
@@ -94,7 +97,8 @@ class PlayerRankingQuery {
                 WHERE m.started
                 """).query(scoring);
         return Optional.of(new Ranking(season.name(), rounds, roundId, throughRoundId, scores.settled(), scores.live(),
-                refreshKickoffs(season.id(), roundId, throughRoundNumber), latestScoredRound, season.fixturesCapturedAt()));
+                scores.projected(), refreshKickoffs(season.id(), roundId, throughRoundNumber), latestScoredRound,
+                season.fixturesCapturedAt()));
     }
 
     private Round latestScoredRound(UUID seasonId, Integer throughRoundNumber) {
@@ -132,7 +136,7 @@ class PlayerRankingQuery {
     private static Scores scorePlayers(ResultSet rows, UUID currentPlayerId, Sort sort, Round latestScoredRound)
             throws SQLException {
         var totals = new HashMap<UUID, PlayerTotal>();
-        var liveTotals = new HashMap<UUID, LiveTotal>();
+        var liveTotals = new HashMap<UUID, PlayerTotal>();
         while (rows.next()) {
             int predictedHome = rows.getInt("home_goals");
             int predictedAway = rows.getInt("away_goals");
@@ -149,43 +153,58 @@ class PlayerRankingQuery {
                 totals.merge(playerId, PlayerTotal.from(playerId, displayName, result, latestRoundPoints),
                         PlayerTotal::add);
             } else {
-                PredictionScoring.provisionalPoints(predictedHome, predictedAway, status,
+                PredictionScoring.provisionalSettlement(predictedHome, predictedAway, status,
                         rows.getObject("live_home", Integer.class), rows.getObject("live_away", Integer.class),
                         regulationHome, regulationAway)
-                        .ifPresent(points -> liveTotals.merge(playerId, new LiveTotal(playerId, displayName, points, 1),
-                                LiveTotal::add));
+                        .ifPresent(result -> liveTotals.merge(playerId, PlayerTotal.from(playerId, displayName, result, 0),
+                                PlayerTotal::add));
             }
         }
 
-        List<Entry> entries = PredictionLeaderboard.rank(totals.values(), sort).stream().map(placement -> {
+        var official = PredictionLeaderboard.rank(totals.values(), sort);
+        List<Entry> entries = official.stream().map(placement -> {
             PlayerTotal player = placement.player();
             return new Entry(placement.position(), player.displayName(), player.points(), player.exactScores(),
-                    player.correctOutcomes(), player.settledPredictions(), player.playerId().equals(currentPlayerId),
+                    player.correctOutcomes(), player.predictions(), player.playerId().equals(currentPlayerId),
                     latestScoredRound == null ? null : player.latestRoundPoints());
         }).toList();
         List<LiveEntry> live = liveTotals.values().stream()
-                .sorted(Comparator.comparingLong(LiveTotal::points).reversed()
-                        .thenComparing(LiveTotal::displayName).thenComparing(LiveTotal::playerId))
+                .sorted(Comparator.comparingLong(PlayerTotal::points).reversed()
+                        .thenComparing(PlayerTotal::displayName).thenComparing(PlayerTotal::playerId))
                 .map(player -> new LiveEntry(player.displayName(), player.points(), player.predictions(),
                         player.playerId().equals(currentPlayerId)))
                 .toList();
-        return new Scores(entries, live);
+        return new Scores(entries, live, projectedEntries(official, totals, liveTotals, sort, currentPlayerId));
+    }
+
+    private static List<ProjectedEntry> projectedEntries(List<Placement> official, Map<UUID, PlayerTotal> settled,
+            Map<UUID, PlayerTotal> live, Sort sort, UUID currentPlayerId) {
+        if (live.isEmpty()) return List.of();
+
+        var officialPositions = official.stream().collect(Collectors.toMap(
+                placement -> placement.player().playerId(), Placement::position));
+        var combined = new HashMap<>(settled);
+        live.forEach((id, score) -> combined.merge(id, score, PlayerTotal::add));
+        return PredictionLeaderboard.rank(combined.values(), sort).stream().map(placement -> {
+            var player = placement.player();
+            var liveScore = live.get(player.playerId());
+            return new ProjectedEntry(placement.position(), officialPositions.get(player.playerId()),
+                    player.displayName(), player.points(), liveScore == null ? 0 : liveScore.points(),
+                    liveScore == null ? 0 : liveScore.predictions(), player.exactScores(), player.correctOutcomes(),
+                    player.playerId().equals(currentPlayerId));
+        }).toList();
     }
 
     private record Season(UUID id, String name, Instant fixturesCapturedAt) {}
-
-    private record Scores(List<Entry> settled, List<LiveEntry> live) {}
-
-    private record LiveTotal(UUID playerId, String displayName, long points, int predictions) {
-        LiveTotal add(LiveTotal other) {
-            return new LiveTotal(playerId, displayName, points + other.points, predictions + other.predictions);
-        }
-    }
+    private record Scores(List<Entry> settled, List<LiveEntry> live, List<ProjectedEntry> projected) {}
 
     record Ranking(String seasonName, List<Round> rounds, UUID roundId, UUID throughRoundId, List<Entry> entries,
-            List<LiveEntry> liveEntries, List<Instant> refreshKickoffs, Round latestScoredRound, Instant fixturesCapturedAt) {}
+            List<LiveEntry> liveEntries, List<ProjectedEntry> projectedEntries, List<Instant> refreshKickoffs,
+            Round latestScoredRound, Instant fixturesCapturedAt) {}
     record Round(UUID id, int number, String name) {}
     record Entry(int position, String displayName, long points, int exactScores, int correctOutcomes, int settledPredictions,
             boolean isCurrentPlayer, Long latestRoundPoints) {}
     record LiveEntry(String displayName, long points, int predictions, boolean isCurrentPlayer) {}
+    record ProjectedEntry(int position, Integer officialPosition, String displayName, long points, long livePoints,
+            int livePredictions, int exactScores, int correctOutcomes, boolean isCurrentPlayer) {}
 }

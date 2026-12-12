@@ -6,6 +6,7 @@ import java.util.Optional;
 final class PredictionScoring {
 
     static final List<String> SETTLED_STATUS_CODES = List.of("FT", "AET", "PEN");
+    private static final List<String> LIVE_REGULATION_STATUS_CODES = List.of("1H", "HT", "2H");
 
     private PredictionScoring() {}
 
@@ -17,34 +18,54 @@ final class PredictionScoring {
         return Optional.of(settlement(predictedHome, predictedAway, actualHome, actualAway));
     }
 
-    static long points(int predictedHome, int predictedAway, int actualHome, int actualAway) {
+    static long points(int predictedHome, int predictedAway, long actualHome, long actualAway) {
         return settlement(predictedHome, predictedAway, actualHome, actualAway).points();
     }
 
     static Optional<Long> provisionalPoints(int predictedHome, int predictedAway, String status,
             Integer liveHome, Integer liveAway, Integer regulationHome, Integer regulationAway) {
+        return provisionalSettlement(predictedHome, predictedAway, status, liveHome, liveAway,
+                regulationHome, regulationAway).map(Settlement::points);
+    }
+
+    static Optional<Settlement> provisionalSettlement(int predictedHome, int predictedAway, String status,
+            Integer liveHome, Integer liveAway, Integer regulationHome, Integer regulationAway) {
+        if (isLiveRegulation(status)) return settlementIfKnown(predictedHome, predictedAway, liveHome, liveAway);
         return switch (status) {
-            case "1H", "HT", "2H", "LIVE" -> pointsIfKnown(predictedHome, predictedAway, liveHome, liveAway);
-            case "ET", "BT", "P" -> pointsIfKnown(predictedHome, predictedAway, regulationHome, regulationAway);
+            case "LIVE" -> settlementIfKnown(predictedHome, predictedAway, liveHome, liveAway);
+            case "ET", "BT", "P" -> settlementIfKnown(predictedHome, predictedAway, regulationHome, regulationAway);
             case null, default -> Optional.empty();
         };
     }
 
-    private static Optional<Long> pointsIfKnown(int predictedHome, int predictedAway,
+    static Optional<NextGoal> nextGoal(int predictedHome, int predictedAway, String status,
+            Integer liveHome, Integer liveAway) {
+        if (!isLiveRegulation(status) || liveHome == null || liveAway == null) return Optional.empty();
+        return Optional.of(new NextGoal(liveHome, liveAway,
+                points(predictedHome, predictedAway, liveHome + 1L, liveAway),
+                points(predictedHome, predictedAway, liveHome, liveAway + 1L)));
+    }
+
+    private static boolean isLiveRegulation(String status) {
+        return status != null && LIVE_REGULATION_STATUS_CODES.contains(status);
+    }
+
+    private static Optional<Settlement> settlementIfKnown(int predictedHome, int predictedAway,
             Integer actualHome, Integer actualAway) {
         return actualHome == null || actualAway == null
                 ? Optional.empty()
-                : Optional.of(points(predictedHome, predictedAway, actualHome, actualAway));
+                : Optional.of(settlement(predictedHome, predictedAway, actualHome, actualAway));
     }
 
-    private static Settlement settlement(int predictedHome, int predictedAway, int actualHome, int actualAway) {
+    private static Settlement settlement(int predictedHome, int predictedAway, long actualHome, long actualAway) {
         boolean correctOutcome = Integer.compare(predictedHome, predictedAway)
-                == Integer.compare(actualHome, actualAway);
+                == Long.compare(actualHome, actualAway);
         boolean exactScore = predictedHome == actualHome && predictedAway == actualAway;
         int base = correctOutcome ? 10 : 5;
-        long goalError = Math.abs((long) predictedHome - actualHome) + Math.abs((long) predictedAway - actualAway);
+        long goalError = Math.abs(predictedHome - actualHome) + Math.abs(predictedAway - actualAway);
         return new Settlement(base - goalError, exactScore, correctOutcome);
     }
 
     record Settlement(long points, boolean exactScore, boolean correctOutcome) {}
+    record NextGoal(int homeGoals, int awayGoals, long homePoints, long awayPoints) {}
 }

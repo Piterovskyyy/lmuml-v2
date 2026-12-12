@@ -144,10 +144,7 @@ class PlayerPredictionsStore {
                         UUID matchId = rows.getObject("match_id", UUID.class);
                         boolean hasOutcomeCounts = rows.getBoolean("has_outcome_counts");
                         if (rows.getBoolean("has_prediction")) {
-                            var prediction = scoredPrediction(rows, matchId,
-                                    rows.getBoolean("started") && !rows.getBoolean("participants_changed"));
-                            predictions.add(prediction.withParticipants(rows.getObject("home_team_id", UUID.class),
-                                    rows.getObject("away_team_id", UUID.class), rows.getBoolean("participants_changed")));
+                            predictions.add(ownPrediction(rows, matchId));
                         }
                         if (hasOutcomeCounts) {
                             outcomeCounts.add(new OutcomeCounts(matchId, rows.getLong("home_count"),
@@ -234,23 +231,40 @@ class PlayerPredictionsStore {
         return new Prediction(matchId, row.getInt("home_goals"), row.getInt("away_goals"));
     }
 
-    static ScoredPrediction scoredPrediction(ResultSet row, UUID matchId, boolean started) throws SQLException {
+    private static ScoredPrediction ownPrediction(ResultSet row, UUID matchId) throws SQLException {
+        boolean participantsChanged = row.getBoolean("participants_changed");
+        var prediction = scoredPrediction(row, matchId, row.getBoolean("started") && !participantsChanged,
+                PredictionScope.OWN);
+        return prediction.withParticipants(row.getObject("home_team_id", UUID.class),
+                row.getObject("away_team_id", UUID.class), participantsChanged);
+    }
+
+    static ScoredPrediction sharedPrediction(ResultSet row, UUID matchId) throws SQLException {
+        return scoredPrediction(row, matchId, true, PredictionScope.SHARED);
+    }
+
+    private static ScoredPrediction scoredPrediction(ResultSet row, UUID matchId, boolean started, PredictionScope scope)
+            throws SQLException {
         int homeGoals = row.getInt("home_goals");
         int awayGoals = row.getInt("away_goals");
         if (!started) {
-            return new ScoredPrediction(matchId, homeGoals, awayGoals, null, null, null, null, null);
+            return new ScoredPrediction(matchId, homeGoals, awayGoals, null, null, null, null, null, null);
         }
         Integer regulationHome = row.getObject("regulation_home", Integer.class);
         Integer regulationAway = row.getObject("regulation_away", Integer.class);
+        Integer liveHome = row.getObject("live_home", Integer.class);
+        Integer liveAway = row.getObject("live_away", Integer.class);
         String status = row.getString("provider_status");
         Long points = PredictionScoring.settle(homeGoals, awayGoals, status, regulationHome, regulationAway)
                 .map(PredictionScoring.Settlement::points).orElse(null);
         Long provisionalPoints = points == null
-                ? PredictionScoring.provisionalPoints(homeGoals, awayGoals, status,
-                        row.getObject("live_home", Integer.class), row.getObject("live_away", Integer.class),
+                ? PredictionScoring.provisionalPoints(homeGoals, awayGoals, status, liveHome, liveAway,
                         regulationHome, regulationAway).orElse(null)
                 : null;
-        return new ScoredPrediction(matchId, homeGoals, awayGoals, points, provisionalPoints, null, null, null);
+        var nextGoal = scope == PredictionScope.OWN && provisionalPoints != null
+                ? PredictionScoring.nextGoal(homeGoals, awayGoals, status, liveHome, liveAway).orElse(null)
+                : null;
+        return new ScoredPrediction(matchId, homeGoals, awayGoals, points, provisionalPoints, nextGoal, null, null, null);
     }
 
     private static Instant serverNow(ResultSet row) throws SQLException {
@@ -261,11 +275,12 @@ class PlayerPredictionsStore {
     record SubmittedPrediction(UUID matchId, UUID homeTeamId, UUID awayTeamId, int homeGoals, int awayGoals) {}
     record ScoredPrediction(UUID matchId, int homeGoals, int awayGoals, Long points,
             @JsonInclude(JsonInclude.Include.NON_NULL) Long provisionalPoints,
+            @JsonInclude(JsonInclude.Include.NON_NULL) PredictionScoring.NextGoal nextGoal,
             @JsonInclude(JsonInclude.Include.NON_NULL) UUID homeTeamId,
             @JsonInclude(JsonInclude.Include.NON_NULL) UUID awayTeamId,
             @JsonInclude(JsonInclude.Include.NON_NULL) Boolean requiresConfirmation) {
         ScoredPrediction withParticipants(UUID homeId, UUID awayId, boolean participantsChanged) {
-            return new ScoredPrediction(matchId, homeGoals, awayGoals, points, provisionalPoints,
+            return new ScoredPrediction(matchId, homeGoals, awayGoals, points, provisionalPoints, nextGoal,
                     homeId, awayId, participantsChanged ? true : null);
         }
     }
@@ -278,4 +293,5 @@ class PlayerPredictionsStore {
     record Rejected(UUID matchId, RejectionReason reason) {}
     enum RejectionReason { LOCKED, NOT_IN_ROUND, PARTICIPANTS_CHANGED }
     enum WithdrawStatus { WITHDRAWN, LOCKED, NOT_IN_ROUND }
+    private enum PredictionScope { OWN, SHARED }
 }

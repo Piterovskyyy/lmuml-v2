@@ -74,7 +74,7 @@ class PlayersPredictionsQuery {
             var predictions = new ArrayList<ScoredPrediction>();
             do {
                 UUID matchId = rows.getObject("match_id", UUID.class);
-                if (matchId != null) predictions.add(PlayerPredictionsStore.scoredPrediction(rows, matchId, true));
+                if (matchId != null) predictions.add(PlayerPredictionsStore.sharedPrediction(rows, matchId));
             } while ((hasRow = rows.next()) && playerId.equals(rows.getObject("player_id", UUID.class)));
             UUID visibleId = currentPlayerId == null
                     ? UUID.nameUUIDFromBytes((roundId + "/" + playerId).getBytes(StandardCharsets.UTF_8))
