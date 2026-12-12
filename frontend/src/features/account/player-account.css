@@ -116,8 +116,24 @@
   gap: 0.4rem 0.6rem;
 }
 
-.player-account-password-field > :is([data-slot="input"], p) {
+.player-account-password-field > :is(.player-password-input, p) {
   grid-column: 1 / -1;
+}
+
+.player-account-field,
+.player-password-input {
+  display: grid;
+  min-width: 0;
+  gap: 0.4rem;
+}
+
+.player-password-input {
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+
+.player-account-panel .player-password-input .ui-button {
+  min-width: 5.25rem;
+  padding-inline: 0.6rem;
 }
 
 .player-account-content,
@@ -153,6 +169,15 @@
   border-radius: 0.625rem;
   background: color-mix(in srgb, var(--background) 72%, transparent);
   font-size: 1rem;
+}
+
+.player-account-form [data-slot="input"][aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+.player-account-form .player-account-field-error {
+  color: var(--destructive);
+  font-weight: 600;
 }
 
 .player-account-panel :is(.ui-button, [data-slot="input"]):focus-visible {

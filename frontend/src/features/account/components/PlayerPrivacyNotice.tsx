@@ -6,14 +6,29 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { AccountField, fieldAria, type AccountFieldIssue } from "../account-field";
+import { AccountFieldError } from "./AccountFieldError";
 
-export function PlayerPrivacyNotice({ disabled }: { disabled: boolean }) {
+export function PlayerPrivacyNotice({
+  disabled,
+  issue,
+}: {
+  disabled: boolean;
+  issue: AccountFieldIssue | null;
+}) {
   return (
     <div className="player-privacy-notice">
       <label>
-        <input type="checkbox" name="privacyNoticeRead" required disabled={disabled} />
+        <input
+          type="checkbox"
+          name={AccountField.PrivacyNotice}
+          required
+          disabled={disabled}
+          {...fieldAria(AccountField.PrivacyNotice, issue)}
+        />
         Potwierdzam zapoznanie się z polityką prywatności.
       </label>
+      <AccountFieldError field={AccountField.PrivacyNotice} issue={issue} />
       <Dialog>
         <DialogTrigger asChild>
           <Button type="button" variant="link" className="player-privacy-link">

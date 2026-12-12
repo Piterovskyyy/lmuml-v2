@@ -1,34 +1,32 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEventHandler } from "react";
 import { KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AccountField, fieldAria, type AccountFormFeedback } from "../account-field";
 import { passwordSubmitLabels } from "../account-presentation";
-import { Input } from "@/components/ui/input";
-import type { PlayerPasswordChange } from "../api/player-account";
-import { maximumPasswordLength, newPasswordError } from "../password-policy";
+import { maximumPasswordLength } from "../password-policy";
+import { AccountFieldError } from "./AccountFieldError";
 import { PlayerNewPasswordFields } from "./PlayerNewPasswordFields";
+import { PlayerPasswordInput } from "./PlayerPasswordInput";
 
-type PlayerPasswordFormProps = {
+type PlayerPasswordFormProps = AccountFormFeedback & {
   email: string;
   disabled: boolean;
   saving: boolean;
-  onSave: (change: PlayerPasswordChange) => void;
+  onSave: FormEventHandler<HTMLFormElement>;
+  onClose: () => void;
 };
 
-export function PlayerPasswordForm({ email, disabled, saving, onSave }: PlayerPasswordFormProps) {
+export function PlayerPasswordForm({
+  email,
+  disabled,
+  saving,
+  onSave,
+  onClose,
+  formRef,
+  issue,
+  onChange,
+}: PlayerPasswordFormProps) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (disabled) return;
-    const data = new FormData(event.currentTarget);
-    const currentPassword = String(data.get("currentPassword") ?? "");
-    const newPassword = String(data.get("newPassword") ?? "");
-    const validationError = newPasswordError(newPassword, data.get("repeatPassword"));
-    setError(validationError);
-    if (validationError) return;
-    onSave({ currentPassword, newPassword });
-  }
 
   return (
     <>
@@ -39,7 +37,7 @@ export function PlayerPasswordForm({ email, disabled, saving, onSave }: PlayerPa
         aria-expanded={open}
         aria-controls={open ? "player-password-form" : undefined}
         onClick={() => {
-          setError(null);
+          if (open) onClose();
           setOpen(!open);
         }}
       >
@@ -47,33 +45,34 @@ export function PlayerPasswordForm({ email, disabled, saving, onSave }: PlayerPa
       </Button>
       {open && (
         <form
+          ref={formRef}
           id="player-password-form"
           className="player-account-form"
           aria-labelledby="player-password-form-title"
-          onSubmit={submit}
+          onSubmit={onSave}
+          onChange={onChange}
+          noValidate
         >
           <div className="player-account-form-heading">
             <h2 id="player-password-form-title">Zmiana hasła</h2>
             <p>Po zmianie hasła zalogujesz się ponownie.</p>
           </div>
           <input type="hidden" name="username" value={email} autoComplete="username" />
-          <label>
-            Obecne hasło
-            <Input
-              name="currentPassword"
-              type="password"
+          <div className="player-account-field">
+            <label htmlFor="player-current-password">Obecne hasło</label>
+            <PlayerPasswordInput
+              id="player-current-password"
+              name={AccountField.CurrentPassword}
+              describedPassword="obecne hasło"
               autoComplete="current-password"
               maxLength={maximumPasswordLength * 2}
               required
               disabled={disabled}
+              {...fieldAria(AccountField.CurrentPassword, issue)}
             />
-          </label>
-          <PlayerNewPasswordFields disabled={disabled} />
-          {error && (
-            <div role="alert" className="player-account-feedback" data-kind="error">
-              {error}
-            </div>
-          )}
+            <AccountFieldError field={AccountField.CurrentPassword} issue={issue} />
+          </div>
+          <PlayerNewPasswordFields disabled={disabled} issue={issue} />
           <Button type="submit" disabled={disabled}>
             {saving ? passwordSubmitLabels.pending : passwordSubmitLabels.idle}
           </Button>
