@@ -67,7 +67,7 @@ record ApiFootballFixtureDetailsSample(long fixtureId, long homeTeamId, long awa
         return List.copyOf(samples);
     }
 
-    private static ApiFootballFixtureDetailsSample decodeFixture(long fixtureId, Instant capturedAt,
+    static ApiFootballFixtureDetailsSample decodeFixture(long fixtureId, Instant capturedAt,
             JsonNode fixture, JsonMapper json) {
         var teams = fixture.path("teams");
         long homeTeamId = positiveId(teams.path("home").path("id"));

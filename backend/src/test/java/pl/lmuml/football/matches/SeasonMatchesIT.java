@@ -7,6 +7,8 @@ import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -115,11 +117,580 @@ class SeasonMatchesIT {
         var dataSource = migrationDataSource();
         owner = new JdbcTemplate(dataSource);
         for (String table : new String[] {"active_season", "betting_round_matches", "betting_round_groups", "betting_rounds",
-                "season_standings", "matches", "seasons", "teams", "competitions", "api_football_snapshots"}) {
+                "match_preview_head_to_head", "season_standings", "matches", "seasons", "coach_trophies",
+                "football_player_career", "football_player_profiles", "football_player_trophies",
+                "football_player_absences", "football_player_season_statistics", "football_player_statistics_seasons",
+                "football_team_squad_entries", "football_team_squads", "teams",
+                "competitions", "api_football_snapshots", "football_players",
+                "football_coaches", "football_venues"}) {
             owner.update("DELETE FROM lmuml." + table);
         }
         new ResourceDatabasePopulator(new ClassPathResource("db/fixtures/match-schedule.sql"))
                 .execute(dataSource);
+    }
+
+    @Test
+    void servesPreviewsWithoutContactingUpstreamAndFiltersFutureContext() throws Exception {
+        var path = "/api/v1/matches/" + FIRST_MATCH + "/preview";
+        var empty = getPath(path);
+        assertThat(empty.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(empty.body()).path("headToHead").isNull()).isTrue();
+        owner.update("""
+                INSERT INTO lmuml.match_preview_head_to_head
+                  (first_team_provider_id, second_team_provider_id, captured_at, items)
+                VALUES (201, 202, '2026-10-24T05:00:00Z', '[
+                    {"kickoffAt":"2026-10-25T00:30:00Z","competition":"Today","homeTeam":"North","awayTeam":"South",
+                     "homeGoals":1,"awayGoals":0},
+                    {"kickoffAt":"2025-02-01T22:00:00Z","competition":"Historic Cup","homeTeam":"South","awayTeam":"North",
+                     "homeGoals":2,"awayGoals":3}
+                ]')
+                """);
+        owner.update("""
+                INSERT INTO lmuml.match_preview_team_form
+                    (season_id, team_provider_id, captured_at, recent_form, played)
+                VALUES ('10000000-0000-0000-0000-000000000001', 201, '2026-10-24T05:00:00Z', 'WD', 2),
+                       ('10000000-0000-0000-0000-000000000001', 202, '2026-10-25T00:31:00Z', 'LW', 2)
+                """);
+        owner.update("""
+                INSERT INTO lmuml.match_preview_absences
+                    (match_id, home_team_provider_id, away_team_provider_id, captured_at, items)
+                VALUES ('30000000-0000-0000-0000-000000000001', 201, 202, '2026-10-24T05:00:00Z', '[]')
+                """);
+
+        var preview = getPath(path);
+        assertThat(preview.statusCode()).isEqualTo(200);
+        var body = json.readTree(preview.body());
+        assertThat(body.at("/headToHead/items").size()).isOne();
+        assertThat(body.at("/headToHead/items/0/competition").asString()).isEqualTo("Historic Cup");
+        assertThat(body.at("/homeForm/recentForm").asString()).isEqualTo("WD");
+        assertThat(body.at("/homeForm/goalsFor").isNull()).isTrue();
+        assertThat(body.at("/awayForm").isNull()).isTrue();
+        assertThat(body.at("/absences/items").isArray()).isTrue();
+        assertThat(body.at("/absences/items").size()).isZero();
+        owner.update("UPDATE lmuml.matches SET away_team_id = '20000000-0000-0000-0000-000000000004' WHERE id = ?",
+                UUID.fromString(FIRST_MATCH));
+        assertThat(json.readTree(getPath(path).body()).at("/absences").isNull()).isTrue();
+        assertThat(getPath("/api/v1/matches/00000000-0000-0000-0000-000000000000/preview").statusCode()).isEqualTo(404);
+        assertThat(getPath("/api/v1/matches/not-a-uuid/preview").statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    void servesTeamProfilesAndRecentMatchesFromTheirOwnSeason() throws Exception {
+        var path = "teams/20000000-0000-0000-0000-000000000001/profile";
+        var empty = get("demo-2026", path);
+        assertThat(empty.statusCode()).isEqualTo(200);
+        assertThat(empty.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(json.readTree(empty.body())).isEqualTo(json.readTree("""
+                {"seasonCode":"demo-2026",
+                 "team":{"id":"20000000-0000-0000-0000-000000000001","name":"FC Północ","logoUrl":null},
+                 "profile":null,"recentMatches":[],"recentMatchesCapturedAt":null,"players":null,"coaches":[],"squad":null}
+                """));
+
+        owner.update("""
+                INSERT INTO lmuml.season_team_profiles
+                    (season_id, team_id, captured_at, code, country, founded, stadium_name, stadium_city, stadium_capacity)
+                VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
+                        '2026-10-24T05:00:00Z', 'NOR', 'Poland', 1921, 'Stadion Północny', 'Północ', 22000),
+                       ('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001',
+                        '2027-10-24T05:00:00Z', 'NOR', 'Poland', NULL, NULL, NULL, NULL)
+                """);
+        owner.update("""
+                INSERT INTO lmuml.match_preview_team_recent_matches
+                    (season_id, team_provider_id, captured_at, items)
+                VALUES ('10000000-0000-0000-0000-000000000001', 201, '2026-10-24T06:00:00Z', '[
+                    {"fixtureId":7100,"opponentName":"KS Południe","opponentLogoUrl":null,
+                     "competition":"Puchar demonstracyjny","kickoffAt":"2026-10-23T19:00:00Z",
+                     "goalsFor":1,"goalsAgainst":1,"result":"W","penaltyGoalsFor":4,"penaltyGoalsAgainst":3}
+                ]')
+                """);
+
+        var response = get("demo-2026", path);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var body = json.readTree(response.body());
+        assertThat(body.at("/profile")).isEqualTo(json.readTree("""
+                {"code":"NOR","country":"Poland","founded":1921,
+                 "stadium":{"name":"Stadion Północny","city":"Północ","capacity":22000,"imageUrl":null,
+                            "address":null,"country":null,"surface":null},
+                 "capturedAt":"2026-10-24T05:00:00Z"}
+                """));
+        assertThat(body.at("/recentMatches/0/opponentName").asString()).isEqualTo("KS Południe");
+        assertThat(body.at("/recentMatches/0/penaltyGoalsFor").asInt()).isEqualTo(4);
+        assertThat(body.at("/recentMatchesCapturedAt").asString()).isEqualTo("2026-10-24T06:00:00Z");
+
+        var next = get("demo-2027", path);
+        assertThat(next.statusCode()).isEqualTo(200);
+        var nextBody = json.readTree(next.body());
+        assertThat(nextBody.at("/profile/stadium").isNull()).isTrue();
+        assertThat(nextBody.at("/profile/founded").isNull()).isTrue();
+        assertThat(nextBody.at("/recentMatches").isEmpty()).isTrue();
+        assertThat(nextBody.at("/recentMatchesCapturedAt").isNull()).isTrue();
+    }
+
+    @Test
+    void sharesVenueDetailsBetweenAClubAndAMatchAtANeutralGround() throws Exception {
+        var fixturePath = "/api/v1/matches/" + FIRST_MATCH + "/venue";
+        assertProblem(getPath(fixturePath), 404, "Match venue not found");
+        owner.update("""
+                UPDATE lmuml.matches SET venue_api_football_id = 700, venue_name = 'Match ground', venue_city = 'Munich'
+                WHERE id = ?
+                """, UUID.fromString(FIRST_MATCH));
+        owner.update("""
+                INSERT INTO lmuml.football_venues (api_football_id, name, address, capacity, surface, captured_at)
+                VALUES (700, 'Allianz Arena', 'Werner-Heisenberg-Allee 25', 75024, 'grass', now())
+                """);
+        var fallback = json.readTree(getPath(fixturePath).body());
+        assertThat(fallback.path("name").asString()).isEqualTo("Match ground");
+        assertThat(fallback.path("capacity").isNull()).isTrue();
+
+        owner.update("""
+                UPDATE lmuml.seasons SET code = 'api-football-9001-2026'
+                WHERE code = 'demo-2026'
+                """);
+        owner.update("""
+                INSERT INTO lmuml.season_team_profiles
+                    (season_id, team_id, captured_at, stadium_api_football_id, stadium_city)
+                VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003',
+                        now(), 700, 'Munich')
+                """);
+        var result = getPath(fixturePath);
+        assertThat(result.statusCode()).isEqualTo(200);
+        var matchVenue = json.readTree(result.body());
+        assertThat(matchVenue.path("name").asString()).isEqualTo("Allianz Arena");
+        assertThat(matchVenue.path("city").asString()).isEqualTo("Munich");
+        assertThat(matchVenue.path("capacity").asInt()).isEqualTo(75024);
+        var hostClub = get("api-football-9001-2026", "teams/20000000-0000-0000-0000-000000000003/profile");
+        assertThat(json.readTree(hostClub.body()).at("/profile/stadium")).isEqualTo(matchVenue);
+    }
+
+    @Test
+    void servesPlayerStatisticsOnlyForTheRequestedTeamAndSeason() throws Exception {
+        owner.update("""
+                INSERT INTO lmuml.football_players (api_football_id, name, nationality, photo_url)
+                VALUES (22, 'A. Nowak', 'Poland', 'https://media.api-sports.io/football/players/22.png'),
+                       (23, 'B. Kowalski', NULL, 'https://media.api-sports.io/football/players/23.png');
+                INSERT INTO lmuml.season_team_players (season_id, team_id, captured_at)
+                VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
+                        '2026-10-24T05:00:00Z'),
+                       ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002',
+                        '2026-10-24T05:00:00Z');
+                INSERT INTO lmuml.season_team_player_entries (season_id, team_id, player_provider_id, position,
+                    appearances, starts, minutes, goals, assists, average_rating)
+                VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
+                        22, 'MIDFIELDER', 6, 4, 410, 1, 0, 7.25),
+                       ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002',
+                        23, NULL, 1, NULL, NULL, NULL, NULL, NULL);
+                """);
+
+        var path = "teams/20000000-0000-0000-0000-000000000001/profile";
+        var response = get("demo-2026", path);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(response.body()).at("/players")).isEqualTo(json.readTree("""
+                {"capturedAt":"2026-10-24T05:00:00Z","items":[
+                    {"id":22,"name":"A. Nowak","photoUrl":"https://media.api-sports.io/football/players/22.png",
+                     "nationality":"Poland","position":"MIDFIELDER",
+                     "appearances":6,"starts":4,"minutes":410,"goals":1,"assists":0,
+                     "yellowCards":null,"redCards":null,"averageRating":7.25}
+                ]}
+                """));
+
+        var next = get("demo-2027", path);
+        assertThat(next.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(next.body()).at("/players").isNull()).isTrue();
+    }
+
+    @Test
+    void sharesTheCurrentClubSquadAcrossSeasonsWithoutChangingSeasonMembership() throws Exception {
+        var path = "teams/20000000-0000-0000-0000-000000000001/profile";
+        var before = get("demo-2026", path);
+        assertThat(before.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(before.body()).at("/squad").isNull()).isTrue();
+
+        seedCareerRosterMembership();
+        owner.update("""
+                INSERT INTO lmuml.football_players (api_football_id, name, photo_url) VALUES
+                    (23, 'B. Lis', 'https://media.api-sports.io/football/players/23.png'),
+                    (24, 'C. Maj', 'https://media.api-sports.io/football/players/24.png');
+                INSERT INTO lmuml.football_team_squads (team_id, captured_at)
+                VALUES ('20000000-0000-0000-0000-000000000001', '2027-10-24T05:30:00Z'),
+                       ('20000000-0000-0000-0000-000000000002', '2027-10-24T05:30:00Z');
+                INSERT INTO lmuml.football_team_squad_entries (team_id, player_provider_id, shirt_number, age, position)
+                VALUES ('20000000-0000-0000-0000-000000000001', 22, 7, 24, 'FORWARD'),
+                       ('20000000-0000-0000-0000-000000000001', 23, 12, 21, 'GOALKEEPER'),
+                       ('20000000-0000-0000-0000-000000000001', 24, NULL, NULL, NULL);
+                """);
+
+        var first = get("demo-2026", path);
+        var next = get("demo-2027", path);
+        assertThat(first.statusCode()).isEqualTo(200);
+        assertThat(next.statusCode()).isEqualTo(200);
+        var firstBody = json.readTree(first.body());
+        var nextBody = json.readTree(next.body());
+        assertThat(firstBody.at("/squad")).isEqualTo(json.readTree("""
+                {"capturedAt":"2027-10-24T05:30:00Z","items":[
+                    {"id":23,"name":"B. Lis","photoUrl":"https://media.api-sports.io/football/players/23.png",
+                     "position":"GOALKEEPER","number":12,"age":21},
+                    {"id":22,"name":"A. Nowak","photoUrl":"https://media.api-sports.io/football/players/22.png",
+                     "position":"FORWARD","number":7,"age":24},
+                    {"id":24,"name":"C. Maj","photoUrl":"https://media.api-sports.io/football/players/24.png",
+                     "position":null,"number":null,"age":null}
+                ]}
+                """));
+        assertThat(nextBody.at("/squad")).isEqualTo(firstBody.at("/squad"));
+        assertThat(firstBody.at("/players/items").size()).isOne();
+        assertThat(nextBody.at("/players").isNull()).isTrue();
+        assertThat(get("demo-2027", "teams/20000000-0000-0000-0000-000000000002/profile").statusCode())
+                .isEqualTo(404);
+        assertThat(get("demo-2026", "teams/20000000-0000-0000-0000-000000000001/players/23/career").statusCode())
+                .isEqualTo(404);
+    }
+
+    @Test
+    void servesPlayerCareerWithIndependentMissingEmptyAndPopulatedSnapshots() throws Exception {
+        seedCareerRosterMembership();
+        var path = "teams/20000000-0000-0000-0000-000000000001/players/22/career";
+        var missing = get("demo-2026", path);
+        assertThat(missing.statusCode()).isEqualTo(200);
+        assertThat(missing.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(json.readTree(missing.body()))
+                .isEqualTo(json.readTree("""
+                        {"playerId":22,"teams":null,"transfers":null,"profile":null,"trophies":null,"absences":null,
+                         "seasonPerformance":{"competitionName":"Puchar demonstracyjny","items":[
+                             {"year":2026,"team":{"id":201,"name":"FC Północ","logoUrl":null},
+                              "appearances":6,"goals":null,"assists":null,"minutes":null}]}}
+                        """));
+
+        owner.update("""
+                INSERT INTO lmuml.football_player_career (player_provider_id, transfers_captured_at, transfers_items)
+                VALUES (22, '2026-10-24T06:00:00Z', '[]')
+                """);
+        owner.update("""
+                INSERT INTO lmuml.football_player_trophies (player_provider_id, captured_at, items)
+                VALUES (22, '2026-10-24T06:05:00Z', '[]')
+                """);
+        owner.update("""
+                INSERT INTO lmuml.football_player_absences (player_provider_id, captured_at, items)
+                VALUES (22, '2026-10-24T06:10:00Z', '[]')
+                """);
+        var empty = get("demo-2026", path);
+        assertThat(empty.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(empty.body())).isEqualTo(json.readTree("""
+                {"playerId":22,"teams":null,"transfers":{"capturedAt":"2026-10-24T06:00:00Z","items":[]},"profile":null,
+                 "trophies":{"capturedAt":"2026-10-24T06:05:00Z","items":[]},
+                 "absences":{"capturedAt":"2026-10-24T06:10:00Z","items":[]},
+                 "seasonPerformance":{"competitionName":"Puchar demonstracyjny","items":[
+                     {"year":2026,"team":{"id":201,"name":"FC Północ","logoUrl":null},
+                      "appearances":6,"goals":null,"assists":null,"minutes":null}]}}
+                """));
+
+        owner.update("""
+                UPDATE lmuml.teams SET logo_url = 'https://media.api-sports.io/football/teams/201.png'
+                WHERE api_football_id = 201
+                """);
+        owner.update("""
+                UPDATE lmuml.football_player_career
+                SET teams_captured_at = '2026-10-24T06:30:00Z', teams_items = '[
+                    {"id":201,"name":"FC North","logoUrl":"https://archive.example/north.png","seasons":[2026,2024]},
+                    {"id":999,"name":"Historical club","logoUrl":"https://archive.example/past.png","seasons":[2023]}
+                ]', transfers_captured_at = '2026-10-24T07:00:00Z', transfers_items = '[
+                    {"date":"2024-07-01","type":null,"from":null,"to":{"id":201,"name":"FC North"}},
+                    {"date":"2023-07-01","type":"Free",
+                     "from":{"id":202,"name":"FC South","logoUrl":"https://archive.example/south.png"},
+                     "to":{"id":999,"name":"Historical club","logoUrl":"https://archive.example/past.png"}}
+                ]'
+                WHERE player_provider_id = 22
+                """);
+        owner.update("""
+                INSERT INTO lmuml.football_player_profiles
+                    (player_provider_id, first_name, last_name, birth_date, birth_country, height_cm, captured_at)
+                VALUES (22, 'Adam', 'Nowak', '1999-02-15', 'Poland', 183, '2026-10-24T07:30:00Z')
+                """);
+        owner.update("""
+                UPDATE lmuml.football_player_trophies
+                SET captured_at = '2026-10-24T08:00:00Z', items = '[
+                    {"competition":"Cup","country":"Poland","season":"2024/25"},
+                    {"competition":"International Cup","country":null,"season":"2023"}
+                ]'
+                WHERE player_provider_id = 22
+                """);
+        owner.update("""
+                UPDATE lmuml.football_player_absences
+                SET captured_at = '2026-10-24T08:30:00Z', items = '[
+                    {"reason":"Ankle Injury","startDate":"2026-10-20","endDate":null},
+                    {"reason":"Suspension","startDate":"2026-08-03","endDate":"2026-08-12"}
+                ]'
+                WHERE player_provider_id = 22
+                """);
+        var populated = get("demo-2026", path);
+        assertThat(populated.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(populated.body())).isEqualTo(json.readTree("""
+                {"playerId":22,
+                 "teams":{"capturedAt":"2026-10-24T06:30:00Z",
+                          "items":[{"id":201,"name":"FC Północ",
+                                    "logoUrl":"https://media.api-sports.io/football/teams/201.png","seasons":[2026,2024]},
+                                   {"id":999,"name":"Historical club","logoUrl":"https://archive.example/past.png","seasons":[2023]}]},
+                 "transfers":{"capturedAt":"2026-10-24T07:00:00Z",
+                              "items":[{"date":"2024-07-01","type":null,"from":null,
+                                        "to":{"id":201,"name":"FC Północ",
+                                              "logoUrl":"https://media.api-sports.io/football/teams/201.png"}},
+                                       {"date":"2023-07-01","type":"Free",
+                                        "from":{"id":202,"name":"KS Południe","logoUrl":"https://archive.example/south.png"},
+                                        "to":{"id":999,"name":"Historical club","logoUrl":"https://archive.example/past.png"}}]},
+                 "profile":{"firstName":"Adam","lastName":"Nowak","birthDate":"1999-02-15","birthPlace":null,
+                            "birthCountry":"Poland","heightCm":183,"weightKg":null,"capturedAt":"2026-10-24T07:30:00Z"},
+                 "trophies":{"capturedAt":"2026-10-24T08:00:00Z",
+                             "items":[{"competition":"Cup","country":"Poland","season":"2024/25"},
+                                      {"competition":"International Cup","country":null,"season":"2023"}]},
+                 "absences":{"capturedAt":"2026-10-24T08:30:00Z",
+                             "items":[{"reason":"Ankle Injury","startDate":"2026-10-20","endDate":null},
+                                      {"reason":"Suspension","startDate":"2026-08-03","endDate":"2026-08-12"}]},
+                 "seasonPerformance":{"competitionName":"Puchar demonstracyjny","items":[
+                     {"year":2026,"team":{"id":201,"name":"FC Północ",
+                                         "logoUrl":"https://media.api-sports.io/football/teams/201.png"},
+                      "appearances":6,"goals":null,"assists":null,"minutes":null}]}}
+                """));
+    }
+
+    @Test
+    void comparesOnlyTheMostRecentEditionsOfTheChosenCompetition() throws Exception {
+        seedCareerRosterMembership();
+        owner.update("""
+                INSERT INTO lmuml.seasons (id, competition_id, code, name, start_year) VALUES
+                    ('10000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001',
+                     'demo-2025', 'Season 2025', 2025),
+                    ('10000000-0000-0000-0000-000000000005', '40000000-0000-0000-0000-000000000001',
+                     'demo-2024', 'Season 2024', 2024);
+                UPDATE lmuml.teams SET logo_url = 'https://media.api-sports.io/football/teams/201.png'
+                WHERE api_football_id = 201;
+                INSERT INTO lmuml.season_team_players (season_id, team_id, captured_at)
+                SELECT id, '20000000-0000-0000-0000-000000000001', '2026-10-24T05:00:00Z' FROM lmuml.seasons
+                WHERE code IN ('demo-2025', 'demo-2024', 'other-demo-2026');
+                INSERT INTO lmuml.season_team_player_entries
+                    (season_id, team_id, player_provider_id, appearances, goals, assists, minutes)
+                SELECT season_id, team_id, 22, 99, 98, 97, 96 FROM lmuml.season_team_players
+                WHERE season_id <> '10000000-0000-0000-0000-000000000001';
+                INSERT INTO lmuml.football_player_season_statistics
+                    (player_provider_id, competition_id, season_year, captured_at, items)
+                VALUES
+                    (22,'40000000-0000-0000-0000-000000000001',2025,'2026-10-24T06:00:00Z','[]'),
+                    (22,'40000000-0000-0000-0000-000000000001',2024,'2026-10-24T06:00:00Z','[
+                        {"team":{"id":201,"name":"Earlier name","logoUrl":"https://old.example/201.png"},
+                         "appearances":10,"goals":5,"assists":null,"minutes":723},
+                        {"team":{"id":990,"name":"Historical club","logoUrl":"https://archive.example/990.png"},
+                         "appearances":2,"goals":0,"assists":1,"minutes":108}
+                    ]'),
+                    (22,'40000000-0000-0000-0000-000000000001',2023,'2026-10-24T06:00:00Z','[
+                        {"team":{"id":202,"name":"Earlier name","logoUrl":"https://archive.example/202.png"},
+                         "appearances":8,"goals":3,"assists":2,"minutes":655}
+                    ]'),
+                    (22,'40000000-0000-0000-0000-000000000001',2022,'2026-10-24T06:00:00Z','[
+                        {"team":{"id":201,"name":"Earlier name"},"appearances":80}
+                    ]'),
+                    (22,'40000000-0000-0000-0000-000000000001',2027,'2026-10-24T06:00:00Z','[
+                        {"team":{"id":201,"name":"Earlier name"},"appearances":81}
+                    ]'),
+                    (22,'40000000-0000-0000-0000-000000000002',2025,'2026-10-24T06:00:00Z','[
+                        {"team":{"id":201,"name":"Earlier name"},"appearances":82}
+                    ]');
+                """);
+
+        var club = "teams/20000000-0000-0000-0000-000000000001/players/22/career";
+        var response = get("demo-2026", club);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(response.body()).at("/seasonPerformance")).isEqualTo(json.readTree("""
+                {"competitionName":"Puchar demonstracyjny","items":[
+                  {"year":2026,"team":{"id":201,"name":"FC Północ","logoUrl":"https://media.api-sports.io/football/teams/201.png"},
+                   "appearances":6,"goals":null,"assists":null,"minutes":null},
+                  {"year":2025,"team":{"id":201,"name":"FC Północ","logoUrl":"https://media.api-sports.io/football/teams/201.png"},
+                   "appearances":99,"goals":98,"assists":97,"minutes":96},
+                  {"year":2024,"team":{"id":201,"name":"FC Północ","logoUrl":"https://media.api-sports.io/football/teams/201.png"},
+                   "appearances":10,"goals":5,"assists":null,"minutes":723},
+                  {"year":2024,"team":{"id":990,"name":"Historical club","logoUrl":"https://archive.example/990.png"},
+                   "appearances":2,"goals":0,"assists":1,"minutes":108},
+                  {"year":2023,"team":{"id":202,"name":"KS Południe","logoUrl":"https://archive.example/202.png"},
+                   "appearances":8,"goals":3,"assists":2,"minutes":655}
+                ]}
+                """));
+        assertThat(get("demo-2026", "teams/20000000-0000-0000-0000-000000000002/players/22/career")
+                .statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void restrictsPlayerCareerToRosterMembershipInTheRequestedCatalog() throws Exception {
+        seedCareerRosterMembership();
+        owner.update("""
+                INSERT INTO lmuml.season_team_players (season_id, team_id, captured_at)
+                VALUES ('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002',
+                        '2026-10-24T05:00:00Z');
+                INSERT INTO lmuml.season_team_player_entries (season_id, team_id, player_provider_id)
+                VALUES ('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', 22);
+                """);
+        owner.update("""
+                INSERT INTO lmuml.football_player_career (player_provider_id, teams_captured_at, teams_items)
+                VALUES (22, '2026-10-24T06:00:00Z', '[]'), (88, '2026-10-24T06:00:00Z', '[]')
+                """);
+        owner.update("""
+                INSERT INTO lmuml.football_players (api_football_id, name, photo_url)
+                VALUES (88, 'B. Lis', 'https://media.api-sports.io/football/players/88.png');
+                INSERT INTO lmuml.football_player_profiles (player_provider_id, last_name, captured_at)
+                VALUES (88, 'Lis', '2026-10-24T07:30:00Z');
+                INSERT INTO lmuml.football_player_trophies (player_provider_id, captured_at, items)
+                VALUES (88, '2026-10-24T08:00:00Z', '[{"competition":"Cup","country":null,"season":"2024/25"}]');
+                INSERT INTO lmuml.football_player_absences (player_provider_id, captured_at, items)
+                VALUES (88, '2026-10-24T08:00:00Z',
+                        '[{"reason":"Suspension","startDate":"2026-10-20","endDate":null}]');
+                """);
+
+        var club = "teams/20000000-0000-0000-0000-000000000001/players/";
+        var otherClub = "teams/20000000-0000-0000-0000-000000000002/players/";
+        assertThat(get("demo-2026", club + "22/career").statusCode()).isEqualTo(200);
+        assertThat(get("demo-2026", club + "88/career").statusCode()).isEqualTo(404);
+        assertThat(get("demo-2026", otherClub + "22/career").statusCode()).isEqualTo(404);
+        assertThat(get("demo-2027", club + "22/career").statusCode()).isEqualTo(404);
+        assertThat(get("demo-2027", otherClub + "22/career").statusCode()).isEqualTo(404);
+        assertThat(get("missing-season", club + "22/career").statusCode()).isEqualTo(404);
+        assertThat(get("demo-2026", "teams/00000000-0000-0000-0000-000000000000/players/22/career")
+                .statusCode()).isEqualTo(404);
+        assertThat(get("Demo_2027", club + "22/career").statusCode()).isEqualTo(400);
+        assertThat(get("demo-2026", "teams/bad-id/players/22/career").statusCode()).isEqualTo(400);
+        for (String id : List.of("0", "-1", "+22", "x", "9223372036854775808")) {
+            assertThat(get("demo-2026", club + id + "/career").statusCode()).isEqualTo(400);
+        }
+        owner.update("UPDATE lmuml.season_team_player_entries SET appearances = NULL WHERE player_provider_id = 22");
+        var noStatistics = get("demo-2026", club + "22/career");
+        assertThat(noStatistics.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(noStatistics.body()).at("/seasonPerformance").isNull()).isTrue();
+    }
+
+    private void seedCareerRosterMembership() {
+        owner.update("""
+                INSERT INTO lmuml.football_players (api_football_id, name, photo_url)
+                VALUES (22, 'A. Nowak', 'https://media.api-sports.io/football/players/22.png');
+                INSERT INTO lmuml.season_team_players (season_id, team_id, captured_at)
+                VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
+                        '2026-10-24T05:00:00Z');
+                INSERT INTO lmuml.season_team_player_entries (season_id, team_id, player_provider_id, appearances)
+                VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 22, 6);
+                """);
+    }
+
+    @Test
+    void servesCoachesForTheRequestedTeamAndSeasonWithDistinctTrophyStates() throws Exception {
+        owner.update("""
+                INSERT INTO lmuml.football_coaches (api_football_id, name, photo_url, nationality)
+                VALUES (9901, 'Anna Nowak', 'https://media.api-sports.io/football/coachs/9901.png', 'Poland'),
+                       (9902, 'Bartosz Lis', NULL, NULL), (9903, 'Karol Maj', NULL, NULL),
+                       (9904, 'Kamil Polak', NULL, NULL), (9905, 'Robert Las', NULL, NULL);
+                INSERT INTO lmuml.season_team_coaches
+                    (season_id, team_id, coach_provider_id, captured_at, started_on, ended_on)
+                VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
+                        9901, '2026-10-24T05:00:00Z', '2026-09-01', NULL),
+                       ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
+                        9902, '2026-10-24T05:00:00Z', '2026-07-01', '2026-08-31'),
+                       ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
+                        9903, '2026-10-24T05:00:00Z', NULL, NULL),
+                       ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002',
+                        9904, '2026-10-24T05:00:00Z', '2026-09-06', NULL),
+                       ('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001',
+                        9905, '2027-10-24T05:00:00Z', '2027-09-06', NULL)
+                """);
+        owner.update("""
+                INSERT INTO lmuml.coach_trophies (coach_provider_id, captured_at, items)
+                VALUES (9901, '2026-10-24T06:00:00Z',
+                         '[{"competition":"Puchar demonstracyjny","season":"2024/2025"}]'),
+                       (9902, '2026-10-24T06:01:00Z', '[]')
+                """);
+
+        var path = "teams/20000000-0000-0000-0000-000000000001/profile";
+        var response = get("demo-2026", path);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(response.body()).at("/coaches")).isEqualTo(json.readTree("""
+                [
+                    {"id":9901,"name":"Anna Nowak","photoUrl":"https://media.api-sports.io/football/coachs/9901.png",
+                     "nationality":"Poland","startedOn":"2026-09-01","endedOn":null,
+                     "trophies":{"capturedAt":"2026-10-24T06:00:00Z","items":[
+                         {"competition":"Puchar demonstracyjny","country":null,"season":"2024/2025"}
+                     ]}},
+                    {"id":9902,"name":"Bartosz Lis","photoUrl":null,"nationality":null,
+                     "startedOn":"2026-07-01","endedOn":"2026-08-31",
+                     "trophies":{"capturedAt":"2026-10-24T06:01:00Z","items":[]}},
+                    {"id":9903,"name":"Karol Maj","photoUrl":null,"nationality":null,
+                     "startedOn":null,"endedOn":null,"trophies":null}
+                ]
+                """));
+
+        var next = get("demo-2027", path);
+        assertThat(next.statusCode()).isEqualTo(200);
+        var nextCoaches = json.readTree(next.body()).at("/coaches");
+        assertThat(nextCoaches.size()).isOne();
+        assertThat(nextCoaches.get(0).at("/id").asLong()).isEqualTo(9905);
+    }
+
+    @Test
+    void teamProfilesRequireCatalogMembershipAndValidIdentifiers() throws Exception {
+        var path = "teams/20000000-0000-0000-0000-000000000002/profile";
+        assertThat(get("missing-season", path).statusCode()).isEqualTo(404);
+        assertThat(get("demo-2026", "teams/00000000-0000-0000-0000-000000000000/profile").statusCode())
+                .isEqualTo(404);
+        assertThat(get("Demo_2027", path).statusCode()).isEqualTo(400);
+        assertThat(get("demo-2027", "teams/1-1-1-1-1/profile").statusCode()).isEqualTo(400);
+
+        owner.update("""
+                INSERT INTO lmuml.season_team_profiles (season_id, team_id, captured_at, country)
+                VALUES ('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002',
+                        '2027-10-24T05:00:00Z', 'Poland')
+                """);
+        assertThat(get("demo-2027", path).statusCode()).isEqualTo(404);
+
+        owner.update("""
+                INSERT INTO lmuml.season_standings (season_id, team_id, position, played, won, drawn, lost,
+                    goals_for, goals_against, goal_difference, points, captured_at)
+                VALUES ('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002',
+                        1, 0, 0, 0, 0, 0, 0, 0, 0, '2027-10-24T10:00:00Z')
+                """);
+        var standingsOnly = get("demo-2027", path);
+        assertThat(standingsOnly.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(standingsOnly.body()).at("/profile/country").asString()).isEqualTo("Poland");
+    }
+
+    @Test
+    void servesPersistedPlayerLeaderboardsWithoutAnUpstreamClient() throws Exception {
+        var empty = get("demo-2026", "player-leaderboards");
+        assertThat(empty.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(empty.body()).path("categories").size()).isZero();
+        assertThat(get("missing-season", "player-leaderboards").statusCode()).isEqualTo(404);
+        owner.update("""
+                INSERT INTO lmuml.football_players (api_football_id, name, photo_url)
+                VALUES (17, 'Adam Nowak', 'https://media.api-sports.io/football/players/17.png'),
+                       (18, 'Bartosz Lis', 'https://media.api-sports.io/football/players/18.png')
+                ON CONFLICT (api_football_id) DO NOTHING
+                """);
+        owner.update("""
+                UPDATE lmuml.teams SET logo_url = 'https://media.api-sports.io/football/teams/201.png'
+                WHERE api_football_id = 201
+                """);
+        owner.update("""
+                INSERT INTO lmuml.season_player_leaderboards
+                    (season_id, category, position, player_id, player_name, team_id, team_name, team_logo_url, value,
+                     captured_at)
+                VALUES ('10000000-0000-0000-0000-000000000001', 'GOALS', 1, 17, 'A. Nowak',
+                    201, 'FC North', 'https://archive.example/north.png', 3, '2026-11-02T10:00:00Z'),
+                       ('10000000-0000-0000-0000-000000000001', 'GOALS', 2, 18, 'B. Lis',
+                    999, 'Historical club', 'https://archive.example/past.png', 2, '2026-11-02T10:00:00Z')
+                """);
+
+        var response = get("demo-2026", "player-leaderboards");
+        assertThat(response.statusCode()).isEqualTo(200);
+        var body = json.readTree(response.body());
+        assertThat(body.at("/categories/0/category").asString()).isEqualTo("GOALS");
+        assertThat(body.at("/categories/0/capturedAt").asString()).isEqualTo("2026-11-02T10:00:00Z");
+        assertThat(body.at("/categories/0/rows/0/playerId").asLong()).isEqualTo(17);
+        assertThat(body.at("/categories/0/rows/0/playerName").asString()).isEqualTo("Adam Nowak");
+        assertThat(body.at("/categories/0/rows/0/teamName").asString()).isEqualTo("FC Północ");
+        assertThat(body.at("/categories/0/rows/0/teamLogoUrl").asString())
+                .isEqualTo("https://media.api-sports.io/football/teams/201.png");
+        assertThat(body.at("/categories/0/rows/0/value").asInt()).isEqualTo(3);
+        assertThat(body.at("/categories/0/rows/1/teamName").asString()).isEqualTo("Historical club");
+        assertThat(body.at("/categories/0/rows/1/teamLogoUrl").asString()).isEqualTo("https://archive.example/past.png");
     }
 
     @Test
@@ -457,6 +1028,72 @@ class SeasonMatchesIT {
     }
 
     @Test
+    void showsOnlyComparableHalvesForTheCurrentMatchParticipants() throws Exception {
+        UUID matchId = UUID.fromString(FIRST_MATCH);
+        var importer = new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),
+                "lmuml_importer_test", "test-only-importer-password"));
+        owner.update("UPDATE lmuml.matches SET provider_status = 'FT' WHERE id = ?", matchId);
+        importer.update("""
+                INSERT INTO lmuml.match_half_statistics (match_id, side, period, team_id, captured_at, shots_total)
+                SELECT m.id, stats.side, stats.period,
+                    CASE stats.side WHEN 'HOME' THEN m.home_team_id ELSE m.away_team_id END,
+                    stats.captured_at, stats.shots_total
+                FROM lmuml.matches m
+                CROSS JOIN (VALUES
+                    ('HOME', 'SECOND_HALF', TIMESTAMPTZ '2026-10-25T02:25:00Z', 9),
+                    ('AWAY', 'SECOND_HALF', TIMESTAMPTZ '2026-10-25T02:26:00Z', 3),
+                    ('HOME', 'FIRST_HALF', TIMESTAMPTZ '2026-10-25T02:20:00Z', 5),
+                    ('AWAY', 'FIRST_HALF', TIMESTAMPTZ '2026-10-25T02:20:00Z', 5)
+                ) AS stats(side, period, captured_at, shots_total)
+                WHERE m.id = ?
+                """, matchId);
+        assertProblem(getStatistics(FIRST_MATCH), 404, "Match statistics not found");
+
+        importer.update("""
+                INSERT INTO lmuml.match_statistics (match_id, side, team_id, captured_at, shots_total)
+                SELECT m.id, stats.side, stats.team_id, '2026-10-25T03:43:00Z', stats.shots_total
+                FROM lmuml.matches m
+                CROSS JOIN LATERAL (VALUES ('HOME', m.home_team_id, 14), ('AWAY', m.away_team_id, 8))
+                    AS stats(side, team_id, shots_total)
+                WHERE m.id = ?
+                """, matchId);
+        var response = getStatistics(FIRST_MATCH);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("cache-control")).contains("no-store");
+        var firstOnly = json.readTree(response.body());
+        assertThat(firstOnly.at("/home/shotsTotal").asInt()).isEqualTo(14);
+        assertThat(firstOnly.path("periods").size()).isEqualTo(1);
+        assertThat(firstOnly.at("/periods/0/period").asString()).isEqualTo("FIRST_HALF");
+        assertThat(firstOnly.at("/periods/0/capturedAt").asString()).isEqualTo("2026-10-25T02:20:00Z");
+        assertThat(firstOnly.at("/periods/0/away/shotsTotal").asInt()).isEqualTo(5);
+        assertThat(firstOnly.at("/periods/0/home/possessionPercent").isNull()).isTrue();
+
+        importer.update("""
+                UPDATE lmuml.match_half_statistics SET captured_at = '2026-10-25T02:25:00Z'
+                WHERE match_id = ? AND period = 'SECOND_HALF' AND side = 'AWAY'
+                """, matchId);
+        var both = json.readTree(getStatistics(FIRST_MATCH).body()).path("periods");
+        assertThat(both.size()).isEqualTo(2);
+        assertThat(both.at("/0/period").asString()).isEqualTo("FIRST_HALF");
+        assertThat(both.at("/1/period").asString()).isEqualTo("SECOND_HALF");
+        assertThat(both.at("/1/capturedAt").asString()).isEqualTo("2026-10-25T02:25:00Z");
+        assertThat(both.at("/1/home/shotsTotal").asInt()).isEqualTo(9);
+
+        owner.update("""
+                UPDATE lmuml.matches
+                SET away_team_id = (SELECT away_team_id FROM lmuml.matches WHERE id = ?)
+                WHERE id = ?
+                """, UUID.fromString(SECOND_MATCH), matchId);
+        importer.update("""
+                UPDATE lmuml.match_statistics stats SET team_id = m.away_team_id
+                FROM lmuml.matches m WHERE m.id = stats.match_id AND m.id = ? AND stats.side = 'AWAY'
+                """, matchId);
+        var fixed = getStatistics(FIRST_MATCH);
+        assertThat(fixed.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(fixed.body()).path("periods").isMissingNode()).isTrue();
+    }
+
+    @Test
     void readsMatchEventsInSavedOrderAndHidesTimelineAfterParticipantCorrection() throws Exception {
         UUID matchId = UUID.fromString(FIRST_MATCH);
         var importer = new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),
@@ -483,11 +1120,13 @@ class SeasonMatchesIT {
                   "matchId":"%s", "capturedAt":"2026-10-25T03:43:00Z",
                   "events":[
                     {"minute":38,"addedTime":null,"side":"AWAY","kind":"GOAL",
-                     "playerName":"Iga Nowak","relatedPlayerName":"Klara Wójcik"},
+                     "playerName":"Iga Nowak","relatedPlayerName":"Klara Wójcik",
+                     "playerPhotoUrl":null,"relatedPlayerPhotoUrl":null},
                     {"minute":90,"addedTime":3,"side":"HOME","kind":"SUBSTITUTION",
-                     "playerName":"Maria Adams","relatedPlayerName":"Maja Kowal"},
+                     "playerName":"Maria Adams","relatedPlayerName":"Maja Kowal",
+                     "playerPhotoUrl":null,"relatedPlayerPhotoUrl":null},
                     {"minute":90,"addedTime":3,"side":null,"kind":"VAR",
-                     "playerName":null,"relatedPlayerName":null}
+                     "playerName":null,"relatedPlayerName":null,"playerPhotoUrl":null,"relatedPlayerPhotoUrl":null}
                   ]
                 }
                 """.formatted(FIRST_MATCH)));
@@ -560,28 +1199,44 @@ class SeasonMatchesIT {
                 {
                   "matchId":"%s", "capturedAt":"2026-10-25T03:43:00Z",
                   "home":{
-                    "formation":"4-3-3","coachName":"Jan Nowak",
+                    "formation":"4-3-3","coachName":"Jan Nowak","coachPhotoUrl":null,
                     "starters":[
-                      {"name":"Adrian Lis","number":1,"position":"GOALKEEPER","gridRow":1,"gridColumn":1,
+                      {"name":"Adrian Lis","photoUrl":null,"number":1,"position":"GOALKEEPER","gridRow":1,"gridColumn":1,
                        "rating":null,"goals":null,"assists":null,"substitutedOn":null,"substitutedOff":null},
-                      {"name":"Jakub Kowal","number":28,"position":"DEFENDER","gridRow":2,"gridColumn":1,
+                      {"name":"Jakub Kowal","photoUrl":null,"number":28,"position":"DEFENDER","gridRow":2,"gridColumn":1,
                        "rating":null,"goals":null,"assists":null,"substitutedOn":null,"substitutedOff":null}
                     ],
                     "substitutes":[
-                      {"name":"Wojtek Sowa","number":15,"position":"MIDFIELDER","gridRow":null,"gridColumn":null,
+                      {"name":"Wojtek Sowa","photoUrl":null,"number":15,"position":"MIDFIELDER","gridRow":null,"gridColumn":null,
                        "rating":null,"goals":null,"assists":null,"substitutedOn":null,"substitutedOff":null}
                     ]
                   },
                   "away":{
-                    "formation":null,"coachName":null,
+                    "formation":null,"coachName":null,"coachPhotoUrl":null,
                     "starters":[
-                      {"name":"Adam Pawlak","number":null,"position":"UNKNOWN","gridRow":null,"gridColumn":null,
+                      {"name":"Adam Pawlak","photoUrl":null,"number":null,"position":"UNKNOWN","gridRow":null,"gridColumn":null,
                        "rating":null,"goals":null,"assists":null,"substitutedOn":null,"substitutedOff":null}
                     ],
                     "substitutes":[]
                   }
                 }
                 """.formatted(FIRST_MATCH)));
+        owner.update("""
+                INSERT INTO lmuml.football_coaches (api_football_id, name, photo_url)
+                VALUES (801, 'Jan Nowak', 'https://media.api-sports.io/football/coachs/801.png');
+                """);
+        owner.update("""
+                UPDATE lmuml.match_lineups SET coach_provider_id = 801 WHERE match_id = ? AND side = 'HOME'
+                """, matchId);
+        assertThat(json.readTree(getLineups(FIRST_MATCH).body()).at("/home/coachPhotoUrl").isNull()).isTrue();
+        owner.update("""
+                UPDATE lmuml.seasons SET code = 'api-football-9001-2026'
+                WHERE code = 'demo-2026'
+                """);
+        var genuine = json.readTree(getLineups(FIRST_MATCH).body());
+        assertThat(genuine.at("/home/coachName").asString()).isEqualTo("Jan Nowak");
+        assertThat(genuine.at("/home/coachPhotoUrl").asString())
+                .isEqualTo("https://media.api-sports.io/football/coachs/801.png");
         assertThatThrownBy(() -> runtime.update("DELETE FROM lmuml.match_lineup_players WHERE match_id = ?", matchId))
                 .isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> importer.update("DELETE FROM lmuml.match_lineups WHERE match_id = ?", matchId))
@@ -641,12 +1296,18 @@ class SeasonMatchesIT {
                        (?, 3, 90, 2, 'HOME', 'SUBSTITUTION', 'Tomasz Lis', 'Paweł Kot', 901, 902)
                 """, matchId, matchId, matchId, matchId);
 
+        owner.update("""
+                INSERT INTO lmuml.football_players (api_football_id, name, photo_url)
+                VALUES (901, 'Tomasz Lis', 'https://media.api-sports.io/football/players/901.png')
+                ON CONFLICT (api_football_id) DO NOTHING
+                """);
         var response = getLineups(FIRST_MATCH);
         assertThat(response.statusCode()).isEqualTo(200);
         var lineup = json.readTree(response.body());
         var starter = lineup.path("home").path("starters").get(0);
         var substitute = lineup.path("home").path("substitutes").get(0);
         assertThat(starter.path("name").asString()).isEqualTo("T. Lis");
+        assertThat(starter.path("photoUrl").isNull()).isTrue();
         assertThat(starter.path("rating").decimalValue()).isEqualByComparingTo("8.50");
         assertThat(starter.path("goals").asInt()).isEqualTo(2);
         assertThat(starter.path("assists").isNull()).isTrue();
@@ -716,14 +1377,14 @@ class SeasonMatchesIT {
         assertThat(response.headers().firstValue("cache-control")).contains("no-store");
         assertThat(json.readTree(response.body())).isEqualTo(json.readTree("""
                 {"matchId":"%s","capturedAt":"2026-10-25T03:43:00Z","home":[
-                    {"name":"Adrian Lis","number":1,"position":"GOALKEEPER","minutes":90,"rating":8.50,
+                    {"name":"Adrian Lis","photoUrl":null,"number":1,"position":"GOALKEEPER","minutes":90,"rating":8.50,
                      "goals":null,"assists":0,"shotsTotal":0,"shotsOnTarget":0,"passesTotal":28,"keyPasses":0,
                      "tackles":0,"saves":3},
-                    {"name":"Jakub Kowal","number":28,"position":"DEFENDER","minutes":79,"rating":6.75,
+                    {"name":"Jakub Kowal","photoUrl":null,"number":28,"position":"DEFENDER","minutes":79,"rating":6.75,
                      "goals":0,"assists":0,"shotsTotal":0,"shotsOnTarget":0,"passesTotal":33,"keyPasses":2,
                      "tackles":7,"saves":null}
                   ],"away":[
-                    {"name":"Adam Pawlak","number":null,"position":"UNKNOWN","minutes":null,"rating":null,
+                    {"name":"Adam Pawlak","photoUrl":null,"number":null,"position":"UNKNOWN","minutes":null,"rating":null,
                      "goals":1,"assists":null,"shotsTotal":null,"shotsOnTarget":null,"passesTotal":null,
                      "keyPasses":null,"tackles":null,"saves":null}
                   ]}
@@ -946,6 +1607,41 @@ class SeasonMatchesIT {
     }
 
     @Test
+    void servesOfficialHistoryForTheRequestedTeamAndSeason() throws Exception {
+        String teamId = owner.queryForObject("SELECT id FROM lmuml.teams WHERE api_football_id = 201", UUID.class)
+                .toString();
+        owner.update("""
+                INSERT INTO lmuml.season_standings_history (season_id, team_id, captured_at, position, played, points)
+                SELECT season.id, team.id, snapshot.time::timestamptz, snapshot.position, snapshot.played, snapshot.points
+                FROM lmuml.seasons season
+                JOIN (VALUES ('demo-2026', 201, '2026-10-25T10:00:00Z', 2, 2, 3),
+                             ('demo-2026', 201, '2026-10-24T10:00:00Z', 5, 1, 0),
+                             ('demo-2026', 202, '2026-10-25T10:00:00Z', 4, 2, 0),
+                             ('demo-2027', 201, '2026-10-25T10:00:00Z', 1, 1, 3))
+                    AS snapshot(season_code, provider_team, time, position, played, points)
+                    ON snapshot.season_code = season.code
+                JOIN lmuml.teams team ON team.api_football_id = snapshot.provider_team
+                """);
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).build();
+        mvc.perform(MockMvcRequestBuilders.get(PATH + "demo-2026/standings-history").param("teamId", teamId))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.seasonCode").value("demo-2026"))
+                .andExpect(jsonPath("$.teamId").value(teamId))
+                .andExpect(jsonPath("$.observations.length()").value(2))
+                .andExpect(jsonPath("$.observations[0].capturedAt").value("2026-10-24T10:00:00Z"))
+                .andExpect(jsonPath("$.observations[0].position").value(5))
+                .andExpect(jsonPath("$.observations[1].position").value(2))
+                .andExpect(jsonPath("$.observations[1].played").value(2))
+                .andExpect(jsonPath("$.observations[1].points").value(3));
+        mvc.perform(MockMvcRequestBuilders.get(PATH + "demo-2026/standings-history").param("teamId", "bad"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(MockMvcRequestBuilders.get(PATH + "missing-2026/standings-history").param("teamId", teamId))
+                .andExpect(status().isNotFound());
+        mvc.perform(MockMvcRequestBuilders.get(PATH + "other-demo-2026/standings-history").param("teamId", teamId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.observations").isEmpty());
+    }
+
+    @Test
     void returnsOnlyPublishedRoundsWithTheirSavedMatchesAndFinalReservation() throws Exception {
         String firstRound = "50000000-0000-0000-0000-000000000001";
         String latestRound = "50000000-0000-0000-0000-000000000002";
@@ -997,6 +1693,153 @@ class SeasonMatchesIT {
         assertThat(rounds.get(1).path("matches").size()).isEqualTo(1);
         assertThat(rounds.get(1).path("matches").get(0)).isEqualTo(catalog.path("matches").get(0));
         assertThat(response.body()).doesNotContain(draftRound, draftMatch, "Runda 3", "groupKey");
+    }
+
+    @Test
+    void revealsOnlyPregameForecastsForStartedFixturesWithTheirOriginalTeamsAndKickoff() throws Exception {
+        publishPreviewRound();
+        owner.update("""
+                INSERT INTO lmuml.match_model_forecasts
+                    (match_id, home_team_id, away_team_id, kickoff_at, captured_at, home_percent, draw_percent, away_percent)
+                SELECT id, home_team_id, away_team_id, kickoff_at, kickoff_at - interval '1 hour', 46, 26, 28
+                FROM lmuml.matches WHERE id IN (?, ?)
+                """, UUID.fromString(FIRST_MATCH), UUID.fromString(SECOND_MATCH));
+        var capturedAt = owner.queryForObject("""
+                SELECT captured_at FROM lmuml.match_model_forecasts WHERE match_id = ?
+                """, OffsetDateTime.class, UUID.fromString(SECOND_MATCH)).toInstant();
+
+        var response = get("demo-2026", "betting-rounds");
+        assertThat(response.statusCode()).isEqualTo(200);
+        var forecasts = json.readTree(response.body()).at("/rounds/0/modelForecasts");
+        assertThat(forecasts.size()).isOne();
+        assertThat(forecasts.get(0)).isEqualTo(json.readTree("""
+                {"matchId":"%s","capturedAt":"%s","home":46,"draw":26,"away":28}
+                """.formatted(SECOND_MATCH, capturedAt)));
+
+        owner.update("UPDATE lmuml.matches SET provider_status = 'PST' WHERE id = ?", UUID.fromString(SECOND_MATCH));
+        assertThat(json.readTree(get("demo-2026", "betting-rounds").body()).at("/rounds/0/modelForecasts").isMissingNode())
+                .isTrue();
+
+        owner.update("""
+                UPDATE lmuml.matches SET provider_status = 'FT', kickoff_at = kickoff_at + interval '1 hour'
+                WHERE id = ?
+                """, UUID.fromString(SECOND_MATCH));
+        assertThat(json.readTree(get("demo-2026", "betting-rounds").body()).at("/rounds/0/modelForecasts").isMissingNode())
+                .isTrue();
+
+        owner.update("""
+                UPDATE lmuml.matches m
+                SET kickoff_at = f.kickoff_at, away_team_id = '20000000-0000-0000-0000-000000000001'
+                FROM lmuml.match_model_forecasts f WHERE m.id = f.match_id AND m.id = ?
+                """, UUID.fromString(SECOND_MATCH));
+        assertThat(json.readTree(get("demo-2026", "betting-rounds").body()).at("/rounds/0/modelForecasts").isMissingNode())
+                .isTrue();
+    }
+
+    @Test
+    void includesCompactContextForOpenMatchesWithoutReturningPlayerDetails() throws Exception {
+        publishPreviewRound();
+        owner.update("""
+                INSERT INTO lmuml.match_preview_team_form (season_id, team_provider_id, captured_at, recent_form)
+                VALUES ('10000000-0000-0000-0000-000000000001', 201, statement_timestamp(), 'WWD'),
+                       ('10000000-0000-0000-0000-000000000001', 202, statement_timestamp() + interval '2 days', 'LD'),
+                       ('10000000-0000-0000-0000-000000000001', 203, statement_timestamp() - interval '2 days', 'D'),
+                       ('10000000-0000-0000-0000-000000000003', 202, statement_timestamp(), 'WL')
+                """);
+        owner.update("""
+                INSERT INTO lmuml.match_preview_absences
+                    (match_id, home_team_provider_id, away_team_provider_id, captured_at, items)
+                VALUES (?, 201, 202, statement_timestamp(), '[
+                    {"side":"HOME","status":"MISSING","playerName":"Detailed player one"},
+                    {"side":"HOME","status":"MISSING","playerName":"Detailed player two"},
+                    {"side":"AWAY","status":"QUESTIONABLE","playerName":"Detailed player three"},
+                    {"side":"AWAY","status":"UNKNOWN","playerName":"Detailed player four"}
+                ]')
+                """, UUID.fromString(FIRST_MATCH));
+
+        var response = get("demo-2026", "betting-rounds");
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).doesNotContain("Detailed player");
+        var summaries = json.readTree(response.body()).at("/rounds/0/previewSummaries");
+        assertThat(summaries.size()).isOne();
+        assertThat(summaries.get(0)).isEqualTo(json.readTree("""
+                {"matchId":"%s","home":{"form":"WWD","missing":2,"questionable":0,"recentMatches":[]},
+                 "away":{"form":null,"missing":0,"questionable":1,"recentMatches":[]}}
+                """.formatted(FIRST_MATCH)));
+
+        owner.update("""
+                UPDATE lmuml.matches SET away_team_id = '20000000-0000-0000-0000-000000000004' WHERE id = ?
+                """, UUID.fromString(FIRST_MATCH));
+        var corrected = json.readTree(get("demo-2026", "betting-rounds").body()).at("/rounds/0/previewSummaries/0");
+        assertThat(corrected.at("/home/form").asString()).isEqualTo("WWD");
+        assertThat(corrected.at("/home/missing").isNull()).isTrue();
+        assertThat(corrected.at("/away/questionable").isNull()).isTrue();
+
+        owner.update("UPDATE lmuml.matches SET provider_status = '1H' WHERE id = ?", UUID.fromString(FIRST_MATCH));
+        var active = json.readTree(get("demo-2026", "betting-rounds").body());
+        assertThat(active.at("/rounds/0").has("previewSummaries")).isFalse();
+    }
+
+    @Test
+    void includesRecentMatchesWithoutTournamentFormAndExcludesInapplicableSnapshots() throws Exception {
+        publishPreviewRound();
+        var first = new RecentTeamMatch(8001, "League Rival", "https://example.test/crest.png", "Domestic League",
+                Instant.parse("2025-11-06T18:30:00Z"), 2, 1, RecentTeamMatch.Result.WIN, null, null);
+        var second = new RecentTeamMatch(8002, "Cup Rival", null, "Domestic Cup",
+                Instant.parse("2025-11-09T19:00:00Z"), 2, 2, RecentTeamMatch.Result.LOSS, 3, 4);
+        var future = new RecentTeamMatch(8003, "Future opponent", null, "Champions League",
+                Instant.now().plus(Duration.ofDays(3)), 1, 0, RecentTeamMatch.Result.WIN, null, null);
+        owner.update("""
+                INSERT INTO lmuml.match_preview_team_recent_matches (season_id, team_provider_id, captured_at, items)
+                VALUES ('10000000-0000-0000-0000-000000000001', 201, statement_timestamp(), CAST(? AS jsonb)),
+                       ('10000000-0000-0000-0000-000000000001', 202, statement_timestamp() + interval '2 days', CAST(? AS jsonb)),
+                       ('10000000-0000-0000-0000-000000000003', 202, statement_timestamp(), CAST(? AS jsonb)),
+                       ('10000000-0000-0000-0000-000000000001', 203, statement_timestamp() - interval '2 days', CAST(? AS jsonb))
+                """, json.writeValueAsString(List.of(first, second, future)), json.writeValueAsString(List.of(first)),
+                json.writeValueAsString(List.of(first)), json.writeValueAsString(List.of(first)));
+
+        var response = get("demo-2026", "betting-rounds");
+        assertThat(response.statusCode()).isEqualTo(200);
+        var summaries = json.readTree(response.body()).at("/rounds/0/previewSummaries");
+        assertThat(summaries.size()).isOne();
+        var summary = summaries.get(0);
+        assertThat(summary.path("matchId").asString()).isEqualTo(FIRST_MATCH);
+        assertThat(summary.at("/home/form").isNull()).isTrue();
+        assertThat(summary.at("/away/recentMatches").isEmpty()).isTrue();
+        assertThat(summary.at("/home/recentMatches")).isEqualTo(json.readTree("""
+                [{"fixtureId":8001,"opponentName":"League Rival","opponentLogoUrl":"https://example.test/crest.png",
+                  "competition":"Domestic League","kickoffAt":"2025-11-06T18:30:00Z","goalsFor":2,"goalsAgainst":1,
+                  "result":"W","penaltyGoalsFor":null,"penaltyGoalsAgainst":null},
+                 {"fixtureId":8002,"opponentName":"Cup Rival","opponentLogoUrl":null,"competition":"Domestic Cup",
+                  "kickoffAt":"2025-11-09T19:00:00Z","goalsFor":2,"goalsAgainst":2,
+                  "result":"L","penaltyGoalsFor":3,"penaltyGoalsAgainst":4}]
+                """));
+    }
+
+    private void publishPreviewRound() {
+        owner.update("""
+                INSERT INTO lmuml.betting_rounds (id, season_id, number, published_at)
+                VALUES ('50000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
+                        1, statement_timestamp())
+                """);
+        owner.update("""
+                INSERT INTO lmuml.betting_round_groups (season_id, group_key, tournament_round, betting_round_id)
+                VALUES ('10000000-0000-0000-0000-000000000001', 'round:League Stage - 1', 'League Stage - 1',
+                        '50000000-0000-0000-0000-000000000001'),
+                       ('10000000-0000-0000-0000-000000000001', 'quarter-final:first-leg', 'Quarter-finals',
+                        '50000000-0000-0000-0000-000000000001')
+                """);
+        owner.update("""
+                INSERT INTO lmuml.betting_round_matches (match_id, season_id, group_key)
+                VALUES (?, '10000000-0000-0000-0000-000000000001', 'round:League Stage - 1'),
+                       (?, '10000000-0000-0000-0000-000000000001', 'quarter-final:first-leg')
+                """, UUID.fromString(FIRST_MATCH), UUID.fromString(SECOND_MATCH));
+        owner.update("""
+                UPDATE lmuml.matches SET kickoff_at = statement_timestamp() + interval '1 day' WHERE id = ?
+                """, UUID.fromString(FIRST_MATCH));
+        owner.update("""
+                UPDATE lmuml.matches SET kickoff_at = statement_timestamp() - interval '1 day' WHERE id = ?
+                """, UUID.fromString(SECOND_MATCH));
     }
 
     @Test

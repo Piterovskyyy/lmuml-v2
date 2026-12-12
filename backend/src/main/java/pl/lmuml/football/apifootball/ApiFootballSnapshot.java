@@ -1,20 +1,38 @@
 package pl.lmuml.football.apifootball;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
+import pl.lmuml.football.playerleaderboards.PlayerLeaderboardCategory;
 import tools.jackson.databind.JsonNode;
+
+import static pl.lmuml.football.playerleaderboards.PlayerLeaderboardCategory.*;
 
 record ApiFootballSnapshot(Endpoint endpoint, long leagueId, int season, Instant capturedAt, JsonNode payload) {
 
     enum Endpoint {
-        LEAGUES("leagues"), FIXTURES("fixtures"), STANDINGS("standings");
+        LEAGUES("leagues"), FIXTURES("fixtures"), STANDINGS("standings"),
+        TOP_SCORERS("players/topscorers", GOALS), TOP_ASSISTS("players/topassists", ASSISTS),
+        TOP_YELLOW_CARDS("players/topyellowcards", YELLOW_CARDS), TOP_RED_CARDS("players/topredcards", RED_CARDS);
 
         private final String path;
 
-        Endpoint(String path) { this.path = path; }
+        private final PlayerLeaderboardCategory leaderboardCategory;
+
+        Endpoint(String path) { this(path, null); }
+        Endpoint(String path, PlayerLeaderboardCategory leaderboardCategory) {
+            this.path = path;
+            this.leaderboardCategory = leaderboardCategory;
+        }
 
         String path() { return path; }
+        String sampleName() { return path.replace('/', '-'); }
+        PlayerLeaderboardCategory leaderboardCategory() { return leaderboardCategory; }
+
+        static List<Endpoint> playerLeaderboards() {
+            return List.of(TOP_SCORERS, TOP_ASSISTS, TOP_YELLOW_CARDS, TOP_RED_CARDS);
+        }
     }
 
     ApiFootballSnapshot {
@@ -25,7 +43,9 @@ record ApiFootballSnapshot(Endpoint endpoint, long leagueId, int season, Instant
         }
         requireSuccessfulEnvelope(payload, endpoint);
         requireParameters(payload.get("parameters"), endpoint, leagueId, season);
-        requireScope(payload.get("response"), endpoint, leagueId, season);
+        if (endpoint.leaderboardCategory() == null) {
+            requireScope(payload.get("response"), endpoint, leagueId, season);
+        }
         payload = payload.deepCopy();
     }
 

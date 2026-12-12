@@ -43,16 +43,10 @@ final class ApiFootballProbe {
         if (leagues.paging().current() != 1 || leagues.paging().total() != 1) {
             throw new IllegalStateException("League metadata is incomplete. No additional pages or fixtures were requested.");
         }
-        ApiFootballResponse.Quota quota = leagues.quota();
-        if (Integer.valueOf(0).equals(quota.dailyRemaining()) || Integer.valueOf(0).equals(quota.minuteRemaining())) {
+        if (exhausted(leagues.quota())) {
             throw new IllegalStateException("Reported API quota exhausted. League sample saved; fixtures were not requested.");
         }
-        try {
-            pause.await();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw interrupted;
-        }
+        awaitNextRequest();
 
         ApiFootballPayload fixturePayload = client.fetchFixtures(leagueId, season);
         save(directory, "fixtures", fixturePayload, leagueId, season);
@@ -88,6 +82,40 @@ final class ApiFootballProbe {
         }
         System.out.println("Saved and decoded API-Football standings. Table count: " + league.standings().size());
         return directory;
+    }
+
+    Path capturePlayerLeaderboards(long leagueId, int season) throws IOException, InterruptedException {
+        Path directory = prepareDirectory(leagueId, season);
+        var reader = new ApiFootballSampleReader(json);
+        var endpoints = ApiFootballSnapshot.Endpoint.playerLeaderboards();
+        for (int index = 0; index < endpoints.size(); index++) {
+            var endpoint = endpoints.get(index);
+            var payload = client.fetchPlayerLeaderboard(endpoint, leagueId, season);
+            save(directory, endpoint.sampleName(), payload, leagueId, season);
+            var sample = reader.readPlayerLeaderboard(directory, endpoint);
+            System.out.printf("Saved API-Football player leaderboard %s with %d rows.%n",
+                    sample.category(), sample.rows().size());
+            if (index + 1 == endpoints.size()) break;
+            if (exhausted(payload.quota())) {
+                System.out.println("API quota exhausted. Remaining player leaderboards were not requested.");
+                break;
+            }
+            awaitNextRequest();
+        }
+        return directory;
+    }
+
+    private static boolean exhausted(ApiFootballResponse.Quota quota) {
+        return Integer.valueOf(0).equals(quota.dailyRemaining()) || Integer.valueOf(0).equals(quota.minuteRemaining());
+    }
+
+    private void awaitNextRequest() throws InterruptedException {
+        try {
+            pause.await();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw interrupted;
+        }
     }
 
     Path captureFixtureStatistics(long fixtureId) throws IOException {
