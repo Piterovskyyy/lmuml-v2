@@ -1,6 +1,6 @@
 # LMuML documentation
 
-Start with the [demo](demo/README.md), the [architecture guide](architecture.md), or the [deployment rehearsal](operations/rehearsal.md). The detailed implementation notes linked below are in Polish.
+Start with the [demo](demo/README.md), the [architecture guide](architecture.md), or the [deployment rehearsal](operations/rehearsal.md). Some implementation notes are in Polish.
 
 | Topic | Document |
 | --- | --- |
@@ -10,6 +10,6 @@ Start with the [demo](demo/README.md), the [architecture guide](architecture.md)
 | Color themes and motion preferences | [Event themes](development/event-themes.md) |
 | Release, backups, and rollback | [Publishing a release](operations/release.md) · [Database recovery rehearsal](operations/database-recovery.md) · [Deployment plan](operations/deployment-plan.md) |
 | Decisions and trade-offs | [Architecture decisions](decisions/README.md) |
-| Provider feeds and retained records | [API-Football findings](research/2026-10-31-api-football.md) · [Data retention](planning/provider-data-retention.md) |
+| Provider feeds and retained records | [API-Football Pro integration](planning/api-football-pro.md) · [API-Football findings](research/2026-10-31-api-football.md) · [Data retention](planning/provider-data-retention.md) |
 | Football model | [Catalog model](planning/football-data-model.md) |
 | Early design and legacy rules | [Visual research](research/2026-10-29-uefa-visual-research.md) · [Legacy behavior](domain/legacy-behavior.md) · [First slice](planning/first-slice.md) |
