@@ -242,6 +242,36 @@
   font-weight: 650;
 }
 
+.admin-round-calendar {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--background);
+}
+
+.admin-calendar-dates dt {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.admin-calendar-dates dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0;
+}
+
+.admin-calendar-dates time {
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
 .admin-group,
 .admin-saved-round {
   border: 1px solid var(--border);

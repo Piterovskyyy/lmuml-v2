@@ -3,6 +3,7 @@ package pl.lmuml.bettingrounds;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -14,6 +15,8 @@ import javax.sql.DataSource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import static pl.lmuml.bettingrounds.AdminRoundModels.*;
 import static pl.lmuml.bettingrounds.FixtureGroups.*;
@@ -23,11 +26,14 @@ import static pl.lmuml.bettingrounds.FixtureGroups.*;
 class RoundStore {
 
     private static final long CHAMPIONS_LEAGUE_PROVIDER_ID = 2;
+    private static final TypeReference<List<CalendarPhase>> CALENDAR_PHASES = new TypeReference<>() {};
 
     private final JdbcClient jdbc;
+    private final JsonMapper json;
 
-    RoundStore(DataSource source) {
+    RoundStore(DataSource source, JsonMapper json) {
         this.jdbc = JdbcClient.create(source);
+        this.json = json;
     }
 
     List<Season> seasons() {
@@ -48,6 +54,17 @@ class RoundStore {
                         new Season(row.getString("code"), row.getString("name")),
                         row.getLong("api_football_id") == CHAMPIONS_LEAGUE_PROVIDER_ID))
                 .optional();
+    }
+
+    List<CalendarPhase> calendar(UUID seasonId) {
+        return jdbc.sql("""
+                SELECT CAST(rounds AS text) FROM lmuml.season_fixture_round_calendars
+                WHERE season_id = :seasonId
+                """)
+                .param("seasonId", seasonId)
+                .query((row, index) -> json.readValue(row.getString(1), CALENDAR_PHASES))
+                .optional()
+                .orElseGet(List::of);
     }
 
     List<Fixture> fixtures(UUID seasonId) {
@@ -186,6 +203,8 @@ class RoundStore {
     }
 
     record SeasonRow(UUID id, Season season, boolean championsLeague) {}
+
+    record CalendarPhase(String tournamentRound, List<LocalDate> dates) {}
 
     record RoundRow(UUID id, UUID seasonId, int number, String name, Instant publishedAt) {}
 }

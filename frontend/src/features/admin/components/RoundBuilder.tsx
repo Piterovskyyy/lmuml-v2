@@ -18,6 +18,7 @@ const polishKickoff = new Intl.DateTimeFormat("pl-PL", {
   timeStyle: "short",
   timeZone: DISPLAY_TIME_ZONE,
 });
+const calendarDate = new Intl.DateTimeFormat("pl-PL", { dateStyle: "medium", timeZone: "UTC" });
 
 function GroupChoice({
   group,
@@ -100,7 +101,15 @@ export function RoundBuilder({
 }) {
   const [number, setNumber] = useState(String(workspace.nextNumber));
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [phaseFilter, setPhaseFilter] = useState("");
+  const phase = workspace.calendar.find((item) => item.tournamentRound === phaseFilter);
+  const visibleGroups = phase
+    ? workspace.groups.filter((group) => group.tournamentRound === phase.tournamentRound)
+    : workspace.groups;
   const groups = workspace.groups.filter((group) => selectedKeys.includes(group.key));
+  const hiddenSelectionCount = phase
+    ? groups.filter((group) => group.tournamentRound !== phase.tournamentRound).length
+    : 0;
   const matchCount = groups.reduce((total, group) => total + group.matches.length, 0);
   const selectedNumber = Number(number);
   const validNumber =
@@ -161,8 +170,45 @@ export function RoundBuilder({
       )}
       <fieldset className="admin-groups">
         <legend>Bloki meczowe</legend>
-        {workspace.groups.length === 0 && <p>Brak bloków do wyboru w tym sezonie.</p>}
-        {workspace.groups.map((group) => (
+        {workspace.calendar.length > 0 && (
+          <div className="admin-round-calendar">
+            <label className="admin-field">
+              Etap rozgrywek
+              <select
+                value={phase?.tournamentRound ?? ""}
+                disabled={busy}
+                onChange={(event) => setPhaseFilter(event.target.value)}
+              >
+                <option value="">Wszystkie etapy</option>
+                {workspace.calendar.map((item) => (
+                  <option key={item.tournamentRound} value={item.tournamentRound}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {phase && phase.dates.length > 0 && (
+              <dl className="admin-calendar-dates">
+                <dt>Daty etapu w kalendarzu API-Football</dt>
+                <dd>
+                  {phase.dates.map((date) => (
+                    <time key={date} dateTime={date}>
+                      {calendarDate.format(new Date(date))}
+                    </time>
+                  ))}
+                </dd>
+              </dl>
+            )}
+          </div>
+        )}
+        {visibleGroups.length === 0 && (
+          <p>
+            {phase
+              ? "Brak gotowych bloków dla tego etapu."
+              : "Brak bloków do wyboru w tym sezonie."}
+          </p>
+        )}
+        {visibleGroups.map((group) => (
           <GroupChoice
             key={group.key}
             group={group}
@@ -176,6 +222,11 @@ export function RoundBuilder({
       <div className="admin-builder-footer">
         <p role="status">
           <strong>{groups.length}</strong> bloków · <strong>{matchCount}</strong> spotkań
+          {hiddenSelectionCount > 0 && (
+            <span className="admin-group-meta">
+              Wybrane w innych etapach ({hiddenSelectionCount})
+            </span>
+          )}
           {groups.length > 0 && matchCount === 0 && (
             <span className="admin-group-meta">Dodaj też blok z zaplanowanym spotkaniem.</span>
           )}

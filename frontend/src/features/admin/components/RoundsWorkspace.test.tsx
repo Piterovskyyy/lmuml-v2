@@ -58,6 +58,7 @@ it("copies the selected cumulative ranking and offers manual copying if needed",
     season,
     nextNumber: 2,
     groups: [],
+    calendar: [],
     rounds: [
       {
         ...round,
@@ -119,10 +120,11 @@ it("copies the selected cumulative ranking and offers manual copying if needed",
   expect(writeText).toHaveBeenLastCalledWith(expected);
 });
 
-it("saves the full selected blocks and publishes only after confirmation", async () => {
+it("saves full blocks selected across phase filters and publishes only after confirmation", async () => {
   const roundId = "40000000-0000-0000-0000-000000000001";
   const firstId = "30000000-0000-0000-0000-000000000001";
   const secondId = "30000000-0000-0000-0000-000000000002";
+  const finalId = "30000000-0000-0000-0000-000000000003";
   const season = { code: "sample-2024", name: "Sezon testowy" };
   const workspace: RoundWorkspace = {
     season,
@@ -156,8 +158,27 @@ it("saves the full selected blocks and publishes only after confirmation", async
         ],
         assignedRoundId: null,
       },
+      {
+        key: "final",
+        label: "Finał",
+        tournamentRound: "Final",
+        matches: [
+          {
+            id: finalId,
+            kickoffAt: "2025-05-31T19:00:00Z",
+            homeTeam: "Paris Saint Germain",
+            awayTeam: "Inter",
+          },
+        ],
+        assignedRoundId: null,
+      },
     ],
     rounds: [],
+    calendar: [
+      { tournamentRound: "Round of 16", label: "1/8 finału", dates: ["2025-03-04", "2025-03-11"] },
+      { tournamentRound: "Quarter-finals", label: "Ćwierćfinały", dates: ["2025-04-08"] },
+      { tournamentRound: "Final", label: "Finał", dates: ["2025-05-31"] },
+    ],
   };
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === "/api/admin/rounds/seasons") return Response.json([season]);
@@ -176,8 +197,8 @@ it("saves the full selected blocks and publishes only after confirmation", async
         number: 1,
         name: "Runda 1",
         status: RoundStatus.Draft,
-        groupKeys: ["first", "second"],
-        matchCount: 2,
+        groupKeys: ["first", "second", "final"],
+        matchCount: 3,
         publishedAt: null,
         awaitingFinal: false,
         pendingFinalMatch: null,
@@ -193,10 +214,27 @@ it("saves the full selected blocks and publishes only after confirmation", async
   vi.stubGlobal("fetch", fetchMock);
 
   render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={vi.fn()} />);
-  const firstBlock = await screen.findByRole("checkbox", { name: /pierwsze mecze/ });
-  const secondBlock = screen.getByRole("checkbox", { name: /rewanże/ });
-  fireEvent.click(firstBlock);
-  fireEvent.click(secondBlock);
+  await screen.findByRole("checkbox", { name: /pierwsze mecze/ });
+  const phase = screen.getByRole("combobox", { name: "Etap rozgrywek" });
+  expect(phase).toHaveValue("");
+  fireEvent.change(phase, { target: { value: "Round of 16" } });
+  expect(screen.getByText("Daty etapu w kalendarzu API-Football")).toBeInTheDocument();
+  expect(screen.getByText("4 mar 2025", { selector: "time" })).toHaveAttribute(
+    "datetime",
+    "2025-03-04",
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: /pierwsze mecze/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /rewanże/ }));
+  fireEvent.change(phase, { target: { value: "Quarter-finals" } });
+  expect(screen.getByText("Brak gotowych bloków dla tego etapu.")).toBeInTheDocument();
+  expect(screen.getByText("8 kwi 2025", { selector: "time" })).toHaveAttribute(
+    "datetime",
+    "2025-04-08",
+  );
+  fireEvent.change(phase, { target: { value: "Final" } });
+  expect(screen.queryByRole("checkbox", { name: /pierwsze mecze/ })).not.toBeInTheDocument();
+  expect(screen.getByText("Wybrane w innych etapach (2)")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Finał" }));
   expect(screen.getByRole("spinbutton", { name: "Numer rundy" })).toHaveValue(1);
   fireEvent.click(screen.getByRole("button", { name: "Zapisz szkic" }));
 
@@ -211,6 +249,7 @@ it("saves the full selected blocks and publishes only after confirmation", async
     groups: [
       { key: "first", matchIds: [firstId] },
       { key: "second", matchIds: [secondId] },
+      { key: "final", matchIds: [finalId] },
     ],
   });
 
