@@ -75,6 +75,15 @@ final class FixtureGroups {
         return finals.size() == 1 && finals.getFirst().confirmed() ? finals.getFirst().match() : null;
     }
 
+    static boolean includesCalendarRound(String round, boolean championsLeague) {
+        return !championsLeague || LEAGUE_ROUND.matcher(round).matches()
+                || KnockoutStage.fromRound(round) != null || FINAL_ROUND.equals(round);
+    }
+
+    static String phaseLabel(String round) {
+        return label("", round);
+    }
+
     private static void offer(Map<String, Group> groups, Map<UUID, String> assigned, Group group) {
         if (group.matches().stream().noneMatch(match -> assigned.containsKey(match.id()))) {
             groups.putIfAbsent(group.key(), group);

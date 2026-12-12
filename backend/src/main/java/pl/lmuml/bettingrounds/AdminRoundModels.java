@@ -3,6 +3,7 @@ package pl.lmuml.bettingrounds;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,7 +26,14 @@ final class AdminRoundModels {
     record Round(UUID id, int number, String name, Status status, List<String> groupKeys, int matchCount,
                  Instant publishedAt, boolean awaitingFinal, Match pendingFinalMatch) {}
 
-    record Plan(Season season, int nextNumber, List<Group> groups, List<Round> rounds) {}
+    record CalendarEntry(String tournamentRound, String label, List<LocalDate> dates) {
+        CalendarEntry {
+            dates = List.copyOf(dates);
+        }
+    }
+
+    record Plan(Season season, int nextNumber, List<Group> groups, List<Round> rounds,
+                List<CalendarEntry> calendar) {}
 
     @JsonIgnoreProperties("name")
     record DraftRequest(String seasonCode, Integer number, List<GroupSelection> groups) {}

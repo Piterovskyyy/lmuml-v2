@@ -50,7 +50,13 @@ final class RoundBuilder {
             var fixtures = store.fixtures(season.id());
             var rounds = store.rounds(season.id()).stream().map(round -> summary(round, saved, fixtures)).toList();
             int nextNumber = rounds.isEmpty() ? 1 : Math.min(MAX_ROUND_NUMBER, rounds.getLast().number() + 1);
-            return new Plan(season.season(), nextNumber, FixtureGroups.plan(fixtures, saved, season.championsLeague()), rounds);
+            var groups = FixtureGroups.plan(fixtures, saved, season.championsLeague());
+            var calendar = store.calendar(season.id()).stream()
+                    .filter(phase -> includesCalendarRound(phase.tournamentRound(), season.championsLeague()))
+                    .map(phase -> new CalendarEntry(phase.tournamentRound(), phaseLabel(phase.tournamentRound()),
+                            phase.dates()))
+                    .toList();
+            return new Plan(season.season(), nextNumber, groups, rounds, calendar);
         });
     }
 

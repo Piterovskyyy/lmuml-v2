@@ -1,5 +1,6 @@
 package pl.lmuml.bettingrounds;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,7 +47,23 @@ class RoundBuilderIT {
         var catalog = new JdbcTemplate(owner);
         catalog.update("UPDATE lmuml.competitions SET api_football_id = 2 WHERE api_football_id = 9001");
         var runtime = connection("lmuml_app_test", "test-only-app-password");
-        var builder = new RoundBuilder(new RoundStore(runtime), new DataSourceTransactionManager(runtime));
+        var builder = new RoundBuilder(new RoundStore(runtime, JsonMapper.builder().build()),
+                new DataSourceTransactionManager(runtime));
+        assertThat(builder.plan(SEASON).calendar()).isEmpty();
+        catalog.update("""
+                INSERT INTO lmuml.season_fixture_round_calendars (season_id, captured_at, rounds)
+                VALUES (?, CURRENT_TIMESTAMP, '[
+                    {"tournamentRound":"Play-offs","dates":["2026-08-20"]},
+                    {"tournamentRound":"League Stage - 1","dates":["2026-09-16"]},
+                    {"tournamentRound":"Round of 16","dates":["2027-03-04","2027-03-11"]},
+                    {"tournamentRound":"Final","dates":["2027-05-29"]}
+                ]')
+                """, SEASON_ID);
+        assertThat(builder.plan(SEASON).calendar()).containsExactly(
+                new CalendarEntry("League Stage - 1", "Faza ligowa · kolejka 1", List.of(LocalDate.parse("2026-09-16"))),
+                new CalendarEntry("Round of 16", "1/8 finału",
+                        List.of(LocalDate.parse("2027-03-04"), LocalDate.parse("2027-03-11"))),
+                new CalendarEntry("Final", "Finał", List.of(LocalDate.parse("2027-05-29"))));
 
         for (int pair = 0; pair < 7; pair++) {
             createPair(catalog, pair, "Round of 16", "2027-03-04T20:00:00Z");

@@ -67,6 +67,11 @@ const groupSchema = z.object({
   matches: z.array(fixtureSchema),
   assignedRoundId: z.guid().nullable(),
 });
+const calendarPhaseSchema = z.object({
+  tournamentRound: z.string().min(1),
+  label: z.string().min(1),
+  dates: z.array(z.iso.date()),
+});
 const roundSchema = z.object({
   id: z.guid(),
   number: z.number().int().positive(),
@@ -83,6 +88,7 @@ const workspaceSchema = z.object({
   nextNumber: z.number().int().positive(),
   groups: z.array(groupSchema),
   rounds: z.array(roundSchema),
+  calendar: z.array(calendarPhaseSchema).default([]),
 });
 
 export type AdminSession = z.infer<typeof sessionSchema>;
