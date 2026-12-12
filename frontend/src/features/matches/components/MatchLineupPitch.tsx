@@ -1,8 +1,8 @@
 import type { CSSProperties } from "react";
-import { Shirt } from "lucide-react";
 import type { LineupPlayer, MatchLineups } from "../api/match-lineups";
 import type { FootballMatch } from "../api/season-matches";
 import { LineupPitchKey, LineupPlayerHighlights } from "./LineupPlayerHighlights";
+import { LineupPlayerPortrait } from "./LineupPlayerPortrait";
 
 type PitchPosition = { player: LineupPlayer; depth: number; lane: number };
 type Formation = { depths: number; positions: PitchPosition[] };
@@ -63,10 +63,7 @@ function PitchHalf({
             } as CSSProperties
           }
         >
-          <span className="lineup-shirt" aria-hidden="true">
-            {player.number ?? <Shirt size={15} />}
-          </span>
-          {player.number !== null && <span className="sr-only">Numer {player.number}, </span>}
+          <LineupPlayerPortrait photoUrl={player.photoUrl} number={player.number} />
           <span className="lineup-pitch-name" title={player.name}>
             {player.name}
           </span>

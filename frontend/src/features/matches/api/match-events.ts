@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fetchMatchDetails, MatchDetailResource } from "./match-details";
+import { matchPlayerPhotoUrlSchema } from "./match-player";
 
 export enum MatchEventKind {
   Goal = "GOAL",
@@ -30,7 +31,9 @@ const eventSchema = z.object({
   side: z.enum(MatchEventSide).nullable(),
   kind: z.string().transform((kind) => kindSchema.safeParse(kind).data ?? MatchEventKind.Unknown),
   playerName: z.string().trim().min(1).nullable(),
+  playerPhotoUrl: matchPlayerPhotoUrlSchema,
   relatedPlayerName: z.string().trim().min(1).nullable(),
+  relatedPlayerPhotoUrl: matchPlayerPhotoUrlSchema,
 });
 const matchEventsSchema = z.object({
   matchId: z.guid(),

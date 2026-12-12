@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MatchStatisticsPeriod } from "../api/match-statistics";
 import type { FootballMatch } from "../api/season-matches";
 import { MatchState } from "../model/match-status";
 import { MatchDetailsDialog } from "./MatchDetailsDialog";
@@ -8,7 +9,12 @@ const matchId = "30000000-0000-4000-8000-000000000001";
 const statisticsUrl = `/api/v1/matches/${matchId}/statistics`;
 const eventsUrl = `/api/v1/matches/${matchId}/events`;
 const lineupsUrl = `/api/v1/matches/${matchId}/lineups`;
+const previewUrl = `/api/v1/matches/${matchId}/preview`;
 const playerStatisticsUrl = `/api/v1/matches/${matchId}/player-statistics`;
+const igorPhoto = "https://media.api-sports.io/football/players/123.png";
+const michalPhoto = "https://media.api-sports.io/football/players/124.png";
+const piotrPhoto = "https://media.api-sports.io/football/players/125.png";
+const coachPhoto = "https://media.api-sports.io/football/coachs/501.png";
 const stats = {
   matchId,
   capturedAt: "2026-10-21T21:00:00Z",
@@ -39,7 +45,9 @@ const matchEvents = {
       side: "HOME",
       kind: "GOAL",
       playerName: "Igor Bartoś",
+      playerPhotoUrl: igorPhoto,
       relatedPlayerName: "Michał Czajka",
+      relatedPlayerPhotoUrl: michalPhoto,
     },
     {
       minute: 45,
@@ -56,6 +64,7 @@ const matchEvents = {
       kind: "SUBSTITUTION",
       playerName: "Andrzej Żak",
       relatedPlayerName: "Piotr Zięba",
+      relatedPlayerPhotoUrl: piotrPhoto,
     },
     {
       minute: 72,
@@ -73,6 +82,7 @@ const matchLineups = {
   home: {
     formation: "4-3-3",
     coachName: "Roman Ostoja",
+    coachPhotoUrl: coachPhoto,
     starters: [
       { name: "Igor Bartoś", number: 11, position: "FORWARD", gridRow: null, gridColumn: null },
     ],
@@ -97,6 +107,41 @@ const matchLineups = {
     ],
   },
 };
+const matchPreview = {
+  matchId,
+  homeForm: {
+    capturedAt: "2026-10-19T13:00:00Z",
+    recentForm: "WWLWD",
+    played: 5,
+    won: 3,
+    drawn: 1,
+    lost: 1,
+    goalsFor: 9,
+    goalsAgainst: 4,
+    cleanSheets: 0,
+  },
+  awayForm: null,
+  headToHead: {
+    capturedAt: "2026-10-19T13:00:00Z",
+    items: [
+      {
+        kickoffAt: "2025-11-24T20:00:00Z",
+        competition: "Puchar Europy",
+        homeTeam: "Goście",
+        awayTeam: "FC Północ",
+        homeGoals: 1,
+        awayGoals: 2,
+      },
+    ],
+  },
+  absences: {
+    capturedAt: "2026-10-20T13:00:00Z",
+    items: [
+      { side: "HOME", playerName: "Tomasz Mazur", status: "MISSING", reason: "Zawieszenie" },
+      { side: "AWAY", playerName: "Paweł Adamczyk", status: "QUESTIONABLE", reason: null },
+    ],
+  },
+};
 const matchPlayerStats = {
   matchId,
   capturedAt: "2026-10-21T21:00:00Z",
@@ -105,6 +150,7 @@ const matchPlayerStats = {
       name: "Igor Bartoś",
       number: 11,
       position: "FORWARD",
+      photoUrl: igorPhoto,
       minutes: 90,
       rating: 8.5,
       goals: 2,
@@ -120,6 +166,7 @@ const matchPlayerStats = {
       name: "Michał Czajka",
       number: null,
       position: "MIDFIELDER",
+      photoUrl: "not a URL",
       minutes: 55,
       rating: 6.9,
       goals: 0,
@@ -218,6 +265,32 @@ function selectLineups() {
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Składy" }), { button: 0 });
 }
 
+it("loads the venue only after opening its section", async () => {
+  const venueUrl = `/api/v1/matches/${matchId}/venue`;
+  const fetchMock = vi.fn(async (url: string) =>
+    url === venueUrl
+      ? Response.json({
+          name: "Allianz Arena",
+          city: "München",
+          address: "Werner-Heisenberg-Allee 25",
+          country: "Germany",
+          capacity: 75024,
+          surface: "grass",
+          imageUrl: null,
+        })
+      : new Response(null, { status: 404 }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  fireEvent.click(showMatch());
+  expect(fetchMock).not.toHaveBeenCalledWith(venueUrl, expect.anything());
+
+  fireEvent.click(screen.getByText("Stadion", { selector: "summary" }));
+
+  expect(await screen.findByRole("heading", { name: "Allianz Arena" })).toBeVisible();
+  expect(screen.getByText("Trawa naturalna")).toBeVisible();
+  expect(fetchMock).toHaveBeenCalledWith(venueUrl, expect.anything());
+});
+
 describe("Match details statistics", () => {
   it("loads statistics on tab activation and shows zero, missing values and percentages separately", async () => {
     const fetchMock = vi.fn(async (url: string) =>
@@ -228,26 +301,90 @@ describe("Match details statistics", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(trigger);
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(eventsUrl, expect.anything());
+    const dialog = within(screen.getByRole("dialog"));
+    const scrollArea = dialog.getByRole("region", { name: "Dane meczu" });
+    expect(dialog.getByText("Do przerwy")).toBeVisible();
+    scrollArea.scrollTop = 320;
     selectStatistics();
 
-    const dialog = within(screen.getByRole("dialog"));
-    const comparison = within(await dialog.findByRole("region", { name: "Statystyki meczu" }));
+    expect(scrollArea.scrollTop).toBe(0);
+    expect(dialog.queryByText("Do przerwy")).not.toBeInTheDocument();
+    const selectedPanel = within(dialog.getByRole("tabpanel", { name: "Statystyki" }));
+    const comparison = within(
+      await selectedPanel.findByRole("region", { name: "Statystyki meczu" }),
+    );
     expect(await comparison.findByText("57,5%")).toBeInTheDocument();
     expect(comparison.getByText("42,5%")).toBeInTheDocument();
     const onTarget = comparison.getByText("Strzały celne").nextElementSibling;
     expect(onTarget).toHaveTextContent("FC Północ: 0");
     expect(onTarget).toHaveTextContent("Goście: brak danych");
     expect(comparison.queryByText("Obrony bramkarza")).not.toBeInTheDocument();
+    expect(comparison.queryByRole("group", { name: "Okres meczu" })).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenNthCalledWith(2, statisticsUrl, expect.anything());
   });
 
-  it("leaves score details visible when statistics are not imported", async () => {
+  it("switches between available periods with the same statistics request and row layout", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url === statisticsUrl
+        ? Response.json({
+            ...stats,
+            periods: [
+              {
+                period: MatchStatisticsPeriod.FirstHalf,
+                capturedAt: stats.capturedAt,
+                home: { ...stats.home, possessionPercent: 64, saves: 1 },
+                away: { ...stats.away, possessionPercent: 36, saves: 2 },
+              },
+              {
+                period: MatchStatisticsPeriod.SecondHalf,
+                capturedAt: stats.capturedAt,
+                home: { ...stats.home, possessionPercent: 51 },
+                away: { ...stats.away, possessionPercent: 49 },
+              },
+            ],
+          })
+        : new Response(null, { status: 404 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    fireEvent.click(showMatch());
+    selectStatistics();
+
+    const comparison = within(await screen.findByRole("region", { name: "Statystyki meczu" }));
+    const period = within(await comparison.findByRole("group", { name: "Okres meczu" }));
+    const fullMatch = period.getByRole("radio", { name: "Cały mecz" });
+    const firstHalf = period.getByRole("radio", { name: "1. połowa" });
+    const secondHalf = period.getByRole("radio", { name: "2. połowa" });
+    expect(fullMatch).toBeChecked();
+    expect(comparison.getByText("57,5%")).toBeVisible();
+    expect(comparison.getByText("Obrony bramkarza").nextElementSibling).toHaveTextContent(
+      "brak danych",
+    );
+
+    fireEvent.click(firstHalf);
+    expect(firstHalf).toBeChecked();
+    expect(comparison.getByText("64%")).toBeVisible();
+    expect(comparison.getByText("Obrony bramkarza").nextElementSibling).toHaveTextContent(
+      "FC Północ: 1",
+    );
+
+    fireEvent.click(secondHalf);
+    expect(secondHalf).toBeChecked();
+    expect(comparison.getByText("51%")).toBeVisible();
+    expect(comparison.getByText("Obrony bramkarza").nextElementSibling).toHaveTextContent(
+      "brak danych",
+    );
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([eventsUrl, statisticsUrl]);
+  });
+
+  it("keeps the score visible when statistics are unavailable and restores the breakdown in the timeline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
     fireEvent.click(showMatch());
     selectStatistics();
 
     const dialog = within(screen.getByRole("dialog"));
     expect(await dialog.findByText("Brak zapisanych statystyk do tego meczu.")).toBeInTheDocument();
+    expect(dialog.getByRole("group", { name: "Wynik meczu" })).toHaveTextContent("1 : 0");
+    fireEvent.mouseDown(dialog.getByRole("tab", { name: "Przebieg" }), { button: 0 });
     expect(dialog.getByText("Po 90 minutach")).toBeInTheDocument();
     expect(dialog.queryByRole("button", { name: "Ponów próbę" })).not.toBeInTheDocument();
   });
@@ -271,7 +408,7 @@ describe("Match details statistics", () => {
     await waitFor(() => expect(signal?.aborted).toBe(true));
   });
 
-  it("skips statistics and timeline when opening a scheduled match", async () => {
+  it("keeps unavailable preview separate from lineups and skips in-play sections before a match", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
     vi.stubGlobal("fetch", fetchMock);
     fireEvent.click(showMatch(MatchState.Scheduled));
@@ -279,8 +416,78 @@ describe("Match details statistics", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     expect(await dialog.findByText("Składy tego meczu są niedostępne.")).toBeInTheDocument();
-    expect(dialog.getByText("Po 90 minutach")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(lineupsUrl, expect.anything());
+    expect(await dialog.findByText("Dane zapowiedzi są jeszcze niedostępne.")).toBeInTheDocument();
+    expect(dialog.queryByText("Po 90 minutach")).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledWith(previewUrl, expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith(lineupsUrl, expect.anything());
+  });
+
+  it("loads the preview on open and shows form, history and availability without hiding lineups", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url === previewUrl ? Response.json(matchPreview) : Response.json(matchLineups),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const trigger = showMatch(MatchState.Scheduled);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+
+    const preview = within(await screen.findByRole("region", { name: "Przed meczem" }));
+    expect(await preview.findByText("Forma w rozgrywkach")).toBeInTheDocument();
+    expect(preview.getByText("Brak danych o formie drużyny.")).toBeInTheDocument();
+    const form = within(
+      preview.getByRole("list", { name: "Ostatnie wyniki w rozgrywkach" }),
+    ).getAllByRole("listitem");
+    expect(form.map((result) => result.getAttribute("title"))).toEqual([
+      "Zwycięstwo",
+      "Zwycięstwo",
+      "Porażka",
+      "Zwycięstwo",
+      "Remis",
+    ]);
+
+    const history = within(preview.getByRole("region", { name: "Bezpośrednie spotkania" }));
+    expect(history.getByText("1 : 2")).toBeInTheDocument();
+    expect(history.getByText("Puchar Europy")).toBeInTheDocument();
+    expect(history.getByText("Puchar Europy").previousElementSibling).toHaveAttribute(
+      "datetime",
+      "2025-11-24T20:00:00Z",
+    );
+    const absences = within(
+      preview.getByRole("region", { name: "Nieobecności i wątpliwe występy" }),
+    );
+    expect(absences.getByText("Tomasz Mazur").closest("li")).toHaveTextContent("Nie zagra");
+    expect(absences.getByText("Paweł Adamczyk").closest("li")).toHaveTextContent("Występ niepewny");
+    expect(await screen.findByRole("region", { name: "Składy meczowe" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("distinguishes an empty availability report from missing preview sections", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === previewUrl
+          ? Response.json({
+              matchId,
+              homeForm: null,
+              awayForm: null,
+              headToHead: null,
+              absences: { ...matchPreview.absences, items: [] },
+            })
+          : new Response(null, { status: 404 }),
+      ),
+    );
+    fireEvent.click(showMatch(MatchState.Scheduled));
+    const preview = within(await screen.findByRole("region", { name: "Przed meczem" }));
+    expect(
+      await preview.findByText("Dostawca nie zgłosił nieobecności w tym meczu."),
+    ).toBeInTheDocument();
+    expect(
+      preview.getByText("Brak danych o formie drużyn i bezpośrednich spotkaniach."),
+    ).toBeInTheDocument();
+    expect(
+      preview.queryByRole("heading", { name: "Bezpośrednie spotkania" }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -313,10 +520,15 @@ describe("Match lineups", () => {
     const away = within(panel.getByRole("region", { name: "Goście" }));
     expect(home.getByRole("heading", { name: "FC Północ" })).toBeInTheDocument();
     expect(home.getByText("4-3-3")).toBeInTheDocument();
-    expect(home.getByText("Roman Ostoja")).toBeInTheDocument();
+    const homeCoach = home.getByText("Roman Ostoja").closest("dd");
+    const portrait = homeCoach?.querySelector("img");
+    expect(portrait).toHaveAttribute("src", coachPhoto);
+    fireEvent.error(portrait!);
+    expect(homeCoach?.querySelector(".lineup-player-photo > svg")).toBeInTheDocument();
     expect(away.getByRole("heading", { name: "Goście" })).toBeInTheDocument();
     expect(away.getByText("3-5-2")).toBeInTheDocument();
-    expect(away.getByText("Tomasz Polak")).toBeInTheDocument();
+    const awayCoach = away.getByText("Tomasz Polak").closest("dd");
+    expect(awayCoach?.querySelector(".lineup-player-photo > svg")).toBeInTheDocument();
 
     const homeStarters = within(panel.getByRole("region", { name: "Pierwszy skład · FC Północ" }));
     const awayStarters = within(panel.getByRole("region", { name: "Pierwszy skład · Goście" }));
@@ -342,6 +554,7 @@ describe("Match lineups", () => {
       index === 10
         ? {
             ...player,
+            photoUrl: igorPhoto,
             rating: 8.5,
             goals: 2,
             assists: 1,
@@ -350,9 +563,13 @@ describe("Match lineups", () => {
           }
         : player,
     );
-    const awayStarters = startingEleven("Gość", [1, 3, 5, 2]);
+    const awayStarters = startingEleven("Gość", [1, 3, 5, 2]).map((player, index) => ({
+      ...player,
+      number: index + 1,
+    }));
     const substitutes = matchLineups.home.substitutes.map((player) => ({
       ...player,
+      photoUrl: michalPhoto,
       rating: null,
       goals: 0,
       assists: null,
@@ -364,7 +581,12 @@ describe("Match lineups", () => {
       home: { ...matchLineups.home, starters: homeStarters.slice().reverse(), substitutes },
       away: { ...matchLineups.away, starters: awayStarters.slice().reverse() },
     };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === lineupsUrl ? Response.json(data) : new Response(null, { status: 404 }),
+      ),
+    );
     fireEvent.click(showMatch(MatchState.Scheduled));
 
     const pitch = within(await screen.findByRole("region", { name: "Ustawienie na boisku" }));
@@ -383,6 +605,9 @@ describe("Match lineups", () => {
       expect(row).toHaveTextContent(awayStarters[index].name);
     });
     const highlightedPlayer = within(homePlayers[10]);
+    expect(homePlayers[10].querySelector("img")).toHaveAttribute("src", igorPhoto);
+    expect(awayPlayers[0].querySelector(".lineup-player-photo > svg")).toBeInTheDocument();
+    expect(awayPlayers[0]).toHaveTextContent("Numer 1");
     expect(highlightedPlayer.getByTitle("Ocena: 8,5")).toBeInTheDocument();
     expect(highlightedPlayer.getByTitle("Bramki: 2")).toBeInTheDocument();
     expect(highlightedPlayer.getByTitle("Asysty: 1")).toBeInTheDocument();
@@ -397,6 +622,7 @@ describe("Match lineups", () => {
 
     fireEvent.click(screen.getAllByText("Rezerwowi (1)")[0]);
     const substitute = screen.getByText("Michał Czajka").closest("li")!;
+    expect(substitute.querySelector("img")).toHaveAttribute("src", michalPhoto);
     expect(substitute).toHaveTextContent("Wchodzi 90+2′");
     expect(within(substitute).queryByText("Bramki")).not.toBeInTheDocument();
   });
@@ -411,7 +637,12 @@ describe("Match lineups", () => {
       home: { ...matchLineups.home, starters: homeStarters },
       away: { ...matchLineups.away, starters: awayStarters },
     };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === lineupsUrl ? Response.json(data) : new Response(null, { status: 404 }),
+      ),
+    );
     fireEvent.click(showMatch(MatchState.Scheduled));
 
     expect(
@@ -445,12 +676,20 @@ describe("Match player statistics", () => {
     const search = await panel.findByRole("searchbox", { name: "Szukaj zawodnika" });
     const list = within(panel.getByRole("list"));
     expect(list.getAllByRole("listitem")).toHaveLength(2);
+    const playerWithInvalidPhoto = list.getByText("Michał Czajka").closest("li");
+    expect(
+      playerWithInvalidPhoto?.querySelector(".match-detail-player-photo > svg"),
+    ).toBeInTheDocument();
     expect(panel.queryByText("Witold Wrona")).not.toBeInTheDocument();
     expect(panel.getByText("Oceny w skali od 0 do 10.")).toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: "bartos" } });
     const player = list.getByRole("listitem");
     expect(player).toHaveTextContent("Igor Bartoś");
+    const portrait = player.querySelector("img")!;
+    expect(portrait).toHaveAttribute("src", igorPhoto);
+    fireEvent.error(portrait);
+    expect(player.querySelector(".match-detail-player-photo > svg")).toBeInTheDocument();
     expect(player.querySelector("summary")).toHaveTextContent("90 min");
     expect(player.querySelector("summary")).toHaveTextContent("Ocena 8,5");
     expect(player.querySelector("details")).not.toHaveAttribute("open");
@@ -496,7 +735,7 @@ describe("Match player statistics", () => {
       await playerPanel.findByText("Brak zapisanych statystyk zawodników do tego meczu."),
     ).toBeInTheDocument();
     expect(playerPanel.queryByRole("button", { name: "Ponów próbę" })).not.toBeInTheDocument();
-    expect(screen.getByText("Po 90 minutach")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Wynik meczu" })).toHaveTextContent("1 : 0");
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Drużyny" }), { button: 0 });
     expect(await screen.findByText("57,5%")).toBeInTheDocument();
@@ -519,11 +758,19 @@ describe("Match details timeline", () => {
     expect(rows[0]).toHaveTextContent("45+2′");
     expect(rows[0]).toHaveTextContent("Asysta · Michał Czajka");
     expect(rows[0]).toHaveTextContent("FC Północ");
+    expect(rows[0].querySelector(".match-event-player img")).toHaveAttribute("src", igorPhoto);
+    expect(rows[0].querySelector(".match-event-assist img")).toHaveAttribute("src", michalPhoto);
     expect(rows[1]).toHaveTextContent("45+2′");
     expect(rows[1]).toHaveTextContent("Żółta kartka");
     expect(rows[1]).toHaveTextContent("Brak danych o zawodniku");
+    expect(rows[1].querySelector(".match-detail-player-photo")).not.toBeInTheDocument();
     expect(rows[2]).toHaveTextContent("SchodziAndrzej Żak");
     expect(rows[2]).toHaveTextContent("WchodziPiotr Zięba");
+    const substitutionPlayers = rows[2].querySelectorAll(".match-event-player");
+    expect(
+      substitutionPlayers[0].querySelector(".match-detail-player-photo > svg"),
+    ).toBeInTheDocument();
+    expect(substitutionPlayers[1].querySelector("img")).toHaveAttribute("src", piotrPhoto);
     expect(rows[2]).toHaveTextContent("Goście");
     expect(rows[3]).toHaveTextContent("Inne zdarzenie");
   });

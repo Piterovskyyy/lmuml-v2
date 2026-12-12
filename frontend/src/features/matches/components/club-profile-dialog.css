@@ -1,0 +1,328 @@
+.club-profile-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  max-inline-size: 100%;
+  min-block-size: 2rem;
+  padding-inline-end: 0.15rem;
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.club-profile-trigger > svg {
+  flex: none;
+  color: var(--primary);
+}
+
+.club-profile-trigger:hover > span {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.club-profile-dialog[data-slot="dialog-content"] {
+  --club-profile-padding: clamp(0.875rem, 3.5vw, 1.5rem);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  block-size: min(90dvh, 44rem);
+  max-inline-size: min(36rem, calc(100% - 1.5rem));
+  overflow: clip;
+  padding: 0;
+}
+
+.club-profile-dialog .dialog-close-icon {
+  z-index: 1;
+}
+
+.club-profile-dialog .club-profile-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+  padding: var(--club-profile-padding);
+  padding-inline-end: 3.3rem;
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.club-profile-header > .team-crest {
+  flex: none;
+  inline-size: 2.8rem;
+  block-size: 2.8rem;
+}
+
+.club-profile-header [data-slot="dialog-title"] {
+  margin-block-end: 0.3rem;
+  line-height: 1.15;
+}
+
+.club-profile-sections {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.club-profile-navigation {
+  padding: 0.65rem var(--club-profile-padding) 0;
+}
+
+.club-profile-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.75rem;
+}
+
+.club-profile-tabs > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-block-size: 2.75rem;
+  padding: 0.35rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+  font-weight: 650;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.club-profile-tabs > button:focus-visible {
+  outline-offset: -3px;
+}
+
+.club-profile-tabs > button:hover {
+  color: var(--foreground);
+  background: var(--surface-tint);
+}
+
+.club-profile-tabs > button[data-state="active"] {
+  border-color: color-mix(in srgb, var(--primary) 25%, var(--border));
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+}
+
+.club-profile-tabs svg {
+  flex: none;
+}
+
+.club-player-views {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-end: 0.9rem;
+}
+
+.club-profile-scroll {
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: var(--club-profile-padding);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.club-profile-scroll[data-state="active"] {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+}
+
+.club-profile-scroll:focus-visible {
+  outline-offset: -4px;
+}
+
+.club-profile-block {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.club-profile-block h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-block-end: 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.club-profile-block h3 > svg {
+  flex: none;
+  color: var(--primary);
+}
+
+.club-profile-summary,
+.club-profile-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(5.3rem, 100%), 1fr));
+  gap: 0.5rem;
+}
+
+.club-profile-summary > div,
+.club-profile-facts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: center;
+  min-block-size: 3.75rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--surface-tint);
+}
+
+.club-profile-summary dt,
+.club-profile-facts dt,
+.club-profile-message {
+  color: var(--muted-foreground);
+  font-size: 0.82rem;
+}
+
+.club-profile-summary dd,
+.club-profile-facts dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.club-profile-summary dd {
+  color: var(--primary);
+  font-size: 1.1rem;
+}
+
+.club-season-player-list {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 0.75rem;
+}
+
+.club-season-player {
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--surface-tint);
+}
+
+.club-season-player > :is(summary, .club-squad-player-row) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  min-block-size: 2.75rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: inherit;
+}
+
+.club-season-player > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.club-season-player > summary::-webkit-details-marker {
+  display: none;
+}
+
+.club-season-player > summary:hover {
+  background: var(--surface-tint);
+}
+
+.club-season-player > summary > svg {
+  color: var(--primary);
+}
+
+.club-season-player[open] > summary > svg {
+  rotate: 180deg;
+}
+
+.club-profile-person-photo {
+  display: grid;
+  place-items: center;
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+  overflow: clip;
+  border-radius: 50%;
+  color: var(--muted-foreground);
+  background: var(--surface-tint);
+}
+
+.club-profile-person-photo > img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.club-season-player-main {
+  display: grid;
+  gap: 0.15rem;
+  min-inline-size: 0;
+  font-size: 0.9rem;
+}
+
+.club-season-player-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.6rem;
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+}
+
+.club-season-player-meta > span {
+  white-space: nowrap;
+}
+
+.club-season-player-meta b,
+.club-season-player-stats dd {
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.club-season-player-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(6.5rem, 100%), 1fr));
+  gap: 0.6rem;
+  margin-inline: 0.65rem;
+  padding-block: 0.65rem;
+  border-block-start: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+
+.club-season-player-stats dt,
+.club-season-players-empty {
+  color: var(--muted-foreground);
+}
+
+.club-season-player-stats dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.club-season-players-empty {
+  margin-block-start: 0.75rem;
+  font-size: 0.85rem;
+}
+
+@media (pointer: coarse) {
+  .club-profile-trigger {
+    min-block-size: 2.75rem;
+  }
+}
+
+@media (max-width: 25rem) {
+  .club-profile-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .club-profile-tabs {
+    gap: 0.18rem;
+  }
+
+  .club-profile-tabs > button {
+    padding-inline: 0.15rem;
+  }
+
+  .club-profile-tabs svg {
+    display: none;
+  }
+}

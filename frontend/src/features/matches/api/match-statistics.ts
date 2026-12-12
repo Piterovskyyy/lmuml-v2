@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { fetchMatchDetails, MatchDetailResource } from "./match-details";
 
+export enum MatchStatisticsPeriod {
+  FullMatch = "FULL_MATCH",
+  FirstHalf = "FIRST_HALF",
+  SecondHalf = "SECOND_HALF",
+}
+
 const count = z.number().int().nonnegative().nullable();
 const teamStatisticsSchema = z.object({
   shotsTotal: count,
@@ -10,11 +16,17 @@ const teamStatisticsSchema = z.object({
   fouls: count,
   saves: count,
 });
-const matchStatisticsSchema = z.object({
-  matchId: z.guid(),
+const statisticsSnapshotSchema = z.object({
   capturedAt: z.iso.datetime({ offset: true }),
   home: teamStatisticsSchema,
   away: teamStatisticsSchema,
+});
+const statisticsPeriodSchema = statisticsSnapshotSchema.extend({
+  period: z.enum([MatchStatisticsPeriod.FirstHalf, MatchStatisticsPeriod.SecondHalf]),
+});
+const matchStatisticsSchema = statisticsSnapshotSchema.extend({
+  matchId: z.guid(),
+  periods: z.array(statisticsPeriodSchema).default([]),
 });
 
 export type MatchStatistics = z.infer<typeof matchStatisticsSchema>;

@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import type { KnockoutRound, KnockoutTie } from "../model/knockout-bracket";
 import { isResolvedMatch, TournamentStage } from "../model/competition-stage";
 import { DISPLAY_TIME_ZONE, formatScore, primaryScore } from "../model/match-presentation";
@@ -141,7 +142,7 @@ export function KnockoutBracket({
         </div>
         <label className="knockout-round-picker">
           <span className="sr-only">Runda drabinki</span>
-          <select
+          <NativeSelect
             value={selectedRound?.id}
             onChange={(event) => setChosenRound(event.target.value)}
           >
@@ -150,7 +151,7 @@ export function KnockoutBracket({
                 {round.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </header>
       <div className="knockout-scroll">

@@ -1,0 +1,46 @@
+.club-season-coaches {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.club-season-coach-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.club-season-coach {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface-tint);
+}
+
+.club-season-coach-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+}
+
+.club-season-coach-header > .club-profile-person-photo {
+  inline-size: 2.85rem;
+  block-size: 2.85rem;
+}
+
+.club-season-coach-header h3 {
+  margin-block-end: 0.2rem;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.club-season-coach-header p {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+}
+
+.club-coach-career {
+  border-block-start: 1px solid var(--border);
+  padding: 0.65rem 0.75rem 0.4rem;
+}

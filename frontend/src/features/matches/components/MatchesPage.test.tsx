@@ -2,7 +2,8 @@ import { FinishType, MatchState } from "../model/match-status";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { domAnimation, LazyMotion } from "motion/react";
-import type { FootballMatch, SeasonMatchesResponse } from "../api/season-matches";
+import { MatchPlayerPosition } from "../model/match-player-position";
+import { FormResult, type FootballMatch, type SeasonMatchesResponse } from "../api/season-matches";
 import { TournamentStage } from "../model/competition-stage";
 import { buildKnockoutBracket } from "../model/knockout-bracket";
 import { KnockoutBracket } from "./KnockoutBracket";
@@ -101,6 +102,408 @@ it("opens a shared match outside the visible page and closes onto the match list
   expect(
     screen.queryByRole("article", { name: "FC Północ 28 — Goście 28" }),
   ).not.toBeInTheDocument();
+});
+
+it("loads a club profile only after opening it and keeps the table available on failure", async () => {
+  const match = fixture(1);
+  const data = season([match]);
+  const profilePath = `/api/v1/seasons/${data.season.code}/teams/${match.homeTeam.id}/profile`;
+  const capturedAt = "2026-10-25T18:00:00Z";
+  let profileAttempts = 0;
+  const request = vi.fn(async (path: string) => {
+    if (path === `/api/v1/seasons/${data.season.code}/matches`) return Response.json(data);
+    if (path !== profilePath) return new Response(null, { status: 404 });
+    if (++profileAttempts === 1) return new Response(null, { status: 503 });
+    return Response.json({
+      seasonCode: data.season.code,
+      team: match.homeTeam,
+      profile: {
+        country: "Polska",
+        code: null,
+        founded: 1905,
+        stadium: { name: "Stadion Północny", city: "Gdańsk", capacity: 40200, imageUrl: null },
+        capturedAt,
+      },
+      recentMatches: [
+        {
+          fixtureId: 7,
+          opponentName: "Klub Zachód",
+          opponentLogoUrl: null,
+          competition: "Liga krajowa",
+          kickoffAt: "2026-10-18T18:00:00Z",
+          goalsFor: 2,
+          goalsAgainst: 1,
+          result: FormResult.Win,
+          penaltyGoalsFor: null,
+          penaltyGoalsAgainst: null,
+        },
+      ],
+      recentMatchesCapturedAt: capturedAt,
+    });
+  });
+  window.history.replaceState(null, "", "/#tabela");
+  vi.stubGlobal("fetch", request);
+
+  render(
+    <LazyMotion features={domAnimation}>
+      <MatchesPage seasonCode={data.season.code} reduceMotion />
+    </LazyMotion>,
+  );
+
+  const trigger = await screen.findByRole("button", { name: "Profil: FC Północ 1" });
+  expect(profileAttempts).toBe(0);
+  fireEvent.click(trigger);
+
+  const modal = within(await screen.findByRole("dialog", { name: "FC Północ 1" }));
+  expect(modal.getByRole("heading", { name: "Faza ligowa" })).toBeVisible();
+  expect(await modal.findByText("Nie udało się pobrać danych drużyny.")).toBeVisible();
+  fireEvent.click(modal.getByRole("button", { name: "Ponów próbę" }));
+  expect(await modal.findByText("Stadion Północny")).toBeVisible();
+  expect(modal.getByText("Polska")).toBeVisible();
+  expect(modal.getByText("1905")).toBeVisible();
+  expect(modal.getByText("Klub Zachód")).toBeVisible();
+  expect(modal.getByText(/Liga krajowa/)).toBeVisible();
+  expect(modal.queryByText("Skrót nazwy")).not.toBeInTheDocument();
+
+  fireEvent.keyDown(modal.getByRole("tab", { name: "Zawodnicy" }), { key: "Enter" });
+  expect(
+    modal.getByText("Brak zapisanych występów dla tej drużyny w wybranym sezonie."),
+  ).toBeVisible();
+  fireEvent.keyDown(modal.getByRole("tab", { name: "Trenerzy" }), { key: "Enter" });
+  expect(
+    modal.getByText("Brak zapisanych trenerów dla tej drużyny w wybranym sezonie."),
+  ).toBeVisible();
+
+  fireEvent.keyDown(modal.getByRole("button", { name: "Zamknij" }), { key: "Escape" });
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(profileAttempts).toBe(2);
+});
+
+it.each([true, false])(
+  "loads a player's career on demand (profile and extra history present: %s)",
+  async (hasProfile) => {
+    const match = fixture(1);
+    const data = season([match]);
+    const profilePath = `/api/v1/seasons/${data.season.code}/teams/${match.homeTeam.id}/profile`;
+    const careerPath = `/api/v1/seasons/${data.season.code}/teams/${match.homeTeam.id}/players/33/career`;
+    const capturedAt = "2026-10-25T18:00:00Z";
+    const former = { id: 8, name: "Klub Zachód", logoUrl: null };
+    const current = { id: 9, name: match.homeTeam.name, logoUrl: null };
+    let careerAttempts = 0;
+    const request = vi.fn(async (path: string) => {
+      if (path === `/api/v1/seasons/${data.season.code}/matches`) return Response.json(data);
+      if (path === careerPath) {
+        if (++careerAttempts === 1) return new Response(null, { status: 503 });
+        return Response.json({
+          playerId: 33,
+          profile: hasProfile
+            ? {
+                firstName: "Paweł",
+                lastName: "Polak-Kowalski",
+                birthDate: "1998-12-20",
+                birthPlace: "Gdańsk",
+                birthCountry: "Polska",
+                heightCm: 178,
+                weightKg: null,
+                capturedAt,
+              }
+            : undefined,
+          trophies: hasProfile
+            ? {
+                capturedAt,
+                items: [
+                  { competition: "Liga Europy", country: null, season: "2025/2026" },
+                  { competition: "Liga krajowa", country: "Polska", season: "2024/2025" },
+                  { competition: "Puchar krajowy", country: "Polska", season: "2024/2025" },
+                  { competition: "Superpuchar", country: "Polska", season: "2023" },
+                  { competition: "Puchar juniorów", country: "Polska", season: "2016/2017" },
+                ],
+              }
+            : undefined,
+          absences: hasProfile
+            ? {
+                capturedAt,
+                items: [
+                  { reason: "Ankle Injury", startDate: "2025-03-05", endDate: null },
+                  { reason: "Suspension", startDate: "2024-12-01", endDate: "2024-12-08" },
+                  { reason: "Illness", startDate: "2024-11-03", endDate: "2024-11-03" },
+                  { reason: "Unknown", startDate: "2024-10-19", endDate: "2024-10-24" },
+                  { reason: "Head injury", startDate: "2024-09-20", endDate: "2024-09-28" },
+                ],
+              }
+            : undefined,
+          teams: {
+            capturedAt,
+            items: [
+              { ...former, seasons: [2021, 2019, 2017, 2018] },
+              { ...current, seasons: [] },
+            ],
+          },
+          transfers: {
+            capturedAt,
+            items: [
+              { date: "2024-07-01", type: "Free", from: former, to: current },
+              { date: "2022-03-01", type: "Loan", from: null, to: former },
+            ],
+          },
+        });
+      }
+      if (path !== profilePath) return new Response(null, { status: 404 });
+      return Response.json({
+        seasonCode: data.season.code,
+        team: match.homeTeam,
+        profile: null,
+        recentMatches: [],
+        recentMatchesCapturedAt: null,
+        squad: hasProfile
+          ? {
+              capturedAt,
+              items: [
+                {
+                  id: 33,
+                  name: "Paweł Polak",
+                  photoUrl: null,
+                  position: MatchPlayerPosition.Forward,
+                  number: 9,
+                  age: 27,
+                },
+                {
+                  id: 71,
+                  name: "Antoni Nowak",
+                  photoUrl: "https://media.api-sports.io/football/players/71.png",
+                  position: MatchPlayerPosition.Goalkeeper,
+                  number: 31,
+                  age: 17,
+                },
+              ],
+            }
+          : undefined,
+        players: {
+          capturedAt,
+          items: [
+            {
+              id: 33,
+              name: "Paweł Polak",
+              photoUrl: null,
+              nationality: "Polska",
+              position: MatchPlayerPosition.Forward,
+              appearances: 6,
+              starts: 3,
+              minutes: 344,
+              goals: 0,
+              assists: 2,
+              yellowCards: 1,
+              redCards: 0,
+              averageRating: null,
+            },
+          ],
+        },
+      });
+    });
+    window.history.replaceState(null, "", "/#tabela");
+    vi.stubGlobal("fetch", request);
+
+    render(
+      <LazyMotion features={domAnimation}>
+        <MatchesPage seasonCode={data.season.code} reduceMotion />
+      </LazyMotion>,
+    );
+    const trigger = await screen.findByRole("button", { name: "Profil: FC Północ 1" });
+    expect(request.mock.calls.some(([path]) => path === profilePath)).toBe(false);
+    fireEvent.click(trigger);
+    const modal = within(await screen.findByRole("dialog", { name: "FC Północ 1" }));
+    const summaryTab = modal.getByRole("tab", { name: "Przegląd" });
+    const playersTab = modal.getByRole("tab", { name: "Zawodnicy" });
+    expect(summaryTab).toHaveAttribute("aria-selected", "true");
+    summaryTab.focus();
+    fireEvent.keyDown(summaryTab, { key: "ArrowRight" });
+    await waitFor(() => expect(playersTab).toHaveFocus());
+    expect(playersTab).toHaveAttribute("aria-selected", "false");
+    fireEvent.keyDown(playersTab, { key: "Enter" });
+    const playerPanel = within(modal.getByRole("tabpanel", { name: "Zawodnicy" }));
+    expect(await playerPanel.findByText("Puchar demonstracyjny · 2026/27")).toBeVisible();
+    expect(playerPanel.getByText("Napastnik")).toBeVisible();
+    expect(playerPanel.getByText("Gole", { exact: false })).toHaveTextContent("0");
+
+    const player = playerPanel.getByText("Paweł Polak").closest("summary");
+    expect(player).not.toBeNull();
+    fireEvent.click(player!);
+    expect(playerPanel.getByText("344")).toBeVisible();
+    expect(playerPanel.getByText("brak danych")).toBeInTheDocument();
+    const careerButton = playerPanel.getByRole("button", { name: "Kariera: Paweł Polak" });
+    expect(careerButton).toBeVisible();
+    expect(careerAttempts).toBe(0);
+
+    fireEvent.click(careerButton);
+    expect(careerButton).toHaveAttribute("aria-expanded", "true");
+    expect(await playerPanel.findByText("Nie udało się pobrać historii kariery.")).toBeVisible();
+    fireEvent.click(playerPanel.getByRole("button", { name: "Ponów próbę" }));
+    expect(await playerPanel.findByText("2017–2019, 2021")).toBeVisible();
+    expect(playerPanel.getByRole("heading", { name: "Cała kariera" })).toBeVisible();
+    expect(playerPanel.getByText("Brak danych o sezonach")).toBeVisible();
+    expect(playerPanel.getByRole("heading", { name: "Drużyny i reprezentacje" })).toBeVisible();
+    expect(playerPanel.getByRole("heading", { name: "Transfery" })).toBeVisible();
+    if (hasProfile) {
+      const profile = within(playerPanel.getByRole("region", { name: "O zawodniku" }));
+      expect(profile.getByText("Paweł Polak-Kowalski")).toBeVisible();
+      expect(profile.getByText(/1998/)).toHaveAttribute("datetime", "1998-12-20");
+      expect(profile.getByText("Gdańsk, Polska")).toBeVisible();
+      expect(profile.getByText("178 cm")).toBeVisible();
+      expect(profile.queryByText("Waga")).not.toBeInTheDocument();
+
+      const trophies = within(playerPanel.getByRole("region", { name: "Trofea w karierze" }));
+      expect(trophies.getByText("Liga Europy").closest("li")).toHaveTextContent("2025/2026");
+      expect(trophies.getByText("Puchar juniorów")).not.toBeVisible();
+      fireEvent.click(trophies.getByText("Pozostałe trofea (1)"));
+      expect(trophies.getByText("Puchar juniorów")).toBeVisible();
+
+      const absences = within(playerPanel.getByRole("region", { name: "Historia nieobecności" }));
+      const ankleInjury = absences.getByText("Uraz kostki").closest("li");
+      expect(ankleInjury).toBeVisible();
+      expect(ankleInjury).toHaveTextContent("Brak daty zakończenia");
+      expect(ankleInjury?.querySelector("time")).toHaveAttribute("datetime", "2025-03-05");
+      const suspensionDates = absences
+        .getByText("Zawieszenie")
+        .closest("li")
+        ?.querySelectorAll("time");
+      expect(suspensionDates?.[1]).toHaveAttribute("datetime", "2024-12-08");
+      expect(absences.getByText("Przyczyna niepodana")).not.toBeVisible();
+      fireEvent.click(absences.getByText("Pozostałe nieobecności (2)"));
+      expect(absences.getByText("Przyczyna niepodana")).toBeVisible();
+      expect(absences.getByText("Head injury")).toBeVisible();
+      expect(careerAttempts).toBe(2);
+    } else {
+      expect(playerPanel.queryByRole("region", { name: "O zawodniku" })).not.toBeInTheDocument();
+      expect(
+        playerPanel.queryByRole("region", { name: "Trofea w karierze" }),
+      ).not.toBeInTheDocument();
+      expect(
+        playerPanel.queryByRole("region", { name: "Historia nieobecności" }),
+      ).not.toBeInTheDocument();
+    }
+    const freeTransfer = playerPanel.getByText("Wolny transfer").closest("li");
+    expect(freeTransfer?.querySelector("time")).toHaveAttribute("datetime", "2024-07-01");
+    expect(freeTransfer).toHaveTextContent(/Klub Zachód.*FC Północ 1/);
+    expect(playerPanel.getByText("Wypożyczenie").closest("li")).toHaveTextContent("Brak danych");
+    fireEvent.click(careerButton);
+    expect(careerButton).toHaveAttribute("aria-expanded", "false");
+    expect(playerPanel.queryByRole("heading", { name: "Transfery" })).not.toBeInTheDocument();
+    fireEvent.click(careerButton);
+    expect(playerPanel.getByRole("heading", { name: "Transfery" })).toBeVisible();
+
+    fireEvent.keyDown(summaryTab, { key: "Enter" });
+    expect(modal.getByRole("heading", { name: "Faza ligowa" })).toBeVisible();
+    fireEvent.keyDown(playersTab, { key: "Enter" });
+    const returnedPanel = within(modal.getByRole("tabpanel", { name: "Zawodnicy" }));
+    fireEvent.click(returnedPanel.getByText("Paweł Polak").closest("summary")!);
+    fireEvent.click(returnedPanel.getByRole("button", { name: "Kariera: Paweł Polak" }));
+    expect(await returnedPanel.findByText("Wolny transfer")).toBeVisible();
+    if (hasProfile) {
+      expect(returnedPanel.queryByText("Antoni Nowak")).not.toBeInTheDocument();
+      fireEvent.keyDown(returnedPanel.getByRole("tab", { name: "Aktualna kadra" }), {
+        key: "Enter",
+      });
+      const currentRoster = within(returnedPanel.getByRole("tabpanel", { name: "Aktualna kadra" }));
+      const debutant = currentRoster.getByText("Antoni Nowak").closest("li");
+      expect(debutant).toBeVisible();
+      expect(debutant).toHaveTextContent(/Bramkarz.*Nr 31.*Wiek 17/);
+      expect(debutant?.querySelector("img")).toHaveAttribute(
+        "src",
+        "https://media.api-sports.io/football/players/71.png",
+      );
+      expect(currentRoster.getByText(/Pobrano/).querySelector("time")).toHaveAttribute(
+        "datetime",
+        capturedAt,
+      );
+      expect(currentRoster.queryByRole("button", { name: "Kariera: Antoni Nowak" })).toBeNull();
+      fireEvent.click(currentRoster.getByText("Paweł Polak").closest("summary")!);
+      fireEvent.click(currentRoster.getByRole("button", { name: "Kariera: Paweł Polak" }));
+      expect(await currentRoster.findByText("Wolny transfer")).toBeVisible();
+      fireEvent.keyDown(returnedPanel.getByRole("tab", { name: "Występy w sezonie" }), {
+        key: "Enter",
+      });
+      expect(returnedPanel.getByText("Gole", { exact: false })).toHaveTextContent("0");
+    } else {
+      expect(returnedPanel.queryByRole("tab", { name: "Aktualna kadra" })).not.toBeInTheDocument();
+    }
+    expect(careerAttempts).toBe(2);
+    expect(request.mock.calls.filter(([path]) => path === profilePath)).toHaveLength(1);
+  },
+);
+
+it("shows coach tenures and expands career trophies from the same club profile", async () => {
+  const match = fixture(1);
+  const data = season([match]);
+  const profilePath = `/api/v1/seasons/${data.season.code}/teams/${match.homeTeam.id}/profile`;
+  const request = vi.fn(async (path: string) => {
+    if (path === `/api/v1/seasons/${data.season.code}/matches`) return Response.json(data);
+    if (path !== profilePath) return new Response(null, { status: 404 });
+    return Response.json({
+      seasonCode: data.season.code,
+      team: match.homeTeam,
+      profile: null,
+      recentMatches: [],
+      recentMatchesCapturedAt: null,
+      coaches: [
+        {
+          id: 21,
+          name: "Oskar Bielski",
+          photoUrl: null,
+          nationality: "Polska",
+          startedOn: "2025-06-01",
+          endedOn: "2026-09-01",
+          trophies: {
+            capturedAt: "2026-10-25T18:00:00Z",
+            items: [
+              { competition: "Superpuchar kraju", country: "Polska", season: "2026" },
+              { competition: "Liga krajowa", country: "Polska", season: "2025/2026" },
+              { competition: "Puchar krajowy", country: "Polska", season: "2025/2026" },
+              { competition: "Puchar Europy", country: null, season: "2024/2025" },
+              { competition: "Puchar regionu", country: null, season: "2022/2023" },
+            ],
+          },
+        },
+        {
+          id: 22,
+          name: "Marek Kurtyka",
+          photoUrl: null,
+          nationality: null,
+          startedOn: "2026-09-01",
+          endedOn: null,
+          trophies: null,
+        },
+      ],
+    });
+  });
+  window.history.replaceState(null, "", "/#tabela");
+  vi.stubGlobal("fetch", request);
+
+  render(
+    <LazyMotion features={domAnimation}>
+      <MatchesPage seasonCode={data.season.code} reduceMotion />
+    </LazyMotion>,
+  );
+  const trigger = await screen.findByRole("button", { name: "Profil: FC Północ 1" });
+  expect(request.mock.calls.some(([path]) => path === profilePath)).toBe(false);
+  fireEvent.click(trigger);
+  const modal = within(await screen.findByRole("dialog", { name: "FC Północ 1" }));
+  fireEvent.keyDown(modal.getByRole("tab", { name: "Trenerzy" }), { key: "Enter" });
+  const panel = within(modal.getByRole("tabpanel", { name: "Trenerzy" }));
+  expect(await panel.findByRole("heading", { name: "Oskar Bielski" })).toBeVisible();
+  expect(panel.getByRole("heading", { name: "Marek Kurtyka" })).toBeVisible();
+  expect(panel.getByText("06.2025")).toHaveAttribute("datetime", "2025-06-01");
+  expect(panel.getAllByRole("heading", { name: "Trofea w karierze" })).toHaveLength(1);
+  expect(panel.getByText("Superpuchar kraju")).toBeVisible();
+  expect(panel.getByText("Puchar regionu")).not.toBeVisible();
+
+  fireEvent.click(panel.getByText("Pozostałe trofea (1)"));
+  expect(panel.getByText("Puchar regionu")).toBeVisible();
+  fireEvent.click(panel.getByText("Pozostałe trofea (1)"));
+  expect(panel.getByText("Puchar regionu")).not.toBeVisible();
+  fireEvent.keyDown(modal.getByRole("tab", { name: "Przegląd" }), { key: "Enter" });
+  expect(modal.getByRole("heading", { name: "Faza ligowa" })).toBeVisible();
+  expect(request.mock.calls.filter(([path]) => path === profilePath)).toHaveLength(1);
 });
 
 describe("MatchBrowser", () => {

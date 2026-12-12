@@ -6,9 +6,11 @@ export enum MatchDetailResource {
   Statistics = "statistics",
   Lineups = "lineups",
   PlayerStatistics = "player-statistics",
+  Preview = "preview",
+  Venue = "venue",
 }
 
-export async function fetchMatchDetails<T extends { matchId: string }>(
+export async function fetchMatchResource<T>(
   matchId: string,
   resource: MatchDetailResource,
   schema: ZodType<T>,
@@ -23,8 +25,21 @@ export async function fetchMatchDetails<T extends { matchId: string }>(
   if (!response.ok) throw new ApiError(response.status);
 
   const result = schema.safeParse(await response.json());
-  if (!result.success || result.data.matchId !== matchId) {
+  if (!result.success) {
     throw new ApiError(null, ApiErrorKind.InvalidResponse);
   }
   return result.data;
+}
+
+export async function fetchMatchDetails<T extends { matchId: string }>(
+  matchId: string,
+  resource: MatchDetailResource,
+  schema: ZodType<T>,
+  signal: AbortSignal,
+): Promise<T | null> {
+  const data = await fetchMatchResource(matchId, resource, schema, signal);
+  if (data !== null && data.matchId !== matchId) {
+    throw new ApiError(null, ApiErrorKind.InvalidResponse);
+  }
+  return data;
 }

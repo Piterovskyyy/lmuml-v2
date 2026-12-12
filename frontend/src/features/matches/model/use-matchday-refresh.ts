@@ -6,11 +6,16 @@ const afterKickoff = (3 * 60 + 5) * minute;
 const day = 24 * 60 * minute;
 export const matchdayRefreshIntervalMs = minute;
 
-function nextRefreshAt(kickoffs: readonly number[], earliest: number): number {
+function nextRefreshAt(
+  kickoffs: readonly number[],
+  earliest: number,
+  before: number,
+  after: number,
+): number {
   let next = Infinity;
   for (const kickoff of kickoffs) {
-    const candidate = Math.max(earliest, kickoff - beforeKickoff);
-    if (candidate <= kickoff + afterKickoff) next = Math.min(next, candidate);
+    const candidate = Math.max(earliest, kickoff - before);
+    if (candidate <= kickoff + after) next = Math.min(next, candidate);
   }
   return next;
 }
@@ -18,7 +23,12 @@ function nextRefreshAt(kickoffs: readonly number[], earliest: number): number {
 export function useMatchdayRefresh(
   kickoffs: readonly string[] | undefined,
   refresh: () => void,
-  { enabled = true, active = true }: { enabled?: boolean; active?: boolean } = {},
+  {
+    enabled = true,
+    active = true,
+    before = beforeKickoff,
+    after = afterKickoff,
+  }: { enabled?: boolean; active?: boolean; before?: number; after?: number } = {},
 ) {
   const refreshLatest = useEffectEvent(refresh);
   const lastRefreshAt = useRef<number | null>(null);
@@ -38,11 +48,11 @@ export function useMatchdayRefresh(
 
       const now = Date.now();
       const earliest = (lastRefreshAt.current ?? now) + matchdayRefreshIntervalMs;
-      let next = nextRefreshAt(kickoffTimes, earliest);
+      let next = nextRefreshAt(kickoffTimes, earliest, before, after);
       if (next <= now) {
         lastRefreshAt.current = now;
         refreshLatest();
-        next = nextRefreshAt(kickoffTimes, now + matchdayRefreshIntervalMs);
+        next = nextRefreshAt(kickoffTimes, now + matchdayRefreshIntervalMs, before, after);
       }
       if (Number.isFinite(next)) {
         // Check long waits daily to stay within browser timer limits.
@@ -56,5 +66,5 @@ export function useMatchdayRefresh(
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [active, enabled, kickoffs]);
+  }, [active, after, before, enabled, kickoffs]);
 }

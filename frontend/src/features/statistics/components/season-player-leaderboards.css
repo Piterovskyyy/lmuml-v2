@@ -1,0 +1,136 @@
+.season-leaderboard-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3rem;
+  max-width: 39rem;
+  padding: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  background: var(--surface-tint);
+}
+
+.season-leaderboard-tabs button {
+  min-height: max(44px, 2.75rem);
+  padding: 0.4rem 0.3rem;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  color: var(--muted-foreground);
+  font-weight: 650;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.season-leaderboard-tabs button:is(:hover, [data-state="active"]) {
+  color: var(--foreground);
+  background: var(--surface-tint);
+}
+
+.season-leaderboard-tabs button[data-state="active"] {
+  border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.season-leaderboard-content {
+  margin-top: 0.9rem;
+}
+
+.season-leaderboard-content .statistics-message {
+  padding-block: 0.55rem;
+}
+
+.season-leaderboard-table tbody tr:first-child > * {
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+}
+
+.season-leaderboard-player {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: clamp(0.35rem, 1.75vw, 0.85rem);
+  align-items: center;
+  line-height: 1.25;
+}
+
+.season-leaderboard-name,
+.season-leaderboard-club {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.season-leaderboard-club {
+  margin-top: 0.2rem;
+  color: var(--muted-foreground);
+  font-size: 0.85em;
+  font-weight: 500;
+}
+
+.season-leaderboard-club .season-leaderboard-crest {
+  display: inline-grid;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.35rem;
+  vertical-align: -0.1em;
+}
+
+.season-leaderboard-club .season-leaderboard-crest :is(img, svg) {
+  width: 100%;
+  height: 100%;
+}
+
+.season-leaderboard-photo {
+  display: grid;
+  width: clamp(1.7rem, 5vw, 2.5rem);
+  height: clamp(1.7rem, 5vw, 2.5rem);
+  overflow: hidden;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted-foreground);
+  background: var(--surface-tint);
+}
+
+.season-leaderboard-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.season-leaderboard-date {
+  margin-top: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.85em;
+}
+
+@media (max-width: 36rem) {
+  .season-leaderboard-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ranking-table.season-leaderboard-table tr > :first-child {
+    width: 2rem;
+    padding-inline: 0.2rem;
+  }
+
+  .ranking-table.season-leaderboard-table tr > :nth-child(2) {
+    padding-inline: 0.4rem;
+  }
+
+  .ranking-table.season-leaderboard-table tr > :last-child {
+    width: 3.75rem;
+    padding-inline: 0.3rem;
+  }
+
+  .season-leaderboard-table .ranking-position {
+    min-width: 1.65rem;
+    min-height: 1.8rem;
+  }
+}
+
+@media (max-width: 22rem) {
+  .season-leaderboard-player {
+    display: block;
+  }
+
+  .season-leaderboard-photo {
+    display: none;
+  }
+}

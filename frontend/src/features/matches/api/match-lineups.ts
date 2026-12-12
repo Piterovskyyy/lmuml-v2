@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fetchMatchDetails, MatchDetailResource } from "./match-details";
-import { matchPlayerSchema } from "./match-player";
+import { matchPlayerPhotoUrlSchema, matchPlayerSchema } from "./match-player";
 
 const matchMinuteSchema = z.object({
   minute: z.number().int().nonnegative(),
@@ -19,6 +19,7 @@ const playerSchema = matchPlayerSchema.extend({
 const teamSchema = z.object({
   formation: z.string().trim().min(1).nullable(),
   coachName: z.string().trim().min(1).nullable(),
+  coachPhotoUrl: matchPlayerPhotoUrlSchema,
   starters: z.array(playerSchema).min(1),
   substitutes: z.array(playerSchema),
 });

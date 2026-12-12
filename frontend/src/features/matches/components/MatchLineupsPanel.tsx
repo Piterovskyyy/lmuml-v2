@@ -1,5 +1,6 @@
 import { useId, useRef } from "react";
-import { ChevronDown, Shirt, Users } from "lucide-react";
+import { ChevronDown, Users } from "lucide-react";
+import { PlayerPhoto } from "@/components/football/PlayerPhoto";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { fetchMatchLineups, type LineupPlayer, type MatchLineups } from "../api/match-lineups";
 import type { FootballMatch } from "../api/season-matches";
@@ -7,6 +8,7 @@ import { MatchDetailStatus, useMatchDetail } from "../api/use-match-detail";
 import { MatchDetailCaptureTime, MatchDetailError } from "./MatchDetailFeedback";
 import { matchPlayerPositionLabels } from "../model/match-player-position";
 import { LineupPlayerHighlights } from "./LineupPlayerHighlights";
+import { LineupPlayerPortrait } from "./LineupPlayerPortrait";
 import { MatchLineupPitch } from "./MatchLineupPitch";
 import "./match-lineups.css";
 
@@ -14,14 +16,9 @@ function PlayerRow({ player }: { player: LineupPlayer }) {
   const positionLabel = matchPlayerPositionLabels[player.position];
   return (
     <li>
-      <span className="lineup-shirt" aria-hidden="true">
-        {player.number ?? <Shirt size={16} />}
-      </span>
+      <LineupPlayerPortrait photoUrl={player.photoUrl} number={player.number} />
       <div className="lineup-player-text">
-        <span className="lineup-player-name">
-          {player.number !== null && <span className="sr-only">Numer {player.number}, </span>}
-          {player.name}
-        </span>
+        <span className="lineup-player-name">{player.name}</span>
         {positionLabel && <span className="lineup-player-position">{positionLabel}</span>}
         <LineupPlayerHighlights player={player} />
       </div>
@@ -53,9 +50,12 @@ function TeamSummary({
             </div>
           )}
           {lineup.coachName && (
-            <div>
+            <div className="lineup-summary-coach">
               <dt>Trener</dt>
-              <dd>{lineup.coachName}</dd>
+              <dd>
+                <PlayerPhoto url={lineup.coachPhotoUrl} className="lineup-player-photo" />
+                <span>{lineup.coachName}</span>
+              </dd>
             </div>
           )}
         </dl>
@@ -108,7 +108,7 @@ export function MatchLineupsPanel({ match }: { match: FootballMatch }) {
   const panel = useRef<HTMLElement>(null);
   const { id: matchId, homeTeam, awayTeam } = match;
 
-  const { state, reload } = useMatchDetail(matchId, fetchMatchLineups);
+  const { state, reload } = useMatchDetail(matchId, fetchMatchLineups, match.kickoffAt);
 
   function retry() {
     panel.current?.focus({ preventScroll: true });
