@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { FootballMatch } from "@/features/matches/api/season-matches";
+import { FormResult, type FootballMatch } from "@/features/matches/api/season-matches";
 import { FinishType, MatchState } from "@/features/matches/model/match-status";
 import type { PublishedRounds } from "../api/published-rounds";
 import { PublishedPredictionsPage } from "./PublishedPredictionsPage";
@@ -160,6 +160,41 @@ it("opens a shared older round and provides a manual share link when clipboard a
   );
 });
 
+it("links a signed-in player to model comparison for the selected round with forecasts", async () => {
+  const rounds = publishedRounds();
+  rounds.rounds[1].modelForecasts = [
+    {
+      matchId: rounds.rounds[1].matches[0].id,
+      capturedAt: "2025-04-29T10:00:00Z",
+      home: 60,
+      draw: 25,
+      away: 15,
+    },
+  ];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === sessionPath) {
+        return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+      }
+      if (path === apiPath) return Response.json(rounds);
+      return Response.json({ predictions: [], serverNow });
+    }),
+  );
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+
+  const link = await screen.findByRole("link", { name: "Porównaj z modelem" });
+  expect(link).toHaveAttribute(
+    "href",
+    `#typy-graczy?round=${newerId}&view=model-comparison&scope=mine`,
+  );
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Wybierz rundę" }), {
+    target: { value: olderId },
+  });
+  expect(screen.queryByRole("link", { name: "Porównaj z modelem" })).not.toBeInTheDocument();
+});
+
 function editableRounds() {
   const published = publishedRounds();
   const matches = published.rounds[1].matches;
@@ -176,6 +211,101 @@ function editableRounds() {
   published.rounds[1].matches.push(scheduled(fixture(4, "2025-04-30T19:00:00Z", "Milan")));
   return published;
 }
+
+it("shows round preview summaries on editable cards without loading a preview for every match", async () => {
+  const rounds = editableRounds();
+  const [bayern, barcelona, milan] = rounds.rounds[1].matches;
+  milan.kickoffAt = serverNow;
+  const recentMatches = ["Bochum", "Augsburg", "Dortmund", "Heidenheim", "Hamburg"].map(
+    (opponentName, index) => ({
+      fixtureId: index + 10,
+      opponentName,
+      opponentLogoUrl: null,
+      competition: index === 4 ? "DFB Pokal" : "Bundesliga",
+      kickoffAt: `2025-04-${20 + index}T19:00:00Z`,
+      goalsFor: 2,
+      goalsAgainst: index === 4 ? 2 : 1,
+      result: FormResult.Win,
+      penaltyGoalsFor: index === 4 ? 5 : null,
+      penaltyGoalsAgainst: index === 4 ? 4 : null,
+    }),
+  );
+  const summary = {
+    home: { recentMatches, missing: 2, questionable: 1 },
+    away: { recentMatches: recentMatches.slice(2), missing: 0, questionable: null },
+  };
+  const response = {
+    ...rounds,
+    rounds: [
+      rounds.rounds[0],
+      {
+        ...rounds.rounds[1],
+        previewSummaries: [
+          { matchId: bayern.id, ...summary },
+          {
+            matchId: barcelona.id,
+            home: { form: "WDLWW", missing: 0, questionable: 0 },
+            away: { form: null, missing: null, questionable: null },
+          },
+          { matchId: milan.id, ...summary },
+        ],
+      },
+    ],
+  };
+  const fetchMock = vi.fn(async (path: string) => {
+    if (path === sessionPath) {
+      return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+    }
+    if (path === apiPath) return Response.json(response);
+    return Response.json({
+      predictions: [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1, points: null }],
+      serverNow,
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+
+  const home = await screen.findByRole("button", { name: "Ostatnie mecze: Bayern" });
+  const context = within(screen.getByRole("article", { name: "Bayern — Inter" }));
+  const away = context.getByRole("button", { name: "Ostatnie mecze: Inter" });
+  expect(home.querySelectorAll("[data-result]")).toHaveLength(5);
+  expect(away.querySelectorAll("[data-result]")).toHaveLength(3);
+  expect(within(home).getByTitle("Bochum · 2 : 1 · Bundesliga")).toBeInTheDocument();
+  expect(within(home).getByTitle("Hamburg · 2 : 2 (karne 5 : 4) · DFB Pokal")).toBeInTheDocument();
+  expect(context.getByText("2 nieobecnych")).toBeInTheDocument();
+  expect(context.getByText("1 niepewny występ")).toBeInTheDocument();
+  expect(context.queryByText(/^0 /)).not.toBeInTheDocument();
+  const legend = "Ostatnie mecze · Z – zwycięstwo · R – remis · P – porażka";
+  expect(screen.getAllByText(legend)).toHaveLength(1);
+
+  fireEvent.click(home);
+  const recent = within(await screen.findByRole("dialog", { name: "Ostatnie mecze: Bayern" }));
+  const games = recent.getAllByRole("listitem");
+  expect(games).toHaveLength(5);
+  expect(games[0]).toHaveTextContent("Bochum");
+  expect(games[4]).toHaveTextContent("Hamburg");
+  expect(games[4]).toHaveTextContent("24 kwi 2025 · DFB Pokal");
+  expect(games[4]).toHaveTextContent("2 : 2 (karne 5 : 4)");
+  fireEvent.click(recent.getByRole("button", { name: "Zamknij ostatnie mecze" }));
+  expect(home).toHaveAttribute("aria-expanded", "false");
+
+  for (const team of ["Bayern", "Milan"]) {
+    const card = within(screen.getByRole("article", { name: `${team} — Inter` }));
+    expect(
+      card.getByRole("button", { name: `Szczegóły meczu: ${team} — Inter` }),
+    ).toHaveTextContent("Szczegóły meczu");
+  }
+  for (const team of ["Barcelona", "Milan"]) {
+    const card = within(screen.getByRole("article", { name: `${team} — Inter` }));
+    expect(card.queryByRole("button", { name: /Ostatnie mecze/i })).not.toBeInTheDocument();
+  }
+  expect(fetchMock.mock.calls.map(([path]) => path)).not.toContain(
+    `/api/v1/matches/${bayern.id}/preview`,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Do uzupełnienia (1)" }));
+  expect(screen.queryByText(legend)).not.toBeInTheDocument();
+});
 
 it("starts on all days when switching between previously loaded rounds that share a date", async () => {
   const rounds = editableRounds();
@@ -211,6 +341,35 @@ it("starts on all days when switching between previously loaded rounds that shar
   expect(screen.getByRole("combobox", { name: "Dzień meczowy" })).toHaveTextContent(
     "Wszystkie dni",
   );
+});
+
+it("moves to the next missing score across match days and focuses its first empty field", async () => {
+  const rounds = editableRounds();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === sessionPath)
+        return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+      if (path === apiPath) return Response.json(rounds);
+      return Response.json({ predictions: [], serverNow });
+    }),
+  );
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+  const form = await screen.findByRole("form", { name: "Typy w kolejce" });
+  const days = within(form).getByRole("combobox", { name: "Dzień meczowy" });
+  fireEvent.keyDown(days, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: /29 kwietnia 2025/ }));
+
+  const next = await screen.findByRole("button", { name: "Następny typ" });
+  const bayern = screen.getByRole("textbox", { name: /^Gole: Bayern/ });
+  fireEvent.change(bayern, { target: { value: "2" } });
+  fireEvent.click(next);
+  const inter = screen.getByRole("textbox", { name: /^Gole: Inter, mecz Bayern/ });
+  expect(inter).toHaveFocus();
+  fireEvent.change(inter, { target: { value: "1" } });
+  fireEvent.click(next);
+  expect(screen.getByRole("textbox", { name: /^Gole: Barcelona/ })).toHaveFocus();
+  expect(days).toHaveTextContent(/30 kwietnia 2025/);
 });
 
 it("shows the round's revealed outcome counts without fetching data for each card", async () => {
@@ -249,6 +408,60 @@ it("shows the round's revealed outcome counts without fetching data for each car
     const card = within(screen.getByRole("article", { name: match }));
     expect(card.queryByRole("region", { name: "Jak typowali gracze" })).not.toBeInTheDocument();
   }
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+    apiPath,
+    sessionPath,
+    predictionsPath,
+  ]);
+});
+
+it("shows next-goal scenarios for a live pick with a matching score snapshot", async () => {
+  const rounds = editableRounds();
+  const [live, finished, updated] = rounds.rounds[1].matches;
+  for (const match of [live, finished, updated]) {
+    match.kickoffAt = "2025-04-29T17:00:00Z";
+  }
+  live.status.state = MatchState.Live;
+  finished.status.state = MatchState.Finished;
+  updated.status.state = MatchState.Break;
+  updated.scores.total = { home: 3, away: 1 };
+  const fetchMock = vi.fn(async (path: string) => {
+    if (path === sessionPath) {
+      return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+    }
+    if (path === predictionsPath) {
+      return Response.json({
+        serverNow,
+        predictions: [live, finished, updated].map(({ id }) => ({
+          matchId: id,
+          homeGoals: 2,
+          awayGoals: 1,
+          points: null,
+          provisionalPoints: 10,
+          nextGoal: { homeGoals: 2, awayGoals: 1, homePoints: 9, awayPoints: 4 },
+        })),
+      });
+    }
+    return Response.json(rounds);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+
+  const preview = await screen.findByText("Co da następny gol?");
+  const card = within(screen.getByRole("article", { name: "Bayern — Inter" }));
+  expect(card.getByText("10 pkt na żywo")).toBeVisible();
+  expect(preview).toBe(card.getByText("Co da następny gol?"));
+  fireEvent.click(preview);
+
+  const [home, away] = card.getAllByRole("listitem");
+  expect(home).toHaveTextContent("Strzela Bayern");
+  expect(within(home).getByText("3 : 1")).toBeVisible();
+  expect(within(home).getByText("9 pkt")).toBeVisible();
+  expect(within(home).getByText("-1 pkt")).toBeVisible();
+  expect(away).toHaveTextContent("Strzela Inter");
+  expect(within(away).getByText("2 : 2")).toBeVisible();
+  expect(within(away).getByText("4 pkt")).toBeVisible();
+  expect(within(away).getByText("-6 pkt")).toBeVisible();
   expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
     apiPath,
     sessionPath,

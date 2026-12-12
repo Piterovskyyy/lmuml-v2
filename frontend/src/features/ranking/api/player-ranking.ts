@@ -15,6 +15,21 @@ export const playerRankingSchema = z.object({
   latestScoredRound: roundSchema.nullable().optional(),
   fixturesCapturedAt: z.iso.datetime({ offset: true }).nullable().optional(),
   refreshKickoffs: z.array(z.iso.datetime({ offset: true })).optional(),
+  projectedEntries: z
+    .array(
+      z.object({
+        position: z.number().int().positive(),
+        officialPosition: z.number().int().positive().nullable(),
+        displayName: z.string().min(1),
+        points: z.number().int(),
+        livePoints: z.number().int(),
+        livePredictions: z.number().int().nonnegative(),
+        exactScores: z.number().int().nonnegative(),
+        correctOutcomes: z.number().int().nonnegative(),
+        isCurrentPlayer: z.boolean(),
+      }),
+    )
+    .optional(),
   liveEntries: z
     .array(
       z.object({

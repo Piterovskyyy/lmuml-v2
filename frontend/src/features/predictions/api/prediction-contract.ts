@@ -16,3 +16,12 @@ export const scoredPredictionSchema = predictionSchema.extend({
   awayTeamId: z.guid().optional(),
   requiresConfirmation: z.boolean().optional(),
 });
+
+export const nextGoalScenarioSchema = z.object({
+  homeGoals: z.number().int().nonnegative(),
+  awayGoals: z.number().int().nonnegative(),
+  homePoints: z.number().int(),
+  awayPoints: z.number().int(),
+});
+
+export type NextGoalScenario = z.infer<typeof nextGoalScenarioSchema>;

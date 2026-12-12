@@ -122,6 +122,38 @@ it("lets visitors search settled and provisional points without changing positio
   expect(within(preview).getByText("Żółw")).toBeInTheDocument();
 });
 
+it("shows the position with live points beside the official position", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ...season,
+        projectedEntries: [
+          {
+            position: 2,
+            officialPosition: 3,
+            displayName: "Michał",
+            points: 7,
+            livePoints: 10,
+            livePredictions: 1,
+            exactScores: 1,
+            correctOutcomes: 1,
+            isCurrentPlayer: false,
+          },
+        ],
+      }),
+    ),
+  );
+  render(<RankingPage seasonCode={seasonCode} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Na żywo" }));
+  const live = screen.getByRole("region", { name: "Punkty na żywo" });
+  expect(live).toHaveFocus();
+  expect(within(live).getByLabelText("2. miejsce na żywo")).toBeInTheDocument();
+  expect(within(live).getByText("Oficjalnie: 3. miejsce")).toBeInTheDocument();
+  expect(within(live).getByText("7 pkt")).toBeInTheDocument();
+  expect(within(live).getByText("10 pkt na żywo")).toBeInTheDocument();
+});
+
 it("shows the latest round contribution beside season points and hides it in a single-round ranking", async () => {
   const deltas = [20, 0, -5];
   const scoredSeason: PlayerRanking = {

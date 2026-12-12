@@ -1,18 +1,26 @@
 import { useId, useMemo } from "react";
-import { Clock, ListOrdered, RefreshCw, UserRound } from "lucide-react";
+import { ChartNoAxesColumn, Clock, ListOrdered, RefreshCw, UserRound } from "lucide-react";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { commonCopy } from "@/lib/common-copy";
 import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
 import {
   AppPage,
   PLAYER_PAGES,
+  PlayersPredictionsView,
+  playerPredictionsHash,
   predictionSignInHref,
   readPlayerRouteId,
   roundHash,
   roundHref,
 } from "@/lib/player-routes";
 import { predictionCopy } from "../model/prediction-copy";
+import { canEditPrediction } from "../model/prediction-availability";
+import {
+  EMPTY_PREDICTION_ROUNDS,
+  useOpenPredictionRound,
+} from "../model/use-open-prediction-round";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { usePredictionSession } from "../api/use-prediction-session";
 import { usePublishedRounds } from "../api/use-published-rounds";
@@ -31,9 +39,13 @@ export function PublishedPredictionsPage({
   const selectedId = readPlayerRouteId(hash, PLAYER_PAGES[AppPage.Predictions].href, "round");
   const roundSelectId = useId();
   const { data, loading, failed, seasonMissing, reload } = usePublishedRounds(seasonCode);
-  const rounds = data ? [...data.rounds].sort((a, b) => b.number - a.number) : [];
+  const rounds = useMemo(
+    () => (data ? [...data.rounds].sort((a, b) => b.number - a.number) : EMPTY_PREDICTION_ROUNDS),
+    [data],
+  );
+  const { next, now } = useOpenPredictionRound(rounds);
   const selectedRound = rounds.find(({ id }) => id === selectedId);
-  const round = selectedRound ?? rounds[0];
+  const round = selectedRound ?? rounds.find(({ id }) => id === next?.round.id) ?? rounds[0];
   const { state: sessionState, player, refresh } = usePredictionSession(active && Boolean(round));
   const canShowPredictions = active && sessionState.status === "ready" && Boolean(player);
   const kickoffs = useMemo(
@@ -94,7 +106,7 @@ export function PublishedPredictionsPage({
             {round && (
               <div>
                 <label htmlFor={roundSelectId}>{predictionCopy.selectRound}</label>
-                <select
+                <NativeSelect
                   id={roundSelectId}
                   value={round.id}
                   onChange={(event) =>
@@ -104,9 +116,12 @@ export function PublishedPredictionsPage({
                   {rounds.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name}
+                      {item.matches.some((match) => canEditPrediction(match, now))
+                        ? " · Typowanie otwarte"
+                        : ""}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             )}
             {round && (
@@ -121,9 +136,24 @@ export function PublishedPredictionsPage({
           </div>
           {round ? (
             <>
-              <h2 id="published-current-heading" className="published-round-title">
-                {round.name}
-              </h2>
+              <div className="published-round-header">
+                <h2 id="published-current-heading" className="published-round-title">
+                  {round.name}
+                </h2>
+                {canShowPredictions && Boolean(round.modelForecasts?.length) && (
+                  <Button asChild variant="ghost" className="published-model-link">
+                    <a
+                      href={playerPredictionsHash(
+                        round.id,
+                        PlayersPredictionsView.ModelComparison,
+                        true,
+                      )}
+                    >
+                      <ChartNoAxesColumn aria-hidden="true" /> Porównaj z modelem
+                    </a>
+                  </Button>
+                )}
+              </div>
               {round.awaitingFinal && (
                 <p className="published-message published-final">
                   <Clock size={18} aria-hidden="true" />
@@ -165,12 +195,18 @@ export function PublishedPredictionsPage({
               {player && (
                 <PlayerRoundPredictions
                   key={player.player.id}
+                  playerId={player.player.id}
                   round={round}
                   seasonCode={seasonCode}
                   active={canShowPredictions}
                   csrfToken={player.csrfToken}
                   refreshSession={refresh}
                   refreshFixtures={reload}
+                  onEdit={
+                    selectedRound
+                      ? undefined
+                      : () => writePlayerHash(roundHash(AppPage.Predictions, round.id), true)
+                  }
                 />
               )}
             </>

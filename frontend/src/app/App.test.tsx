@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppPage } from "@/lib/player-routes";
 import { App } from "./App";
 
 vi.mock("@/features/home/HomePage", () => ({
@@ -70,12 +71,14 @@ vi.mock("@/features/players-predictions/PlayersPredictionsPage", () => ({
   PlayersPredictionsPage: ({
     seasonCode,
     navigation,
+    page,
   }: {
     seasonCode: string;
     navigation?: ReactNode;
+    page: AppPage.PlayerPredictions | AppPage.PlayerDuel;
   }) => (
     <main tabIndex={-1}>
-      <h1>Typy graczy testowe</h1>
+      <h1>{page === AppPage.PlayerDuel ? "Pojedynek testowy" : "Typy graczy testowe"}</h1>
       {navigation}
       <p>{seasonCode}</p>
     </main>
@@ -259,6 +262,34 @@ describe("App navigation", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("opens the duel from Ranking within the same season and round", () => {
+    const roundId = "50000000-0000-4000-8000-000000000003";
+    window.history.replaceState(null, "", `/?season=liga-archiwalna#ranking?round=${roundId}`);
+    render(<App />);
+
+    const views = screen.getByRole("navigation", { name: "Widoki rankingu" });
+    const duelHref = `#pojedynek?round=${roundId}`;
+    expect(within(views).getByRole("link", { name: "Pojedynek" })).toHaveAttribute(
+      "href",
+      duelHref,
+    );
+    navigate(duelHref);
+
+    expect(document.title).toBe("Pojedynek · LMuML");
+    const main = screen.getByRole("main");
+    expect(main).toHaveFocus();
+    expect(within(main).getByRole("heading", { name: "Pojedynek testowy" })).toBeInTheDocument();
+    expect(within(main).getByText("liga-archiwalna")).toBeInTheDocument();
+    expect(within(main).getByRole("link", { name: "Pojedynek" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(main).getByRole("link", { name: "Typy graczy" })).toHaveAttribute(
+      "href",
+      `#typy-graczy?round=${roundId}`,
+    );
+  });
+
   it("moves the keyboard skip link to active content without changing the route", async () => {
     window.history.replaceState(null, "", "/#ranking");
     render(<App />);
@@ -293,7 +324,7 @@ describe("App navigation", () => {
   it("keeps readability settings across navigation", async () => {
     render(<App />);
     await screen.findByText("api-football-2-2024");
-    fireEvent.click(screen.getByRole("button", { name: "Wygląd" }));
+    fireEvent.click(screen.getByRole("button", { name: "Czytelność" }));
     fireEvent.click(screen.getByRole("switch", { name: /Widok komfortowy/ }));
     fireEvent.click(screen.getByRole("button", { name: "Gotowe" }));
 
@@ -301,7 +332,7 @@ describe("App navigation", () => {
 
     expect(document.documentElement).toHaveAttribute("data-comfort", "true");
     expect(localStorage.getItem("lmuml.comfort.v1")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Wygląd" }));
+    fireEvent.click(screen.getByRole("button", { name: "Czytelność" }));
     expect(screen.getByRole("switch", { name: /Widok komfortowy/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -322,7 +353,7 @@ describe("App navigation", () => {
       "data-reduced-motion",
       "false",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Wygląd" }));
+    fireEvent.click(screen.getByRole("button", { name: "Czytelność" }));
     fireEvent.click(screen.getByRole("switch", { name: /^Animacja tła/ }));
     fireEvent.click(screen.getByRole("button", { name: "Gotowe" }));
     navigate("#konto");

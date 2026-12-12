@@ -1,4 +1,4 @@
-import { Accessibility, Eye, Settings2, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { Accessibility, Eye, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -27,28 +27,38 @@ export function AppPreferences({
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline" className="settings-trigger">
-          <Settings2 aria-hidden="true" />
-          <span>Wygląd</span>
+        <Button
+          variant="outline"
+          className="settings-trigger"
+          data-comfort-active={comfort || undefined}
+        >
+          <Accessibility aria-hidden="true" />
+          <span>Czytelność</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="preferences-dialog">
         <DialogHeader>
           <span className="dialog-emblem">
-            <SlidersHorizontal aria-hidden="true" />
+            <Accessibility aria-hidden="true" />
           </span>
-          <DialogTitle>Wygodnie po Twojemu</DialogTitle>
-          <DialogDescription>
-            Dopasuj czytelność. Wszystkie funkcje pozostają w tym samym miejscu.
-          </DialogDescription>
+          <DialogTitle>Ustawienia czytelności</DialogTitle>
+          <DialogDescription>Dopasuj rozmiar tekstu i animację tła.</DialogDescription>
         </DialogHeader>
         <label className="preference-row" htmlFor="comfort-mode">
           <Accessibility aria-hidden="true" />
           <span>
-            <strong>Widok komfortowy</strong>
-            <span>Większy tekst, więcej miejsca i spokojniejsze animacje.</span>
+            <strong id="comfort-mode-label">Widok komfortowy</strong>
+            <span id="comfort-mode-description">
+              Większy tekst, więcej miejsca i wyłączona animacja tła.
+            </span>
           </span>
-          <Switch id="comfort-mode" checked={comfort} onCheckedChange={onComfortChange} />
+          <Switch
+            id="comfort-mode"
+            aria-labelledby="comfort-mode-label"
+            aria-describedby="comfort-mode-description"
+            checked={comfort}
+            onCheckedChange={onComfortChange}
+          />
         </label>
         <label className="preference-row" htmlFor="background-motion">
           <Sparkles aria-hidden="true" />
@@ -74,10 +84,7 @@ export function AppPreferences({
           Respektujemy też systemowe ograniczenie ruchu.
         </p>
         <DialogClose asChild>
-          <Button className="w-full">
-            <X aria-hidden="true" />
-            <span className="translate-y-px">Gotowe</span>
-          </Button>
+          <Button className="w-full">Gotowe</Button>
         </DialogClose>
       </DialogContent>
     </Dialog>

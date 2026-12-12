@@ -2,7 +2,11 @@ import { z } from "zod";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 
 import { PredictionWriteStatus } from "../model/prediction-status";
-import { predictionSchema, scoredPredictionSchema } from "./prediction-contract";
+import {
+  nextGoalScenarioSchema,
+  predictionSchema,
+  scoredPredictionSchema,
+} from "./prediction-contract";
 const serverNow = z.iso.datetime({ offset: true });
 const outcomeCountSchema = z.object({
   matchId: z.guid(),
@@ -11,7 +15,9 @@ const outcomeCountSchema = z.object({
   away: z.number().int().nonnegative(),
 });
 const roundPredictionsSchema = z.object({
-  predictions: z.array(scoredPredictionSchema),
+  predictions: z.array(
+    scoredPredictionSchema.extend({ nextGoal: nextGoalScenarioSchema.optional() }),
+  ),
   outcomeCounts: z.array(outcomeCountSchema).default([]),
   serverNow,
 });

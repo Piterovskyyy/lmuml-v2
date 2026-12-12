@@ -1,4 +1,5 @@
 import type { PlayerRanking, RankingScope } from "../api/player-ranking";
+import { NativeSelect } from "@/components/ui/native-select";
 
 const throughPrefix = "through:";
 
@@ -30,7 +31,7 @@ export function RankingScopeSelect({
   }
 
   return (
-    <select
+    <NativeSelect
       id={id}
       value={value}
       disabled={disabled}
@@ -55,6 +56,6 @@ export function RankingScopeSelect({
           </optgroup>
         </>
       )}
-    </select>
+    </NativeSelect>
   );
 }

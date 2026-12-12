@@ -57,7 +57,7 @@
 }
 
 .players-predictions-controls > div {
-  flex: 1 1 11rem;
+  flex: 1 1 8rem;
 }
 
 .players-predictions-views {
@@ -71,16 +71,6 @@
 .players-predictions-search label {
   font-size: 0.875rem;
   font-weight: 600;
-}
-
-.players-predictions-controls select {
-  min-width: 0;
-  min-height: 2.75rem;
-  padding: 0.55rem 0.75rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 0.625rem;
-  background: var(--card);
-  color: var(--foreground);
 }
 
 .players-predictions-search > div {

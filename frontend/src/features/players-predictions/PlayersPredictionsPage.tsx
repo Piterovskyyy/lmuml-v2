@@ -1,27 +1,35 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
-import { RefreshCw, Search, UsersRound } from "lucide-react";
+import { RefreshCw, Search, Swords, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { commonCopy } from "@/lib/common-copy";
 import { normalizedSearch } from "@/lib/normalize-search";
-import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
+import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
+import {
+  AppPage,
+  PLAYER_PAGES,
+  playerPredictionsHash,
+  PlayersPredictionsView,
+  readPlayerPredictionsOptions,
+  readPlayerRouteId,
+  roundHash,
+} from "@/lib/player-routes";
 import { PlayersPredictionsReadStatus, usePlayersPredictions } from "./api/use-players-predictions";
 import { MatchPredictionDistributions } from "./components/MatchPredictionDistributions";
+import { ModelComparison } from "./components/ModelComparison";
+import { PlayerDuel } from "./components/PlayerDuel";
 import { PlayerPredictionsCard } from "./components/PlayerPredictionsCard";
 import "./players-predictions.css";
-
-enum PlayersPredictionsView {
-  Players = "players",
-  Matches = "matches",
-}
 
 const viewLabels = {
   [PlayersPredictionsView.Players]: "Według gracza",
   [PlayersPredictionsView.Matches]: "Rozkład typów",
+  [PlayersPredictionsView.ModelComparison]: "Gracze kontra model",
 } satisfies Record<PlayersPredictionsView, string>;
 
 const refreshStates = new Set([
@@ -36,9 +44,11 @@ const refreshStates = new Set([
 export function PlayersPredictionsPage({
   seasonCode,
   navigation,
+  page = AppPage.PlayerPredictions,
 }: {
   seasonCode: string;
   navigation?: ReactNode;
+  page?: AppPage.PlayerPredictions | AppPage.PlayerDuel;
 }) {
   const roundSelectId = useId();
   const searchId = useId();
@@ -50,15 +60,18 @@ export function PlayersPredictionsPage({
     seasonMissing,
     reload: reloadRounds,
   } = usePublishedRounds(seasonCode);
-  const [selectedRoundId, setSelectedRoundId] = useState<string | null>(null);
+  const hash = usePlayerHash();
+  const selectedRoundId = readPlayerRouteId(hash, PLAYER_PAGES[page].href, "round");
+  const { view, ownComparison } = readPlayerPredictionsOptions(hash);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState(PlayersPredictionsView.Players);
   const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
   const rounds = season?.rounds ?? [];
   const round = rounds.find(({ id }) => id === selectedRoundId) ?? rounds[0];
   const { current, reload: reloadPicks } = usePlayersPredictions(round?.id);
   const data = current?.data;
   const loading = current?.status === PlayersPredictionsReadStatus.Loading;
+  const isDuel = page === AppPage.PlayerDuel;
+  const Icon = isDuel ? Swords : UsersRound;
 
   function refresh() {
     if (loading) return;
@@ -90,11 +103,15 @@ export function PlayersPredictionsPage({
     >
       <header className="players-predictions-header">
         <span className="players-predictions-icon">
-          <UsersRound aria-hidden="true" />
+          <Icon aria-hidden="true" />
         </span>
         <div>
-          <h1 id="players-predictions-heading">{PLAYER_PAGES[AppPage.PlayerPredictions].label}</h1>
-          <p>{season?.season.name ?? "Porównaj typy w swojej rundzie."}</p>
+          <h1 id="players-predictions-heading">{PLAYER_PAGES[page].label}</h1>
+          <p>
+            {isDuel
+              ? "Wybierz graczy i porównaj ich punkty mecz po meczu."
+              : (season?.season.name ?? "Porównaj typy w swojej rundzie.")}
+          </p>
         </div>
       </header>
       {navigation}
@@ -120,7 +137,9 @@ export function PlayersPredictionsPage({
       )}
       {season && rounds.length === 0 && (
         <p className="shared-predictions-message">
-          Typy graczy pojawią się po opublikowaniu pierwszej rundy.
+          {isDuel
+            ? "Pojedynek będzie dostępny po opublikowaniu pierwszej rundy."
+            : "Typy graczy pojawią się po opublikowaniu pierwszej rundy."}
         </p>
       )}
       {round && (
@@ -128,17 +147,23 @@ export function PlayersPredictionsPage({
           <div className="players-predictions-controls">
             <div>
               <label htmlFor={roundSelectId}>{predictionCopy.selectRound}</label>
-              <select
+              <NativeSelect
                 id={roundSelectId}
                 value={round.id}
-                onChange={(event) => setSelectedRoundId(event.target.value)}
+                onChange={(event) =>
+                  writePlayerHash(
+                    isDuel
+                      ? roundHash(AppPage.PlayerDuel, event.target.value)
+                      : playerPredictionsHash(event.target.value, view, ownComparison),
+                  )
+                }
               >
                 {rounds.map((item) => (
                   <option value={item.id} key={item.id}>
                     {item.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <Button variant="outline" aria-disabled={loading} onClick={refresh}>
               <RefreshCw aria-hidden="true" size={17} /> {commonCopy.refresh}
@@ -174,34 +199,42 @@ export function PlayersPredictionsPage({
               </Button>
             </div>
           )}
-          {data && (
+          {data && isDuel && <PlayerDuel key={round.id} matches={round.matches} data={data} />}
+          {data && !isDuel && (
             <div
               className="players-predictions-views"
               role="group"
               aria-label="Sposób wyświetlania typów"
             >
-              <Button
-                type="button"
-                variant={view === PlayersPredictionsView.Players ? "default" : "outline"}
-                aria-pressed={view === PlayersPredictionsView.Players}
-                onClick={() => setView(PlayersPredictionsView.Players)}
-              >
-                {viewLabels[PlayersPredictionsView.Players]}
-              </Button>
-              <Button
-                type="button"
-                variant={view === PlayersPredictionsView.Matches ? "default" : "outline"}
-                aria-pressed={view === PlayersPredictionsView.Matches}
-                onClick={() => setView(PlayersPredictionsView.Matches)}
-              >
-                {viewLabels[PlayersPredictionsView.Matches]}
-              </Button>
+              {Object.values(PlayersPredictionsView).map((option) => (
+                <Button
+                  key={option}
+                  type="button"
+                  variant={view === option ? "default" : "outline"}
+                  aria-pressed={view === option}
+                  onClick={() => {
+                    if (option !== view) writePlayerHash(playerPredictionsHash(round.id, option));
+                  }}
+                >
+                  {viewLabels[option]}
+                </Button>
+              ))}
             </div>
           )}
-          {data && view === PlayersPredictionsView.Matches && (
+          {data && !isDuel && view === PlayersPredictionsView.Matches && (
             <MatchPredictionDistributions matches={round.matches} data={data} />
           )}
-          {data && view === PlayersPredictionsView.Players && (
+          {data && !isDuel && view === PlayersPredictionsView.ModelComparison && (
+            <ModelComparison
+              key={`${round.id}:${ownComparison}`}
+              matches={round.matches}
+              data={data}
+              forecasts={round.modelForecasts ?? []}
+              demo={seasonCode === "demo-2026"}
+              ownComparison={ownComparison}
+            />
+          )}
+          {data && !isDuel && view === PlayersPredictionsView.Players && (
             <>
               <div className="players-predictions-search">
                 <label htmlFor={searchId}>{commonCopy.playerSearchLabel}</label>

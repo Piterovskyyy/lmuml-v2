@@ -1,5 +1,13 @@
 import { CalendarDays, ClipboardPenLine, House, Trophy } from "lucide-react";
-import { AppPage, isRankingPage, PLAYER_PAGES, type RankingPageRoute } from "@/lib/player-routes";
+import { usePlayerHash } from "@/lib/player-location";
+import {
+  AppPage,
+  isRankingPage,
+  PLAYER_PAGES,
+  readPlayerRouteId,
+  roundHash,
+  type RankingPageRoute,
+} from "@/lib/player-routes";
 import "./app-navigation.css";
 
 const mainLinks = [
@@ -12,6 +20,7 @@ const mainLinks = [
 const rankingLinks = [
   { page: AppPage.Ranking, label: "Klasyfikacja" },
   { page: AppPage.PlayerPredictions, label: PLAYER_PAGES[AppPage.PlayerPredictions].label },
+  { page: AppPage.PlayerDuel, label: PLAYER_PAGES[AppPage.PlayerDuel].label },
   { page: AppPage.Statistics, label: PLAYER_PAGES[AppPage.Statistics].label },
 ];
 
@@ -38,12 +47,19 @@ export function AppNavigation({ page }: { page: AppPage }) {
 }
 
 export function RankingNavigation({ page }: { page: RankingPageRoute }) {
+  const hash = usePlayerHash();
+  const roundId = readPlayerRouteId(hash, PLAYER_PAGES[page].href, "round") ?? undefined;
+
   return (
     <nav className="ranking-navigation" aria-label="Widoki rankingu">
       {rankingLinks.map(({ page: target, label }) => (
         <a
           key={target}
-          href={PLAYER_PAGES[target].href}
+          href={
+            target === AppPage.PlayerPredictions || target === AppPage.PlayerDuel
+              ? roundHash(target, roundId)
+              : PLAYER_PAGES[target].href
+          }
           aria-current={page === target ? "page" : undefined}
         >
           {label}

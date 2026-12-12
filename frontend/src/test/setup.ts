@@ -3,6 +3,7 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
 afterEach(cleanup);
+afterEach(() => localStorage.clear());
 
 Object.defineProperty(window, "matchMedia", {
   writable: true,

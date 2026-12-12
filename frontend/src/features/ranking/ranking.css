@@ -38,27 +38,72 @@
   color: var(--muted-foreground);
 }
 
-.ranking-classification-hero {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-
-@media (max-width: 36rem) {
-  .ranking-classification-hero {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .ranking-scoring-trigger {
-    grid-column: 2;
-    justify-self: start;
-  }
-}
-
 .ranking-panel {
   overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: 1.1rem;
   background: linear-gradient(144deg, var(--surface-tint), transparent 12rem), var(--card);
+}
+
+.ranking-quick-controls {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem clamp(0.8rem, 2.5vw, 1.4rem) 0;
+}
+
+.ranking-quick-controls .ranking-filter-toggle {
+  display: none;
+}
+
+@media (max-width: 36rem) {
+  .ranking-page {
+    padding-block-start: 1rem;
+  }
+
+  .ranking-classification-hero {
+    margin-bottom: 0.85rem;
+  }
+
+  .ranking-classification-hero .ranking-hero-icon {
+    display: none;
+  }
+
+  .ranking-classification-hero p {
+    font-size: 0.9rem;
+  }
+
+  .ranking-quick-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-bottom: 0.4rem;
+  }
+
+  .ranking-quick-controls .ranking-filter-toggle {
+    display: inline-flex;
+  }
+
+  .ranking-quick-controls .ui-button {
+    min-height: 2.75rem;
+    height: auto;
+    padding: 0.375rem;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+  }
+
+  .ranking-quick-controls .ui-button:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .ranking-quick-controls .ui-button > svg {
+    display: none;
+  }
+
+  .ranking-filter-body[data-expanded="false"] {
+    display: none;
+  }
 }
 
 .ranking-modes,
@@ -107,17 +152,6 @@
   font-weight: 650;
 }
 
-.ranking-controls select {
-  width: 100%;
-  min-width: 0;
-  min-height: 2.75rem;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 0.625rem;
-  background: var(--card);
-  color: var(--foreground);
-}
-
 .ranking-controls input[type="search"] {
   min-height: 2.75rem;
 }
@@ -143,6 +177,54 @@
 
 .ranking-live-list strong[data-negative="true"] {
   color: var(--destructive);
+}
+
+.ranking-projected-list li {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+  gap: clamp(0.45rem, 2vw, 1rem);
+}
+
+.ranking-projected-player,
+.ranking-projected-points {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.ranking-projected-points {
+  text-align: right;
+}
+
+.ranking-projected-list small {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.ranking-scope-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ranking-scope-title .ui-button {
+  min-height: 2.75rem;
+}
+
+@media (max-width: 36rem) {
+  .ranking-scope-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ranking-scope-title .ui-button {
+    padding-inline: 0.6rem;
+  }
+
+  .ranking-scope-title .ui-button > svg {
+    display: none;
+  }
 }
 
 .ranking-scope h2 {
@@ -293,5 +375,23 @@
     color: var(--muted-foreground);
     font-size: 0.8rem;
     font-weight: 400;
+  }
+}
+
+@media (max-width: 25rem) {
+  .ranking-table :is(th, td) {
+    padding-block: 0.5rem;
+  }
+
+  .ranking-table tr > :first-child {
+    width: 2.6rem;
+  }
+
+  .ranking-table tr > :last-child {
+    width: 4.6rem;
+  }
+
+  .ranking-player-detail {
+    line-height: 1.35;
   }
 }
