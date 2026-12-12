@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import { backendJarPath, probeBackendEnvironment, projectDirectory, readLocalEnvironment } from "./local-environment.mjs";
 
-const usage = "Użycie: node scripts/probe-api-football.mjs --league <ID> --season <RRRR> [--standings] lub (--fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players | --fixture-details) <ID_MECZU>";
+const usage = "Użycie: node scripts/probe-api-football.mjs --league <ID> --season <RRRR> [--standings | --leaderboards] lub (--fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players | --fixture-details) <ID_MECZU>";
 
 export function parseFixtureDetailFlag(flag) {
   return /^--fixture-(statistics|events|lineups|players|details)$/.exec(flag ?? "")?.[1];
@@ -32,7 +32,8 @@ export function parseProbeArguments(argumentsList) {
     return { fixtureId, fixtureDetail };
   }
   const standings = argumentsList.at(-1) === "--standings";
-  const scope = standings ? argumentsList.slice(0, -1) : argumentsList;
+  const leaderboards = argumentsList.at(-1) === "--leaderboards";
+  const scope = standings || leaderboards ? argumentsList.slice(0, -1) : argumentsList;
   if (scope.length !== 4) throw new Error(usage);
   const values = new Map();
   for (let index = 0; index < scope.length; index += 2) {
@@ -45,7 +46,7 @@ export function parseProbeArguments(argumentsList) {
   if (!isProviderId(league) || !/^[1-9]\d{3}$/.test(season ?? "")) {
     throw new Error(usage);
   }
-  return { leagueId: league, season, ...(standings ? { standings } : {}) };
+  return { leagueId: league, season, ...(standings ? { standings } : {}), ...(leaderboards ? { leaderboards } : {}) };
 }
 
 export function probeJavaArguments(parameters, { jarPath = backendJarPath, samplesRoot } = {}) {
@@ -71,6 +72,7 @@ export function probeJavaArguments(parameters, { jarPath = backendJarPath, sampl
     "--spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration",
     "--lmuml.api-football.enabled=true",
     ...scope,
+    ...(parameters.leaderboards ? ["--lmuml.api-football.probe.leaderboards=true"] : []),
     ...(parameters.fixtureDetail && parameters.fixtureDetail !== "statistics"
       ? [`--lmuml.api-football.probe.fixture-${parameters.fixtureDetail}=true`] : []),
     ...(samplesRoot === undefined ? [] : ["--lmuml.api-football.probe.samples-root=" + samplesRoot]),

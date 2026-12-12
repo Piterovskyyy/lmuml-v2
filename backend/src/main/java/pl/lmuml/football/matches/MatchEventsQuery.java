@@ -21,14 +21,21 @@ import pl.lmuml.football.matches.MatchEventsResponse.Event;
 final class MatchEventsQuery {
 
     private static final String SELECT_TIMELINE = """
-            SELECT s.captured_at, e.minute, e.added_time, e.side, e.kind, e.player_name, e.related_player_name
+            SELECT s.captured_at, e.minute, e.added_time, e.side, e.kind, e.player_name, e.related_player_name,
+                player.photo_url AS player_photo_url, related.photo_url AS related_player_photo_url
             FROM lmuml.matches m
+            JOIN lmuml.seasons season ON season.id = m.season_id
+            JOIN lmuml.competitions competition ON competition.id = season.competition_id
             JOIN lmuml.match_event_snapshots s
                 ON s.match_id = m.id AND s.home_team_id = m.home_team_id AND s.away_team_id = m.away_team_id
             LEFT JOIN lmuml.match_events e ON e.match_id = s.match_id
+            LEFT JOIN lmuml.football_players player
+                ON player.api_football_id = e.provider_player_id AND e.side IS NOT NULL AND (%1$s)
+            LEFT JOIN lmuml.football_players related
+                ON related.api_football_id = e.related_provider_player_id AND e.side IS NOT NULL AND (%1$s)
             WHERE m.id = :matchId
             ORDER BY e.position
-            """;
+            """.formatted(MatchPlayerCatalog.PROVIDER_CATALOG);
 
     private final JdbcClient jdbc;
 
@@ -51,9 +58,13 @@ final class MatchEventsQuery {
             String kind = rows.getString("kind");
             if (kind != null) {
                 String side = rows.getString("side");
+                String playerName = rows.getString("player_name");
+                String relatedPlayerName = rows.getString("related_player_name");
                 events.add(new Event(rows.getInt("minute"), rows.getObject("added_time", Integer.class),
                         side == null ? null : MatchEventSide.valueOf(side), MatchEventKind.valueOf(kind),
-                        rows.getString("player_name"), rows.getString("related_player_name")));
+                        playerName, relatedPlayerName,
+                        playerName == null ? null : rows.getString("player_photo_url"),
+                        relatedPlayerName == null ? null : rows.getString("related_player_photo_url")));
             }
         } while (rows.next());
         return Optional.of(new MatchEventsResponse(matchId, capturedAt, List.copyOf(events)));

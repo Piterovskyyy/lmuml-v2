@@ -88,6 +88,14 @@ final class ApiFootballStandingsImporter {
                         .param("capturedAt", snapshot.capturedAt().atOffset(ZoneOffset.UTC))
                         .update();
             }
+            jdbc.sql("""
+                    INSERT INTO lmuml.season_standings_history (season_id, team_id, captured_at, position, played, points)
+                    SELECT season_id, team_id, captured_at, position, played, points
+                    FROM lmuml.season_standings WHERE season_id = :seasonId
+                    ON CONFLICT (season_id, team_id, captured_at) DO NOTHING
+                    """)
+                    .param("seasonId", seasonId)
+                    .update();
             return rows.size();
         });
     }

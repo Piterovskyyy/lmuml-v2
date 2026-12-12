@@ -10,6 +10,8 @@ import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import pl.lmuml.football.apifootball.ApiFootballFixtureLineupsSample.TeamLineup;
+import pl.lmuml.football.apifootball.ApiFootballPlayerCatalogWriter.Identity;
 
 final class ApiFootballFixtureDetailsImporter {
 
@@ -19,6 +21,8 @@ final class ApiFootballFixtureDetailsImporter {
     private final ApiFootballFixtureLineupsImporter lineups;
     private final ApiFootballFixtureStatisticsImporter statistics;
     private final ApiFootballFixturePlayersImporter players;
+    private final ApiFootballPlayerCatalogWriter catalog;
+    private final ApiFootballLineupCoachWriter coaches;
 
     ApiFootballFixtureDetailsImporter(DataSource dataSource, PlatformTransactionManager transactions) {
         jdbc = JdbcClient.create(dataSource);
@@ -27,6 +31,8 @@ final class ApiFootballFixtureDetailsImporter {
         lineups = new ApiFootballFixtureLineupsImporter(dataSource, transactions);
         statistics = new ApiFootballFixtureStatisticsImporter(dataSource, transactions);
         players = new ApiFootballFixturePlayersImporter(dataSource, transactions);
+        catalog = new ApiFootballPlayerCatalogWriter(dataSource);
+        coaches = new ApiFootballLineupCoachWriter(dataSource);
     }
 
     ImportResult importSample(ApiFootballFixtureDetailsSample sample) {
@@ -37,12 +43,20 @@ final class ApiFootballFixtureDetailsImporter {
         // Take match locks in the same order even if two sample files list them differently.
         var inLockOrder = samples.stream().sorted(Comparator.comparingLong(ApiFootballFixtureDetailsSample::fixtureId))
                 .toList();
-        return transaction.execute(status -> inLockOrder.stream()
-                .map(sample -> new ImportedFixture(sample.fixtureId(), writeDetails(sample)))
-                .toList());
+        return transaction.execute(status -> {
+            var identities = new ArrayList<Identity>();
+            var importedLineups = new ArrayList<TeamLineup>();
+            var imported = inLockOrder.stream()
+                    .map(sample -> new ImportedFixture(sample.fixtureId(), writeDetails(sample, identities, importedLineups)))
+                    .toList();
+            catalog.rememberPlayers(identities);
+            coaches.rememberCoaches(importedLineups);
+            return imported;
+        });
     }
 
-    private ImportResult writeDetails(ApiFootballFixtureDetailsSample sample) {
+    private ImportResult writeDetails(ApiFootballFixtureDetailsSample sample, List<Identity> identities,
+                                      List<TeamLineup> importedLineups) {
         var participants = lockParticipants(sample.fixtureId());
         if (participants.homeId() != sample.homeTeamId() || participants.awayId() != sample.awayTeamId()) {
             throw new IllegalArgumentException("Fixture details teams do not match the catalog fixture.");
@@ -51,10 +65,14 @@ final class ApiFootballFixtureDetailsImporter {
         // Section importers join the transaction for the whole batch.
         var written = new ArrayList<String>();
         var unavailable = new ArrayList<String>();
-        importSection("events", sample.events(), events::importSample, written, unavailable);
-        importSection("lineups", sample.lineups(), lineups::importSample, written, unavailable);
+        importSection("events", sample.events(), section -> events.importSample(section, identities::addAll),
+                written, unavailable);
+        importSection("lineups", sample.lineups(), section ->
+                importedLineups.addAll(lineups.importSample(section, identities::addAll)),
+                written, unavailable);
         importSection("statistics", sample.statistics(), statistics::importSample, written, unavailable);
-        importSection("players", sample.players(), players::importSample, written, unavailable);
+        importSection("players", sample.players(), section -> players.importSample(section, identities::addAll),
+                written, unavailable);
         return new ImportResult(List.copyOf(written), List.copyOf(unavailable));
     }
 

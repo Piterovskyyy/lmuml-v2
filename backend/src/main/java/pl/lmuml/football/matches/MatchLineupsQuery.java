@@ -25,17 +25,26 @@ final class MatchLineupsQuery {
     private static final String SELECT_LINEUPS = """
             SELECT home.captured_at, home.formation AS home_formation, home.coach_name AS home_coach_name,
                 away.formation AS away_formation, away.coach_name AS away_coach_name,
-                p.side, p.starter, p.player_name, p.shirt_number, p.position, p.grid_row, p.grid_column,
+                home_coach.photo_url AS home_coach_photo_url, away_coach.photo_url AS away_coach_photo_url,
+                player.photo_url, p.side, p.starter,
+                p.player_name, p.shirt_number, p.position, p.grid_row, p.grid_column,
                 stats.rating, stats.goals, stats.assists,
                 sub_on.minute AS on_minute, sub_on.added_time AS on_added_time,
                 sub_off.minute AS off_minute, sub_off.added_time AS off_added_time
             FROM lmuml.matches m
+            JOIN lmuml.seasons season ON season.id = m.season_id
+            JOIN lmuml.competitions competition ON competition.id = season.competition_id
             JOIN lmuml.match_lineups home
                 ON home.match_id = m.id AND home.side = 'HOME' AND home.team_id = m.home_team_id
             JOIN lmuml.match_lineups away
                 ON away.match_id = m.id AND away.side = 'AWAY' AND away.team_id = m.away_team_id
                 AND away.captured_at = home.captured_at
             JOIN lmuml.match_lineup_players p ON p.match_id = m.id
+            LEFT JOIN lmuml.football_coaches home_coach
+                ON home_coach.api_football_id = home.coach_provider_id AND (%1$s)
+            LEFT JOIN lmuml.football_coaches away_coach
+                ON away_coach.api_football_id = away.coach_provider_id AND (%1$s)
+            LEFT JOIN lmuml.football_players player ON player.api_football_id = p.provider_player_id AND (%1$s)
             LEFT JOIN lmuml.match_player_stat_snapshots stat_snapshot
                 ON stat_snapshot.match_id = m.id
                 AND stat_snapshot.home_team_id = m.home_team_id AND stat_snapshot.away_team_id = m.away_team_id
@@ -61,7 +70,7 @@ final class MatchLineupsQuery {
             ) sub_off ON TRUE
             WHERE m.id = :matchId
             ORDER BY p.side, p.starter DESC, p.position_index
-            """;
+            """.formatted(MatchPlayerCatalog.PROVIDER_CATALOG);
 
     private final JdbcClient jdbc;
 
@@ -97,16 +106,19 @@ final class MatchLineupsQuery {
     private static final class TeamLineupBuilder {
         private final String formation;
         private final String coachName;
+        private final String coachPhotoUrl;
         private final List<Player> starters = new ArrayList<>();
         private final List<Player> substitutes = new ArrayList<>();
 
         private TeamLineupBuilder(ResultSet rows, String prefix) throws SQLException {
             formation = rows.getString(prefix + "formation");
             coachName = rows.getString(prefix + "coach_name");
+            coachPhotoUrl = rows.getString(prefix + "coach_photo_url");
         }
 
         private void addPlayer(ResultSet rows) throws SQLException {
-            var player = new Player(rows.getString("player_name"), rows.getObject("shirt_number", Integer.class),
+            var player = new Player(rows.getString("player_name"), rows.getString("photo_url"),
+                    rows.getObject("shirt_number", Integer.class),
                     MatchLineupPosition.valueOf(rows.getString("position")), rows.getObject("grid_row", Integer.class),
                     rows.getObject("grid_column", Integer.class), rows.getBigDecimal("rating"),
                     rows.getObject("goals", Integer.class), rows.getObject("assists", Integer.class),
@@ -116,7 +128,7 @@ final class MatchLineupsQuery {
         }
 
         private TeamLineup toLineup() {
-            return new TeamLineup(formation, coachName, List.copyOf(starters), List.copyOf(substitutes));
+            return new TeamLineup(formation, coachName, coachPhotoUrl, List.copyOf(starters), List.copyOf(substitutes));
         }
     }
 }

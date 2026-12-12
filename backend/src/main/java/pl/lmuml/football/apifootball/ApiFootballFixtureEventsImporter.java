@@ -6,12 +6,15 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import pl.lmuml.football.apifootball.ApiFootballPlayerCatalogWriter.Identity;
 import pl.lmuml.football.matches.MatchEventKind;
 import pl.lmuml.football.matches.MatchEventSide;
 
@@ -21,13 +24,19 @@ final class ApiFootballFixtureEventsImporter {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
+    private final ApiFootballPlayerCatalogWriter players;
 
     ApiFootballFixtureEventsImporter(DataSource dataSource, PlatformTransactionManager transactions) {
         this.jdbc = JdbcClient.create(dataSource);
         this.transaction = new TransactionTemplate(transactions);
+        this.players = new ApiFootballPlayerCatalogWriter(dataSource);
     }
 
     void importSample(ApiFootballFixtureEventsSample sample) {
+        importSample(sample, players::rememberPlayers);
+    }
+
+    void importSample(ApiFootballFixtureEventsSample sample, Consumer<List<Identity>> rememberPlayers) {
         transaction.executeWithoutResult(status -> {
             UUID matchId = lockMatch(sample.fixtureId());
             Participants participants = findParticipants(matchId);
@@ -52,6 +61,9 @@ final class ApiFootballFixtureEventsImporter {
                 }
             }
 
+            rememberPlayers.accept(events.stream().filter(event -> event.side() != null).flatMap(event -> Stream.of(
+                    new Identity(event.providerPlayerId(), event.playerName()),
+                    new Identity(event.relatedProviderPlayerId(), event.relatedPlayerName()))).toList());
             replaceSnapshot(matchId, participants, sample.capturedAt(), events);
         });
     }

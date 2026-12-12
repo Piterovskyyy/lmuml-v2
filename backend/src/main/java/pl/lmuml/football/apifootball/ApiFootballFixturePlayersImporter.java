@@ -6,6 +6,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import pl.lmuml.football.apifootball.ApiFootballFixturePlayersSample.Player;
 import pl.lmuml.football.apifootball.ApiFootballFixturePlayersSample.Statistics;
+import pl.lmuml.football.apifootball.ApiFootballPlayerCatalogWriter.Identity;
 import pl.lmuml.football.matches.MatchEventSide;
 import pl.lmuml.football.matches.MatchLineupPosition;
 
@@ -21,13 +24,19 @@ final class ApiFootballFixturePlayersImporter {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
+    private final ApiFootballPlayerCatalogWriter catalog;
 
     ApiFootballFixturePlayersImporter(DataSource dataSource, PlatformTransactionManager transactions) {
         jdbc = JdbcClient.create(dataSource);
         transaction = new TransactionTemplate(transactions);
+        catalog = new ApiFootballPlayerCatalogWriter(dataSource);
     }
 
     void importSample(ApiFootballFixturePlayersSample sample) {
+        importSample(sample, catalog::rememberPlayers);
+    }
+
+    void importSample(ApiFootballFixturePlayersSample sample, Consumer<List<Identity>> rememberPlayers) {
         transaction.executeWithoutResult(status -> {
             UUID matchId = lockMatch(sample.fixtureId());
             Participants participants = findParticipants(matchId);
@@ -35,6 +44,8 @@ final class ApiFootballFixturePlayersImporter {
             var away = playersFor(sample, participants.away().providerId());
             if (isUnchanged(matchId, participants, sample.capturedAt(), home, away)) return;
 
+            rememberPlayers.accept(Stream.concat(home.stream(), away.stream())
+                    .map(player -> new Identity(player.id(), player.name())).toList());
             saveSnapshot(matchId, participants, sample.capturedAt());
             jdbc.sql("DELETE FROM lmuml.match_player_statistics WHERE match_id = :matchId")
                     .param("matchId", matchId).update();

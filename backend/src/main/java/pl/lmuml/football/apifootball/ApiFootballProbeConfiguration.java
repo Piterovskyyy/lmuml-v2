@@ -27,12 +27,16 @@ class ApiFootballProbeConfiguration {
             @Value("${lmuml.api-football.probe.fixture-players:false}") boolean fixturePlayers,
             @Value("${lmuml.api-football.probe.fixture-details:false}") boolean fixtureDetails,
             @Value("${lmuml.api-football.probe.samples-root:.local/api-football}") String samplesRoot,
-            @Value("${lmuml.api-football.probe.standings:false}") boolean standings) {
+            @Value("${lmuml.api-football.probe.standings:false}") boolean standings,
+            @Value("${lmuml.api-football.probe.leaderboards:false}") boolean leaderboards) {
         return arguments -> {
             var probe = new ApiFootballProbe(client, json, Path.of(samplesRoot),
                     () -> Thread.sleep(Duration.ofSeconds(7)));
             int fixtureModes = (fixtureEvents ? 1 : 0) + (fixtureLineups ? 1 : 0)
                     + (fixturePlayers ? 1 : 0) + (fixtureDetails ? 1 : 0);
+            if (leaderboards && (standings || fixtureId != 0 || !fixtureIds.isEmpty() || fixtureModes != 0)) {
+                throw new IllegalArgumentException("Player leaderboards require a league and season only.");
+            }
             if (!fixtureIds.isEmpty()) {
                 if (fixtureId != 0 || leagueId != 0 || season != 0 || standings
                         || fixtureModes != 1 || !fixtureDetails) {
@@ -52,6 +56,7 @@ class ApiFootballProbeConfiguration {
                 else if (fixtureDetails) probe.captureFixtureDetails(fixtureId);
                 else probe.captureFixtureStatistics(fixtureId);
             } else if (standings) probe.captureStandings(leagueId, season);
+            else if (leaderboards) probe.capturePlayerLeaderboards(leagueId, season);
             else probe.capture(leagueId, season);
         };
     }

@@ -7,6 +7,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -15,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import pl.lmuml.football.apifootball.ApiFootballFixtureLineupsSample.Player;
 import pl.lmuml.football.apifootball.ApiFootballFixtureLineupsSample.TeamLineup;
+import pl.lmuml.football.apifootball.ApiFootballPlayerCatalogWriter.Identity;
 import pl.lmuml.football.matches.MatchLineupPosition;
 
 import static pl.lmuml.football.apifootball.ApiFootballFixturePlayerData.canReplayRows;
@@ -23,30 +26,45 @@ final class ApiFootballFixtureLineupsImporter {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
+    private final ApiFootballPlayerCatalogWriter players;
+    private final ApiFootballLineupCoachWriter coaches;
 
     ApiFootballFixtureLineupsImporter(DataSource dataSource, PlatformTransactionManager transactions) {
         this.jdbc = JdbcClient.create(dataSource);
         this.transaction = new TransactionTemplate(transactions);
+        this.players = new ApiFootballPlayerCatalogWriter(dataSource);
+        this.coaches = new ApiFootballLineupCoachWriter(dataSource);
     }
 
     void importSample(ApiFootballFixtureLineupsSample sample) {
-        transaction.executeWithoutResult(status -> {
-            UUID matchId = lockMatch(sample.fixtureId());
-            Participants participants = findParticipants(matchId);
-            TeamLineup home = lineupFor(sample, participants.home().providerId());
-            TeamLineup away = lineupFor(sample, participants.away().providerId());
-            if (isUnchanged(matchId, participants, sample.capturedAt(), home, away)) return;
+        transaction.executeWithoutResult(status ->
+                coaches.rememberCoaches(saveSample(sample, players::rememberPlayers)));
+    }
 
-            var capturedAt = sample.capturedAt().atOffset(ZoneOffset.UTC);
-            saveLineup(matchId, Side.HOME, participants.home().id(), capturedAt, home);
-            saveLineup(matchId, Side.AWAY, participants.away().id(), capturedAt, away);
-            jdbc.sql("DELETE FROM lmuml.match_lineup_players WHERE match_id = :matchId")
-                    .param("matchId", matchId).update();
-            savePlayers(matchId, Side.HOME, true, home.starters());
-            savePlayers(matchId, Side.HOME, false, home.substitutes());
-            savePlayers(matchId, Side.AWAY, true, away.starters());
-            savePlayers(matchId, Side.AWAY, false, away.substitutes());
-        });
+    List<TeamLineup> importSample(ApiFootballFixtureLineupsSample sample, Consumer<List<Identity>> rememberPlayers) {
+        return transaction.execute(status -> saveSample(sample, rememberPlayers));
+    }
+
+    private List<TeamLineup> saveSample(ApiFootballFixtureLineupsSample sample, Consumer<List<Identity>> rememberPlayers) {
+        UUID matchId = lockMatch(sample.fixtureId());
+        Participants participants = findParticipants(matchId);
+        TeamLineup home = lineupFor(sample, participants.home().providerId());
+        TeamLineup away = lineupFor(sample, participants.away().providerId());
+        var accepted = List.of(home, away);
+        if (isUnchanged(matchId, participants, sample.capturedAt(), home, away)) return accepted;
+
+        rememberPlayers.accept(Stream.of(home.starters(), home.substitutes(), away.starters(), away.substitutes())
+                .flatMap(List::stream).map(player -> new Identity(player.providerPlayerId(), player.name())).toList());
+        var capturedAt = sample.capturedAt().atOffset(ZoneOffset.UTC);
+        saveLineup(matchId, Side.HOME, participants.home().id(), capturedAt, home);
+        saveLineup(matchId, Side.AWAY, participants.away().id(), capturedAt, away);
+        jdbc.sql("DELETE FROM lmuml.match_lineup_players WHERE match_id = :matchId")
+                .param("matchId", matchId).update();
+        savePlayers(matchId, Side.HOME, true, home.starters());
+        savePlayers(matchId, Side.HOME, false, home.substitutes());
+        savePlayers(matchId, Side.AWAY, true, away.starters());
+        savePlayers(matchId, Side.AWAY, false, away.substitutes());
+        return accepted;
     }
 
     private UUID lockMatch(long fixtureId) {
@@ -82,7 +100,7 @@ final class ApiFootballFixtureLineupsImporter {
     private boolean isUnchanged(UUID matchId, Participants participants, Instant capturedAt,
             TeamLineup home, TeamLineup away) {
         var stored = jdbc.sql("""
-                SELECT side, captured_at, formation, coach_name FROM lmuml.match_lineups
+                SELECT side, captured_at, formation, coach_name, coach_provider_id FROM lmuml.match_lineups
                 WHERE match_id = :matchId
                     AND ((side = 'HOME' AND team_id = :homeId) OR (side = 'AWAY' AND team_id = :awayId))
                 """)
@@ -91,7 +109,7 @@ final class ApiFootballFixtureLineupsImporter {
                 .param("awayId", participants.away().id())
                 .query((row, index) -> new StoredLineup(Side.valueOf(row.getString("side")),
                         row.getObject("captured_at", OffsetDateTime.class).toInstant(), row.getString("formation"),
-                        row.getString("coach_name")))
+                        row.getString("coach_name"), row.getObject("coach_provider_id", Long.class)))
                 .list();
 
         // Only compare freshness with a snapshot for the same pairing.
@@ -118,12 +136,14 @@ final class ApiFootballFixtureLineupsImporter {
         List<Player> substitutes = findPlayers(matchId, stored.side(), false);
         if (!Objects.equals(stored.formation(), incoming.formation())
                 || !Objects.equals(stored.coachName(), incoming.coachName())
+                || (stored.coachProviderId() != null && !stored.coachProviderId().equals(incoming.coachProviderId()))
                 || !canReplayRows(starters, incoming.starters(), Player::matchesForReplay)
                 || !canReplayRows(substitutes, incoming.substitutes(), Player::matchesForReplay)) {
             throw new IllegalStateException("Newer or conflicting fixture lineups already exist.");
         }
         // An otherwise identical sample can fill IDs missing from a legacy import.
-        return starters.equals(incoming.starters()) && substitutes.equals(incoming.substitutes());
+        return Objects.equals(stored.coachProviderId(), incoming.coachProviderId())
+                && starters.equals(incoming.starters()) && substitutes.equals(incoming.substitutes());
     }
 
     private List<Player> findPlayers(UUID matchId, Side side, boolean starter) {
@@ -145,10 +165,12 @@ final class ApiFootballFixtureLineupsImporter {
 
     private void saveLineup(UUID matchId, Side side, UUID teamId, OffsetDateTime capturedAt, TeamLineup lineup) {
         jdbc.sql("""
-                INSERT INTO lmuml.match_lineups (match_id, side, team_id, captured_at, formation, coach_name)
-                VALUES (:matchId, :side, :teamId, :capturedAt, :formation, :coachName)
+                INSERT INTO lmuml.match_lineups (match_id, side, team_id, captured_at, formation, coach_name,
+                    coach_provider_id)
+                VALUES (:matchId, :side, :teamId, :capturedAt, :formation, :coachName, :coachId)
                 ON CONFLICT (match_id, side) DO UPDATE SET team_id = EXCLUDED.team_id,
-                    captured_at = EXCLUDED.captured_at, formation = EXCLUDED.formation, coach_name = EXCLUDED.coach_name
+                    captured_at = EXCLUDED.captured_at, formation = EXCLUDED.formation, coach_name = EXCLUDED.coach_name,
+                    coach_provider_id = EXCLUDED.coach_provider_id
                 """)
                 .param("matchId", matchId)
                 .param("side", side.name())
@@ -156,6 +178,7 @@ final class ApiFootballFixtureLineupsImporter {
                 .param("capturedAt", capturedAt)
                 .param("formation", lineup.formation(), Types.VARCHAR)
                 .param("coachName", lineup.coachName(), Types.VARCHAR)
+                .param("coachId", lineup.coachProviderId(), Types.BIGINT)
                 .update();
     }
 
@@ -185,7 +208,7 @@ final class ApiFootballFixtureLineupsImporter {
 
     private record Participants(Team home, Team away) {}
 
-    private record StoredLineup(Side side, Instant capturedAt, String formation, String coachName) {}
+    private record StoredLineup(Side side, Instant capturedAt, String formation, String coachName, Long coachProviderId) {}
 
     private enum Side { HOME, AWAY }
 }

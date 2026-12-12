@@ -15,6 +15,7 @@ import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import pl.lmuml.football.seasons.SeasonCode;
@@ -29,15 +30,25 @@ final class SeasonMatchesController {
     private final MatchEventsQuery events;
     private final MatchLineupsQuery lineups;
     private final MatchPlayerStatisticsQuery playerStatistics;
+    private final SeasonStandingsHistoryQuery standingsHistory;
+    private final MatchPreviewQuery previews;
+    private final SeasonTeamProfileQuery teamProfiles;
+    private final VenueDetailsQuery venues;
 
     SeasonMatchesController(SeasonMatchesQuery query, SeasonMatchesReadService catalog, MatchStatisticsQuery statistics,
-            MatchEventsQuery events, MatchLineupsQuery lineups, MatchPlayerStatisticsQuery playerStatistics) {
+            MatchEventsQuery events, MatchLineupsQuery lineups, MatchPlayerStatisticsQuery playerStatistics,
+            SeasonStandingsHistoryQuery standingsHistory, MatchPreviewQuery previews, SeasonTeamProfileQuery teamProfiles,
+            VenueDetailsQuery venues) {
         this.query = query;
         this.catalog = catalog;
         this.statistics = statistics;
         this.events = events;
         this.lineups = lineups;
         this.playerStatistics = playerStatistics;
+        this.standingsHistory = standingsHistory;
+        this.previews = previews;
+        this.teamProfiles = teamProfiles;
+        this.venues = venues;
     }
 
     @GetMapping("/api/v1/seasons/{seasonCode}/matches")
@@ -52,12 +63,61 @@ final class SeasonMatchesController {
         return query.findBettingRoundsBySeasonCode(seasonCode).orElseThrow(SeasonMatchesController::seasonNotFound);
     }
 
+    @GetMapping("/api/v1/seasons/{seasonCode}/standings-history")
+    ResponseEntity<SeasonStandingsHistoryQuery.History> standingsHistory(@PathVariable String seasonCode,
+            @RequestParam String teamId) {
+        validateSeasonCode(seasonCode);
+        var result = standingsHistory.find(seasonCode, parseId(teamId, "team"))
+                .orElseThrow(SeasonMatchesController::seasonNotFound);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    }
+
+    @GetMapping("/api/v1/seasons/{seasonCode}/teams/{teamId}/profile")
+    ResponseEntity<SeasonTeamProfile> teamProfile(@PathVariable String seasonCode, @PathVariable String teamId) {
+        validateSeasonCode(seasonCode);
+        var result = teamProfiles.find(seasonCode, parseId(teamId, "team")).orElseThrow(() ->
+                new ErrorResponseException(HttpStatus.NOT_FOUND,
+                        problem(HttpStatus.NOT_FOUND, "Team not found in season",
+                                "The requested team is not in this season's catalog."), null));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    }
+
+    @GetMapping("/api/v1/seasons/{seasonCode}/teams/{teamId}/players/{playerId}/career")
+    ResponseEntity<PlayerCareer> playerCareer(@PathVariable String seasonCode, @PathVariable String teamId,
+                                               @PathVariable String playerId) {
+        validateSeasonCode(seasonCode);
+        var result = teamProfiles.findPlayerCareer(seasonCode, parseId(teamId, "team"), parsePlayerId(playerId))
+                .orElseThrow(() -> new ErrorResponseException(HttpStatus.NOT_FOUND,
+                        problem(HttpStatus.NOT_FOUND, "Player not found in team season",
+                                "The requested player is not in this team's season roster."), null));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    }
+
     @GetMapping("/api/v1/matches/{matchId}/statistics")
     ResponseEntity<MatchStatisticsResponse> statistics(@PathVariable String matchId) {
         var result = statistics.find(parseMatchId(matchId)).orElseThrow(() ->
                 new ErrorResponseException(HttpStatus.NOT_FOUND,
                         problem(HttpStatus.NOT_FOUND, "Match statistics not found",
                                 "There is no saved comparison for the requested match."), null));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    }
+
+    @GetMapping("/api/v1/matches/{matchId}/venue")
+    ResponseEntity<?> venue(@PathVariable String matchId) {
+        var result = venues.findForMatch(parseMatchId(matchId));
+        if (result.isEmpty()) {
+            var error = problem(HttpStatus.NOT_FOUND, "Match venue not found",
+                    "There is no saved venue for the requested match.");
+            return ResponseEntity.of(error).cacheControl(CacheControl.noStore()).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result.get());
+    }
+
+    @GetMapping("/api/v1/matches/{matchId}/preview")
+    ResponseEntity<MatchPreview> preview(@PathVariable String matchId) {
+        var result = previews.find(parseMatchId(matchId)).orElseThrow(() ->
+                new ErrorResponseException(HttpStatus.NOT_FOUND,
+                        problem(HttpStatus.NOT_FOUND, "Match not found", "The requested match does not exist."), null));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
     }
 
@@ -91,6 +151,10 @@ final class SeasonMatchesController {
     }
 
     private static UUID parseMatchId(String value) {
+        return parseId(value, "match");
+    }
+
+    private static UUID parseId(String value, String kind) {
         if (value.length() == 36) {
             try {
                 UUID id = UUID.fromString(value);
@@ -100,7 +164,21 @@ final class SeasonMatchesController {
             }
         }
         throw new ErrorResponseException(HttpStatus.BAD_REQUEST,
-                problem(HttpStatus.BAD_REQUEST, "Invalid match ID", "Use a UUID to identify the match."), null);
+                problem(HttpStatus.BAD_REQUEST, "Invalid " + kind + " ID", "Use a UUID to identify the " + kind + "."), null);
+    }
+
+    private static long parsePlayerId(String value) {
+        if (value.length() <= 19 && value.matches("[0-9]+")) {
+            try {
+                long id = Long.parseLong(value);
+                if (id > 0) return id;
+            } catch (NumberFormatException ignored) {
+                // Use the same response for values outside the supported numeric range.
+            }
+        }
+        throw new ErrorResponseException(HttpStatus.BAD_REQUEST,
+                problem(HttpStatus.BAD_REQUEST, "Invalid player ID", "Use a positive integer to identify the player."),
+                null);
     }
 
     private static void validateSeasonCode(String seasonCode) {

@@ -64,33 +64,42 @@ final class ApiFootballImportMapper {
         var matches = new ArrayList<Match>();
         var ids = new HashSet<Long>();
         for (ApiFootballFixture value : fixtureItems) {
-            require(value != null && value.fixture() != null && value.teams() != null
-                    && value.fixture().status() != null, "Fixture identity, participants and status are required.");
-            var fixture = value.fixture();
-            long id = positive(fixture.id());
-            require(ids.add(id), "Duplicate provider fixture ID in one response.");
-            Team home = team(value.teams().home(), teams);
-            Team away = team(value.teams().away(), teams);
-            require(home.providerId() != away.providerId(), "A fixture must have two different teams.");
-            Instant kickoff = fixture.date() == null ? null : fixture.date().toInstant();
-            require(kickoff == null || fixture.timestamp() == null
-                    || kickoff.equals(Instant.ofEpochSecond(fixture.timestamp())), "Fixture date and timestamp disagree.");
-            var venue = fixture.venue();
-            Long venueId = venue == null ? null : venue.id();
-            if (venueId != null) positive(venueId);
-            nonnegative(fixture.status().elapsed());
-            nonnegative(fixture.status().extra());
-            var scores = value.score();
-            matches.add(new Match(id, home.providerId(), away.providerId(), kickoff,
-                    name(fixture.status().shortCode()), optional(value.league().round()), optional(fixture.referee()),
-                    venueId, venue == null ? null : optional(venue.name()), venue == null ? null : optional(venue.city()),
-                    fixture.status().elapsed(), fixture.status().extra(), value.teams().home().winner(),
-                    value.teams().away().winner(), goals(value.goals()), goals(scores == null ? null : scores.halftime()),
-                    goals(scores == null ? null : scores.fulltime()), goals(scores == null ? null : scores.extratime()),
-                    goals(scores == null ? null : scores.penalty())));
+            var match = match(value);
+            require(ids.add(match.providerId()), "Duplicate provider fixture ID in one response.");
+            team(value.teams().home(), teams);
+            team(value.teams().away(), teams);
+            matches.add(match);
         }
         matches.sort(java.util.Comparator.comparingLong(Match::providerId));
         return new ApiFootballImportBatch(competition, seasonData, new ArrayList<>(teams.values()), matches, leagues, fixtures);
+    }
+
+    static Match match(ApiFootballFixture value) {
+        require(value != null && value.fixture() != null && value.teams() != null
+                && value.teams().home() != null && value.teams().away() != null
+                && value.fixture().status() != null && value.league() != null,
+                "Fixture identity, participants, league and status are required.");
+        var fixture = value.fixture();
+        long id = positive(fixture.id());
+        long home = positive(value.teams().home().id());
+        long away = positive(value.teams().away().id());
+        require(home != away, "A fixture must have two different teams.");
+        Instant kickoff = fixture.date() == null ? null : fixture.date().toInstant();
+        require(kickoff == null || fixture.timestamp() == null
+                || kickoff.equals(Instant.ofEpochSecond(fixture.timestamp())), "Fixture date and timestamp disagree.");
+        var venue = fixture.venue();
+        Long venueId = venue == null ? null : venue.id();
+        if (venueId != null) positive(venueId);
+        nonnegative(fixture.status().elapsed());
+        nonnegative(fixture.status().extra());
+        var scores = value.score();
+        return new Match(id, home, away, kickoff,
+                name(fixture.status().shortCode()), optional(value.league().round()), optional(fixture.referee()),
+                venueId, venue == null ? null : optional(venue.name()), venue == null ? null : optional(venue.city()),
+                fixture.status().elapsed(), fixture.status().extra(), value.teams().home().winner(),
+                value.teams().away().winner(), goals(value.goals()), goals(scores == null ? null : scores.halftime()),
+                goals(scores == null ? null : scores.fulltime()), goals(scores == null ? null : scores.extratime()),
+                goals(scores == null ? null : scores.penalty()));
     }
 
     private static Team team(ApiFootballFixture.Team value, Map<Long, Team> teams) {

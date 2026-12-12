@@ -243,7 +243,7 @@ test("probe arguments reject missing duplicate unknown and malformed values with
     ["--league", "2", "--season", "2024.0"], ["--league", "2", "--season", "0000"],
   ]) {
     assert.throws(() => parseProbeArguments(argumentsList),
-      (error) => error.message === "Użycie: node scripts/probe-api-football.mjs --league <ID> --season <RRRR> [--standings] lub (--fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players | --fixture-details) <ID_MECZU>");
+      (error) => error.message === "Użycie: node scripts/probe-api-football.mjs --league <ID> --season <RRRR> [--standings | --leaderboards] lub (--fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players | --fixture-details) <ID_MECZU>");
   }
 });
 
@@ -421,7 +421,7 @@ test("import arguments resolve one explicit directory and reject extra flags wit
     ["--directory", "--api-key"], ["--api-key", "secret"], ["--directory", "dir", "--other", "secret"],
     ["--directory", "bad\npath"]]) {
     assert.throws(() => parseImportArguments(argumentsList), (error) =>
-      error.message === "Użycie: node scripts/import-api-football.mjs --directory <KATALOG_PRÓBEK> [--standings | --fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players | --fixture-details]");
+      error.message === "Użycie: node scripts/import-api-football.mjs --directory <KATALOG_PRÓBEK> [--standings | --leaderboards | --fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players | --fixture-details]");
   }
 });
 

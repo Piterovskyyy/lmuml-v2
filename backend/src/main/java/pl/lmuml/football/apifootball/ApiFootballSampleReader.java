@@ -42,6 +42,31 @@ final class ApiFootballSampleReader {
         }
     }
 
+    ApiFootballPlayerLeaderboardSample readPlayerLeaderboard(Path directory, ApiFootballSnapshot.Endpoint endpoint) {
+        try {
+            return ApiFootballPlayerLeaderboardSample.decode(read(directory, endpoint), json);
+        } catch (IOException | RuntimeException invalid) {
+            throw new IllegalArgumentException("Invalid or incomplete API-Football sample for " + endpoint.path() + ".");
+        }
+    }
+
+    List<ApiFootballPlayerLeaderboardSample> readPlayerLeaderboards(Path directory) {
+        var samples = new ArrayList<ApiFootballPlayerLeaderboardSample>();
+        for (var endpoint : ApiFootballSnapshot.Endpoint.playerLeaderboards()) {
+            var name = endpoint.sampleName();
+            if (Files.notExists(directory.resolve(name + ".json"))
+                    && Files.notExists(directory.resolve(name + ".metadata.json"))) continue;
+            samples.add(readPlayerLeaderboard(directory, endpoint));
+        }
+        if (samples.isEmpty()) throw new IllegalArgumentException("No player leaderboard samples found.");
+        var scope = samples.getFirst().snapshot();
+        if (samples.stream().anyMatch(sample -> sample.snapshot().leagueId() != scope.leagueId()
+                || sample.snapshot().season() != scope.season())) {
+            throw new IllegalArgumentException("Player leaderboard samples must belong to one league and season.");
+        }
+        return List.copyOf(samples);
+    }
+
     ApiFootballFixtureStatisticsSample readFixtureStatistics(Path directory) {
         try {
             var sample = readFixture(directory, "statistics");
@@ -125,7 +150,7 @@ final class ApiFootballSampleReader {
     }
 
     private ApiFootballSnapshot read(Path directory, ApiFootballSnapshot.Endpoint endpoint) throws IOException {
-        String name = endpoint.path();
+        String name = endpoint.sampleName();
         JsonNode metadata = json.readTree(bytes(directory.resolve(name + ".metadata.json"), 64 * 1024));
         JsonNode payload = json.readTree(bytes(directory.resolve(name + ".json"), ApiFootballClient.MAX_RESPONSE_BYTES));
         if (metadata == null || !metadata.isObject() || !integer(metadata.get("leagueId"))

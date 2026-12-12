@@ -20,12 +20,17 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import pl.lmuml.football.matches.SeasonBettingRoundsResponse.BettingRound;
+import pl.lmuml.football.matches.SeasonBettingRoundsResponse.ModelForecast;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import static pl.lmuml.football.matches.SeasonMatchesResponse.*;
 
 @Component
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 final class SeasonMatchesQuery {
+
+    private static final TypeReference<List<RecentTeamMatch>> RECENT_TEAM_MATCHES = new TypeReference<>() {};
 
     private static final String SEASON_COLUMNS = """
             s.id AS season_id, s.code AS season_code, s.name AS season_name, s.start_year,
@@ -57,9 +62,27 @@ final class SeasonMatchesQuery {
             ORDER BY m.kickoff_at ASC NULLS LAST, m.id ASC
             """.formatted(SEASON_COLUMNS, MATCH_COLUMNS, TEAM_JOINS);
 
+    private static final String UPCOMING_PREVIEW = "m.provider_status = 'NS' AND m.kickoff_at > statement_timestamp()";
+
+    private static final String RECENT_MATCHES_JOINS = """
+            LEFT JOIN lmuml.match_preview_team_recent_matches home_recent
+              ON home_recent.season_id = m.season_id AND home_recent.team_provider_id = h.api_football_id
+             AND home_recent.captured_at <= m.kickoff_at AND (%1$s)
+            LEFT JOIN lmuml.match_preview_team_recent_matches away_recent
+              ON away_recent.season_id = m.season_id AND away_recent.team_provider_id = a.api_football_id
+             AND away_recent.captured_at <= m.kickoff_at AND (%1$s)
+            """.formatted(UPCOMING_PREVIEW);
+
     private static final String SELECT_PUBLISHED_ROUNDS = """
             SELECT %s, br.id AS round_id, br.number AS round_number, br.name AS round_name, br.published_at,
-                (g.group_key = 'final' AND rm.match_id IS NULL) AS pending_final_group, %s
+                (g.group_key = 'final' AND rm.match_id IS NULL) AS pending_final_group, %s,
+                home_form.recent_form AS home_form, away_form.recent_form AS away_form,
+                CAST(home_recent.items AS text) AS home_recent_matches,
+                CAST(away_recent.items AS text) AS away_recent_matches,
+                availability.home_missing, availability.home_questionable,
+                availability.away_missing, availability.away_questionable,
+                forecast.captured_at AS forecast_captured_at,
+                forecast.home_percent, forecast.draw_percent, forecast.away_percent
             FROM lmuml.seasons s
             JOIN lmuml.competitions c ON c.id = s.competition_id
             LEFT JOIN lmuml.betting_rounds br ON br.season_id = s.id AND br.published_at IS NOT NULL
@@ -67,9 +90,25 @@ final class SeasonMatchesQuery {
             LEFT JOIN lmuml.betting_round_matches rm ON rm.season_id = g.season_id AND rm.group_key = g.group_key
             LEFT JOIN lmuml.matches m ON m.season_id = rm.season_id AND m.id = rm.match_id
             %s
+            %s
+            %s
+            LEFT JOIN lmuml.match_model_forecasts forecast
+                ON forecast.match_id = m.id AND forecast.kickoff_at = m.kickoff_at
+               AND forecast.home_team_id = m.home_team_id AND forecast.away_team_id = m.away_team_id
+               AND m.kickoff_at <= statement_timestamp()
+            LEFT JOIN LATERAL (
+                SELECT
+                    (count(*) FILTER (WHERE item->>'side' = 'HOME' AND item->>'status' = 'MISSING'))::int AS home_missing,
+                    (count(*) FILTER (WHERE item->>'side' = 'HOME' AND item->>'status' = 'QUESTIONABLE'))::int AS home_questionable,
+                    (count(*) FILTER (WHERE item->>'side' = 'AWAY' AND item->>'status' = 'MISSING'))::int AS away_missing,
+                    (count(*) FILTER (WHERE item->>'side' = 'AWAY' AND item->>'status' = 'QUESTIONABLE'))::int AS away_questionable
+                FROM jsonb_array_elements(absences.items) AS items(item)
+                WHERE absences.match_id IS NOT NULL
+            ) availability ON absences.match_id IS NOT NULL
             WHERE s.code = :seasonCode
             ORDER BY br.number DESC, m.kickoff_at ASC NULLS LAST, m.id ASC
-            """.formatted(SEASON_COLUMNS, MATCH_COLUMNS, TEAM_JOINS);
+            """.formatted(SEASON_COLUMNS, MATCH_COLUMNS, TEAM_JOINS,
+                    MatchPreviewQuery.CONTEXT_JOINS.formatted(UPCOMING_PREVIEW), RECENT_MATCHES_JOINS);
 
     private static final String SELECT_STANDINGS = """
             SELECT st.position, st.played, st.won, st.drawn, st.lost, st.goals_for, st.goals_against,
@@ -93,12 +132,14 @@ final class SeasonMatchesQuery {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate readTransaction;
+    private final JsonMapper json;
 
-    SeasonMatchesQuery(DataSource dataSource, PlatformTransactionManager transactions) {
+    SeasonMatchesQuery(DataSource dataSource, PlatformTransactionManager transactions, JsonMapper json) {
         jdbc = JdbcClient.create(dataSource);
         readTransaction = new TransactionTemplate(transactions);
         readTransaction.setReadOnly(true);
         readTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        this.json = json;
     }
 
     Optional<SeasonMatchesResponse> findBySeasonCode(String seasonCode) {
@@ -178,16 +219,48 @@ final class SeasonMatchesQuery {
             var name = rows.getString("round_name");
             var publishedAt = rows.getObject("published_at", OffsetDateTime.class).toInstant();
             var matches = new ArrayList<MatchItem>();
+            var previewSummaries = new ArrayList<MatchPreviewSummary>();
+            var modelForecasts = new ArrayList<ModelForecast>();
             boolean awaitingFinal = false;
             do {
                 if (rows.getObject("match_id", UUID.class) != null) {
-                    matches.add(readMatch(rows));
+                    var match = readMatch(rows);
+                    matches.add(match);
+                    var preview = new MatchPreviewSummary(match.id(), readPreviewTeam(rows, "home", match.kickoffAt()),
+                            readPreviewTeam(rows, "away", match.kickoffAt()));
+                    if (preview.hasSummaryData()) previewSummaries.add(preview);
+                    readModelForecast(rows, match).ifPresent(modelForecasts::add);
                 }
                 awaitingFinal |= rows.getBoolean("pending_final_group");
             } while ((hasRow = rows.next()) && id.equals(rows.getObject("round_id", UUID.class)));
-            rounds.add(new BettingRound(id, number, name, publishedAt, awaitingFinal, matches));
+            rounds.add(new BettingRound(id, number, name, publishedAt, awaitingFinal, matches, previewSummaries,
+                    modelForecasts));
         }
         return Optional.of(new SeasonBettingRoundsResponse(season, competition, rounds));
+    }
+
+    private static Optional<ModelForecast> readModelForecast(ResultSet row, MatchItem match) throws SQLException {
+        Instant capturedAt = optionalInstant(row, "forecast_captured_at");
+        if (capturedAt == null) return Optional.empty();
+        return switch (match.status().state()) {
+            case SCHEDULED, LIVE, BREAK, SUSPENDED, FINISHED, ABANDONED, AWARDED ->
+                    Optional.of(new ModelForecast(match.id(), capturedAt, row.getInt("home_percent"),
+                            row.getInt("draw_percent"), row.getInt("away_percent")));
+            default -> Optional.empty();
+        };
+    }
+
+    private MatchPreviewSummary.Team readPreviewTeam(ResultSet row, String side, Instant kickoffAt) throws SQLException {
+        return new MatchPreviewSummary.Team(row.getString(side + "_form"),
+                row.getObject(side + "_missing", Integer.class),
+                row.getObject(side + "_questionable", Integer.class),
+                readRecentTeamMatches(row.getString(side + "_recent_matches"), kickoffAt));
+    }
+
+    private List<RecentTeamMatch> readRecentTeamMatches(String items, Instant kickoffAt) {
+        if (items == null || kickoffAt == null) return List.of();
+        return json.readValue(items, RECENT_TEAM_MATCHES).stream()
+                .filter(item -> item.kickoffAt().isBefore(kickoffAt)).toList();
     }
 
     private Season readSeason(ResultSet row) throws SQLException {

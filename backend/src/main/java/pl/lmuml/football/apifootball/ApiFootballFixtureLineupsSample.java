@@ -48,8 +48,10 @@ record ApiFootballFixtureLineupsSample(long fixtureId, Instant capturedAt, List<
         if (lineup == null || lineup.team() == null || lineup.team().id() == null) {
             throw new IllegalArgumentException("Fixture lineups require a team ID.");
         }
-        String coachName = lineup.coach() == null ? null : cleanText(lineup.coach().name());
-        return new TeamLineup(lineup.team().id(), cleanText(lineup.formation()), coachName,
+        var coach = lineup.coach();
+        return new TeamLineup(lineup.team().id(), cleanText(lineup.formation()),
+                coach == null ? null : cleanText(coach.name()), coach == null ? null : coach.id(),
+                coach == null ? null : coach.photo(),
                 decodePlayers(lineup.startXi()), decodePlayers(lineup.substitutes()));
     }
 
@@ -73,11 +75,17 @@ record ApiFootballFixtureLineupsSample(long fixtureId, Instant capturedAt, List<
                 hasGrid ? Integer.valueOf(grid.group(2)) : null, player.id());
     }
 
-    record TeamLineup(long teamId, String formation, String coachName, List<Player> starters,
-                      List<Player> substitutes) {
+    record TeamLineup(long teamId, String formation, String coachName, Long coachProviderId, String coachPhotoUrl,
+                      List<Player> starters, List<Player> substitutes) {
+        TeamLineup(long teamId, String formation, String coachName, List<Player> starters, List<Player> substitutes) {
+            this(teamId, formation, coachName, null, null, starters, substitutes);
+        }
+
         TeamLineup {
             starters = List.copyOf(starters);
             substitutes = List.copyOf(substitutes);
+            coachProviderId = coachProviderId != null && coachProviderId > 0 ? coachProviderId : null;
+            coachPhotoUrl = coachProviderId == null ? null : ApiFootballMedia.imageUrl(coachPhotoUrl);
             if (teamId <= 0 || starters.isEmpty()) {
                 throw new IllegalArgumentException("Each fixture lineup needs a positive team ID and a named starter.");
             }

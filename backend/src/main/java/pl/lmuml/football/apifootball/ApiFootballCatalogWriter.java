@@ -41,7 +41,8 @@ final class ApiFootballCatalogWriter {
                 teamIds.put(team.providerId(), writeTeam(team, batch.fixtureSnapshot().capturedAt()));
             }
             for (ApiFootballImportBatch.Match match : batch.matches()) {
-                writeMatch(seasonId, match, requiredTeam(teamIds, match.homeTeamId()), requiredTeam(teamIds, match.awayTeamId()));
+                writeMatch(seasonId, match, requiredTeam(teamIds, match.homeTeamId()),
+                        requiredTeam(teamIds, match.awayTeamId()), batch.fixtureSnapshot().capturedAt());
             }
         } catch (RuntimeException failure) {
             // The caller cannot commit an earlier snapshot after suppressing a catalog failure.
@@ -124,19 +125,20 @@ final class ApiFootballCatalogWriter {
                         .param("providerId", team.providerId()).query(UUID.class).single());
     }
 
-    private void writeMatch(UUID seasonId, ApiFootballImportBatch.Match match, UUID homeTeamId, UUID awayTeamId) {
+    void writeMatch(UUID seasonId, ApiFootballImportBatch.Match match, UUID homeTeamId, UUID awayTeamId,
+                    Instant capturedAt) {
         int written = jdbc.sql("""
                 INSERT INTO lmuml.matches AS stored
                     (id, season_id, api_football_id, api_round, provider_status, home_team_id, away_team_id,
                      kickoff_at, home_goals, away_goals, halftime_home, halftime_away,
                      fulltime_home, fulltime_away, extratime_home, extratime_away, penalty_home, penalty_away,
                      referee, venue_api_football_id, venue_name, venue_city, elapsed_minutes, extra_minutes,
-                     home_winner, away_winner)
+                     home_winner, away_winner, provider_observed_at)
                 VALUES (:id, :seasonId, :providerId, :apiRound, :providerStatus, :homeTeamId, :awayTeamId,
                         :kickoffAt, :homeGoals, :awayGoals, :halftimeHome, :halftimeAway,
                         :fulltimeHome, :fulltimeAway, :extratimeHome, :extratimeAway, :penaltyHome, :penaltyAway,
                         :referee, :venueId, :venueName, :venueCity, :elapsedMinutes, :extraMinutes,
-                        :homeWinner, :awayWinner)
+                        :homeWinner, :awayWinner, :capturedAt)
                 ON CONFLICT (api_football_id) DO UPDATE
                 SET api_round = EXCLUDED.api_round, provider_status = EXCLUDED.provider_status,
                     home_team_id = EXCLUDED.home_team_id, away_team_id = EXCLUDED.away_team_id,
@@ -149,8 +151,10 @@ final class ApiFootballCatalogWriter {
                     venue_api_football_id = EXCLUDED.venue_api_football_id, venue_name = EXCLUDED.venue_name,
                     venue_city = EXCLUDED.venue_city, elapsed_minutes = EXCLUDED.elapsed_minutes,
                     extra_minutes = EXCLUDED.extra_minutes, home_winner = EXCLUDED.home_winner,
-                    away_winner = EXCLUDED.away_winner
+                    away_winner = EXCLUDED.away_winner, provider_observed_at = EXCLUDED.provider_observed_at
                 WHERE stored.season_id = EXCLUDED.season_id
+                    AND (stored.provider_observed_at IS NULL
+                         OR stored.provider_observed_at <= EXCLUDED.provider_observed_at)
                 """)
                 .param("id", UUID.randomUUID())
                 .param("seasonId", seasonId)
@@ -178,8 +182,13 @@ final class ApiFootballCatalogWriter {
                 .param("extraMinutes", match.extraMinutes(), Types.INTEGER)
                 .param("homeWinner", match.homeWinner(), Types.BOOLEAN)
                 .param("awayWinner", match.awayWinner(), Types.BOOLEAN)
+                .param("capturedAt", offset(capturedAt))
                 .update();
-        if (written != 1) {
+        if (written != 1 && !jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM lmuml.matches
+                    WHERE api_football_id = :providerId AND season_id = :seasonId)
+                """).param("providerId", match.providerId()).param("seasonId", seasonId)
+                .query(Boolean.class).single()) {
             throw new IllegalStateException("An existing provider fixture cannot be reassigned to another season.");
         }
     }

@@ -66,12 +66,14 @@ class ApiFootballProbeTest {
             """);
     private static final String LINEUPS = envelope("fixtures/lineups", """
             [
-              {"team":{"id":202},"coach":{"name":"  Simone Inzaghi  "},"formation":" 3-5-2 ",
+              {"team":{"id":202},"coach":{"id":801,"name":"  Simone Inzaghi  ",
+                "photo":"https://media.api-sports.io/football/coachs/801.png"},"formation":" 3-5-2 ",
                "startXI":[{"player":{"id":20,"name":"Defender","number":31,"pos":"D","grid":"2:1"}},
                           {"player":{"id":21,"name":" Yann Sommer ","number":1,"pos":"G","grid":"1:1"}}],
                "substitutes":[{"player":{"id":-1,"name":"  Coach\\t's Pick  ","pos":"future","grid":"2:0"}},
                               {"player":{"name":"  "}}]},
-              {"team":{"id":201},"startXI":[{"player":{"id":31,"name":"Désiré Doué","number":14,"pos":"F","grid":"3:2"}}]}
+              {"team":{"id":201},"coach":{"id":802,"name":"Luis Enrique","photo":"https://example.org/802.png"},
+               "startXI":[{"player":{"id":31,"name":"Désiré Doué","number":14,"pos":"F","grid":"3:2"}}]}
             ]
             """).replace("\"errors\"", "\"parameters\":{\"fixture\":\"7001\"},\"errors\"");
     private static final String PLAYERS = envelope("fixtures/players", """
@@ -122,6 +124,9 @@ class ApiFootballProbeTest {
                 case "/fixtures/events" -> eventsBody.getBytes(StandardCharsets.UTF_8);
                 case "/fixtures/lineups" -> LINEUPS.getBytes(StandardCharsets.UTF_8);
                 case "/fixtures/players" -> PLAYERS.getBytes(StandardCharsets.UTF_8);
+                case "/players/topscorers", "/players/topassists", "/players/topyellowcards", "/players/topredcards" ->
+                        TestPlayerLeaderboard.response(path.substring(1), 9001, 2026, 1)
+                                .getBytes(StandardCharsets.UTF_8);
                 default -> fixturesBody.getBytes(StandardCharsets.UTF_8);
             };
             exchange.sendResponseHeaders(200, body.length);
@@ -146,6 +151,32 @@ class ApiFootballProbeTest {
         assertThat(snapshot.endpoint()).isEqualTo(ApiFootballSnapshot.Endpoint.STANDINGS);
         assertThat(snapshot.leagueId()).isEqualTo(9001);
         assertThat(snapshot.season()).isEqualTo(2026);
+    }
+
+    @Test
+    void capturesAndDecodesAllFourLeaderboardsInProviderOrder() throws Exception {
+        var directory = probe(() -> {}).capturePlayerLeaderboards(9001, 2026);
+        assertThat(calls).containsExactly("/players/topscorers", "/players/topassists",
+                "/players/topyellowcards", "/players/topredcards");
+
+        var samples = new ApiFootballSampleReader(JsonMapper.builder().build()).readPlayerLeaderboards(directory);
+        assertThat(samples).extracting(sample -> sample.rows().getFirst().value()).containsExactly(3, 2, 1, 0);
+        assertThat(samples).allSatisfy(sample -> {
+            var row = sample.rows().getFirst();
+            assertThat(row.rank()).isEqualTo(1);
+            assertThat(row.teamId()).isEqualTo(201);
+            assertThat(row.appearances()).isEqualTo(1);
+        });
+        assertThat(directory.resolve("players-topscorers.metadata.json")).isRegularFile();
+    }
+
+    @Test
+    void preservesCapturedLeaderboardsWhenReportedQuotaIsExhausted() throws Exception {
+        remaining = "0";
+        var directory = probe(() -> {}).capturePlayerLeaderboards(9001, 2026);
+        assertThat(calls).containsExactly("/players/topscorers");
+        assertThat(new ApiFootballSampleReader(JsonMapper.builder().build()).readPlayerLeaderboards(directory))
+                .hasSize(1);
     }
 
     @Test
@@ -282,11 +313,12 @@ class ApiFootballProbeTest {
                     var sample = new ApiFootballSampleReader(json).readFixtureLineups(directory);
                     assertThat(sample.fixtureId()).isEqualTo(7001);
                     assertThat(sample.teams()).containsExactly(
-                            new TeamLineup(202L, "3-5-2", "Simone Inzaghi", List.of(
+                            new TeamLineup(202L, "3-5-2", "Simone Inzaghi", 801L,
+                                    "https://media.api-sports.io/football/coachs/801.png", List.of(
                                     new Player("Defender", 31, MatchLineupPosition.DEFENDER, 2, 1, 20L),
                                     new Player("Yann Sommer", 1, MatchLineupPosition.GOALKEEPER, 1, 1, 21L)),
                                     List.of(new Player("Coach's Pick", null, MatchLineupPosition.UNKNOWN, null, null, null))),
-                            new TeamLineup(201L, null, null, List.of(
+                            new TeamLineup(201L, null, "Luis Enrique", 802L, null, List.of(
                                     new Player("Désiré Doué", 14, MatchLineupPosition.FORWARD, 3, 2, 31L)), List.of()));
                 });
     }

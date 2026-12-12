@@ -22,6 +22,7 @@ class ApiFootballImportConfiguration {
     ApplicationRunner apiFootballImport(DataSource dataSource, PlatformTransactionManager transactions, JsonMapper json,
             @Value("${lmuml.api-football.import.directory}") String directory,
             @Value("${lmuml.api-football.import.standings:false}") boolean standings,
+            @Value("${lmuml.api-football.import.leaderboards:false}") boolean leaderboards,
             @Value("${lmuml.api-football.import.fixture-events:false}") boolean fixtureEvents,
             @Value("${lmuml.api-football.import.fixture-lineups:false}") boolean fixtureLineups,
             @Value("${lmuml.api-football.import.fixture-players:false}") boolean fixturePlayers,
@@ -32,7 +33,7 @@ class ApiFootballImportConfiguration {
             try {
                 int selectedModes = (standings ? 1 : 0) + (fixtureEvents ? 1 : 0)
                         + (fixtureLineups ? 1 : 0) + (fixturePlayers ? 1 : 0) + (fixtureStatistics ? 1 : 0)
-                        + (fixtureDetails ? 1 : 0);
+                        + (fixtureDetails ? 1 : 0) + (leaderboards ? 1 : 0);
                 if (selectedModes > 1) {
                     throw new IllegalArgumentException("Select only one API-Football import mode.");
                 }
@@ -41,6 +42,10 @@ class ApiFootballImportConfiguration {
                 }
                 var attemptAt = autoDetailsAt.isEmpty() ? null : Instant.parse(autoDetailsAt);
                 var reader = new ApiFootballSampleReader(json);
+                if (leaderboards) {
+                    importPlayerLeaderboards(dataSource, transactions, json, reader, Path.of(directory));
+                    return;
+                }
                 if (fixtureDetails) {
                     var samples = reader.readFixtureDetailsBatch(Path.of(directory));
                     var imported = new ApiFootballFixtureDetailsImporter(dataSource, transactions).importBatch(samples);
@@ -96,6 +101,21 @@ class ApiFootballImportConfiguration {
                         + "). Check sample scope, freshness, validation and database permissions; partial writes are rolled back.");
             }
         };
+    }
+
+    private static void importPlayerLeaderboards(DataSource source, PlatformTransactionManager transactions,
+            JsonMapper json, ApiFootballSampleReader reader, Path directory) {
+        var importer = new ApiFootballPlayerLeaderboardImporter(source, transactions, json);
+        for (var sample : reader.readPlayerLeaderboards(directory)) {
+            switch (importer.importSample(sample)) {
+                case IMPORTED -> System.out.printf("Import committed: %s (%d player leaderboard rows).%n",
+                        sample.category(), sample.rows().size());
+                case NO_DATA -> System.out.printf("Player leaderboard %s is empty. The previous data was retained.%n",
+                        sample.category());
+                case INCONSISTENT -> System.err.printf("Player leaderboard %s conflicts with the match catalog. "
+                        + "The previous data was retained.%n", sample.category());
+            }
+        }
     }
 
     private static void writeAutomaticDetailsPlan(DataSource dataSource, JsonMapper json, Path directory,
