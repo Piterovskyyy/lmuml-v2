@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
@@ -59,18 +60,18 @@ final class PlayerPredictionsController {
     @PostMapping(path = "/withdrawals", consumes = MediaType.APPLICATION_JSON_VALUE)
     WithdrawBatchResult withdrawBatch(@AuthenticationPrincipal PlayerPrincipal player, @PathVariable UUID roundId,
             @RequestBody JsonNode body) {
-        JsonNode matchIds = body.path("matchIds");
-        if (!matchIds.isArray() || matchIds.isEmpty() || matchIds.size() > MAX_BATCH_SIZE) {
+        JsonNode values = body.path("withdrawals");
+        if (!values.isArray() || values.isEmpty() || values.size() > MAX_BATCH_SIZE) {
             throw requestError(HttpStatus.BAD_REQUEST, "Wskaż od 1 do %d meczów.".formatted(MAX_BATCH_SIZE));
         }
         var unique = new HashSet<UUID>();
-        var matches = new ArrayList<UUID>(matchIds.size());
-        for (JsonNode value : matchIds) {
-            UUID id = matchId(value);
+        var matches = new ArrayList<Withdrawal>(values.size());
+        for (JsonNode value : values) {
+            UUID id = matchId(value.path("matchId"));
             if (!unique.add(id)) {
                 throw requestError(HttpStatus.BAD_REQUEST, "Wskaż każdy mecz tylko raz.");
             }
-            matches.add(id);
+            matches.add(new Withdrawal(id, revision(value.path("expectedRevision"))));
         }
         return store.withdrawBatch(player.id(), roundId, matches)
                 .orElseThrow(PlayerPredictionsController::roundNotFound);
@@ -78,8 +79,9 @@ final class PlayerPredictionsController {
 
     @DeleteMapping("/{matchId}")
     WithdrawResult withdraw(@AuthenticationPrincipal PlayerPrincipal player, @PathVariable UUID roundId,
-            @PathVariable UUID matchId) {
-        return store.withdraw(player.id(), roundId, matchId).orElseThrow(PlayerPredictionsController::roundNotFound);
+            @PathVariable UUID matchId, @RequestParam UUID expectedRevision) {
+        return store.withdraw(player.id(), roundId, new Withdrawal(matchId, expectedRevision))
+                .orElseThrow(PlayerPredictionsController::roundNotFound);
     }
 
     private static List<SubmittedPrediction> parsePredictions(JsonNode values) {
@@ -100,7 +102,9 @@ final class PlayerPredictionsController {
             if (homeTeamId.equals(awayTeamId)) {
                 throw requestError(HttpStatus.BAD_REQUEST, "Wskaż dwie różne drużyny.");
             }
-            predictions.add(new SubmittedPrediction(id, homeTeamId, awayTeamId, homeGoals, awayGoals));
+            JsonNode expected = value.path("expectedRevision");
+            predictions.add(new SubmittedPrediction(id, homeTeamId, awayTeamId, homeGoals, awayGoals,
+                    expected.isNull() ? null : revision(expected)));
         }
         return predictions;
     }
@@ -111,6 +115,10 @@ final class PlayerPredictionsController {
 
     private static UUID teamId(JsonNode value) {
         return identifier(value, "Podaj poprawne identyfikatory obu drużyn.");
+    }
+
+    private static UUID revision(JsonNode value) {
+        return identifier(value, "Odśwież typy, aby uzyskać aktualną wersję zapisu.");
     }
 
     private static UUID identifier(JsonNode value, String message) {

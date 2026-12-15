@@ -35,6 +35,12 @@ const player = {
   email: "kibic@example.test",
 };
 const serverNow = "2025-04-29T18:00:00Z";
+const originalRevision = "80000000-0000-0000-0000-000000000001";
+const newRevision = "80000000-0000-0000-0000-000000000002";
+
+function withdrawalPath(matchId: string, revision = originalRevision) {
+  return `${predictionsPath}/${matchId}?expectedRevision=${revision}`;
+}
 
 function fixture(index: number, kickoffAt: string, name: string): FootballMatch {
   const empty = { home: null, away: null };
@@ -258,7 +264,15 @@ it("shows round preview summaries on editable cards without loading a preview fo
     }
     if (path === apiPath) return Response.json(response);
     return Response.json({
-      predictions: [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1, points: null }],
+      predictions: [
+        {
+          matchId: bayern.id,
+          homeGoals: 2,
+          awayGoals: 1,
+          points: null,
+          revision: originalRevision,
+        },
+      ],
       serverNow,
     });
   });
@@ -437,6 +451,7 @@ it("shows next-goal scenarios for a live pick with a matching score snapshot", a
           homeGoals: 2,
           awayGoals: 1,
           points: null,
+          revision: originalRevision,
           provisionalPoints: 10,
           nextGoal: { homeGoals: 2, awayGoals: 1, homePoints: 9, awayPoints: 4 },
         })),
@@ -491,7 +506,13 @@ it("refreshes after kickoff once a pending save finishes and preserves a newer d
         const first = ++predictionReads === 1;
         return Response.json({
           predictions: [
-            { matchId: barcelona.id, homeGoals: first ? 1 : 2, awayGoals: 0, points: null },
+            {
+              matchId: barcelona.id,
+              homeGoals: first ? 1 : 2,
+              awayGoals: 0,
+              points: null,
+              revision: originalRevision,
+            },
           ],
           outcomeCounts: first ? [] : [{ matchId: bayern.id, home: 1, draw: 0, away: 0 }],
           serverNow: first ? beforeKickoff : afterKickoff,
@@ -513,7 +534,7 @@ it("refreshes after kickoff once a pending save finishes and preserves a newer d
   await act(async () => {
     finishSave(
       Response.json({
-        saved: [{ matchId: barcelona.id, homeGoals: 2, awayGoals: 0 }],
+        saved: [{ matchId: barcelona.id, homeGoals: 2, awayGoals: 0, revision: newRevision }],
         rejected: [],
         serverNow: afterKickoff,
       }),
@@ -592,8 +613,8 @@ it("cancels the pending kickoff refresh when the player switches rounds", async 
 it("overwrites ready changes in one request and preserves a newer draft and the previous locked score", async () => {
   const [bayern, barcelona] = editableRounds().rounds[1].matches;
   const previous = [
-    { matchId: bayern.id, homeGoals: 2, awayGoals: 1, points: null },
-    { matchId: barcelona.id, homeGoals: 1, awayGoals: 0, points: null },
+    { matchId: bayern.id, homeGoals: 2, awayGoals: 1, points: null, revision: originalRevision },
+    { matchId: barcelona.id, homeGoals: 1, awayGoals: 0, points: null, revision: originalRevision },
   ];
   let completeSave!: (response: Response) => void;
   const response = new Promise<Response>((resolve) => {
@@ -635,6 +656,7 @@ it("overwrites ready changes in one request and preserves a newer draft and the 
             matchId: bayern.id,
             homeGoals: 3,
             awayGoals: 1,
+            expectedRevision: originalRevision,
             homeTeamId: bayern.homeTeam.id,
             awayTeamId: bayern.awayTeam.id,
           },
@@ -642,6 +664,7 @@ it("overwrites ready changes in one request and preserves a newer draft and the 
             matchId: barcelona.id,
             homeGoals: 2,
             awayGoals: 0,
+            expectedRevision: originalRevision,
             homeTeamId: barcelona.homeTeam.id,
             awayTeamId: barcelona.awayTeam.id,
           },
@@ -652,7 +675,7 @@ it("overwrites ready changes in one request and preserves a newer draft and the 
   fireEvent.change(bayernGoals, { target: { value: "4" } });
   completeSave(
     Response.json({
-      saved: [{ matchId: bayern.id, homeGoals: 3, awayGoals: 1 }],
+      saved: [{ matchId: bayern.id, homeGoals: 3, awayGoals: 1, revision: newRevision }],
       rejected: [{ matchId: barcelona.id, reason: "LOCKED" }],
       serverNow,
     }),
@@ -664,6 +687,8 @@ it("overwrites ready changes in one request and preserves a newer draft and the 
   expect(locked.queryByRole("textbox")).not.toBeInTheDocument();
   expect(locked.getByText("1 : 0")).toBeInTheDocument();
   expect(locked.getByText("Mecz został zamknięty przed zapisaniem zmian.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Zapisz typy" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Potwierdź swój szkic" }));
   expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toBeEnabled();
 });
 
@@ -682,6 +707,7 @@ it("refreshes a corrected matchup, keeps the old pick visible and requires a new
     homeGoals: 2,
     awayGoals: 1,
     points: null,
+    revision: originalRevision,
     homeTeamId: bayern.homeTeam.id,
     awayTeamId: bayern.awayTeam.id,
   };
@@ -693,7 +719,7 @@ it("refreshes a corrected matchup, keeps the old pick visible and requires a new
     if (options?.method === "POST") {
       if (changed)
         return Response.json({
-          saved: [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1 }],
+          saved: [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1, revision: newRevision }],
           rejected: [],
           serverNow,
         });
@@ -742,6 +768,7 @@ it("refreshes a corrected matchup, keeps the old pick visible and requires a new
             matchId: newMatch.id,
             homeGoals: 2,
             awayGoals: 1,
+            expectedRevision: originalRevision,
             homeTeamId: newMatch.homeTeam.id,
             awayTeamId: newMatch.awayTeam.id,
           },
@@ -767,7 +794,15 @@ it("reloads the stored scores after a lost save response and keeps a newer edit"
         });
       }
       return Response.json({
-        predictions: [{ matchId: bayern.id, homeGoals: storedGoals, awayGoals: 1, points: null }],
+        predictions: [
+          {
+            matchId: bayern.id,
+            homeGoals: storedGoals,
+            awayGoals: 1,
+            points: null,
+            revision: storedGoals === 2 ? originalRevision : newRevision,
+          },
+        ],
         serverNow,
       });
     }
@@ -782,9 +817,8 @@ it("reloads the stored scores after a lost save response and keeps a newer edit"
   fireEvent.change(goals, { target: { value: "2" } });
   loseSaveResponse();
 
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toBeEnabled(),
-  );
+  expect(await screen.findByText(/Aktualny zapis: 3 : 1/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Zapisz typy" })).toBeDisabled();
   expect(screen.getByRole("textbox", { name: /Gole: Bayern/ })).toHaveValue("2");
   expect(
     fetchMock.mock.calls.filter(([path, options]) => path === predictionsPath && !options?.method),
@@ -793,7 +827,7 @@ it("reloads the stored scores after a lost save response and keeps a newer edit"
 
 it("confirms withdrawal before deleting a saved score and preserves another match's draft", async () => {
   const [bayern] = editableRounds().rounds[1].matches;
-  const withdrawPath = predictionsPath + "/" + bayern.id;
+  const withdrawPath = withdrawalPath(bayern.id);
   let finishWithdrawal!: (response: Response) => void;
   const withdrawal = new Promise<Response>((resolve) => {
     finishWithdrawal = resolve;
@@ -804,7 +838,15 @@ it("confirms withdrawal before deleting a saved score and preserves another matc
     }
     if (path === predictionsPath) {
       return Response.json({
-        predictions: [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1, points: null }],
+        predictions: [
+          {
+            matchId: bayern.id,
+            homeGoals: 2,
+            awayGoals: 1,
+            points: null,
+            revision: originalRevision,
+          },
+        ],
         serverNow,
       });
     }
@@ -850,6 +892,100 @@ it("confirms withdrawal before deleting a saved score and preserves another matc
   await waitFor(() => expect(goals).toHaveFocus());
 });
 
+it("keeps a conflicted draft until the player reviews the new stored score", async () => {
+  const [bayern] = editableRounds().rounds[1].matches;
+  let firstWrite = true;
+  const fetchMock = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path === sessionPath) {
+      return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+    }
+    if (path !== predictionsPath) return Response.json(editableRounds());
+    if (options?.method !== "POST") {
+      return Response.json({
+        predictions: [
+          {
+            matchId: bayern.id,
+            homeGoals: firstWrite ? 2 : 4,
+            awayGoals: 1,
+            points: null,
+            revision: firstWrite ? originalRevision : newRevision,
+          },
+        ],
+        serverNow,
+      });
+    }
+    if (firstWrite) {
+      firstWrite = false;
+      return Response.json({
+        saved: [],
+        rejected: [{ matchId: bayern.id, reason: "PREDICTION_CHANGED" }],
+        serverNow,
+      });
+    }
+    return Response.json({
+      saved: [{ matchId: bayern.id, homeGoals: 3, awayGoals: 1, revision: crypto.randomUUID() }],
+      rejected: [],
+      serverNow,
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+
+  const goals = await screen.findByRole("textbox", { name: /Gole: Bayern/ });
+  fireEvent.change(goals, { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  expect(await screen.findByText(/Aktualny zapis: 4 : 1/)).toBeInTheDocument();
+  expect(goals).toHaveValue("3");
+  expect(screen.getByRole("button", { name: "Zapisz typy" })).toBeDisabled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Potwierdź swój szkic" }));
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  expect(await screen.findByText("Zapisane typy: 1.")).toBeInTheDocument();
+  const writes = fetchMock.mock.calls.filter(([, options]) => options?.method === "POST");
+  expect(
+    writes.map(([, options]) => JSON.parse(String(options?.body)).predictions[0].expectedRevision),
+  ).toEqual([originalRevision, newRevision]);
+});
+
+it("refreshes the saved score when withdrawal conflicts with another session", async () => {
+  const [bayern] = editableRounds().rounds[1].matches;
+  let conflicted = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === sessionPath) {
+        return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+      }
+      if (path === withdrawalPath(bayern.id)) {
+        conflicted = true;
+        return Response.json({ status: "PREDICTION_CHANGED", serverNow });
+      }
+      if (path === predictionsPath) {
+        return Response.json({
+          predictions: [
+            {
+              matchId: bayern.id,
+              homeGoals: conflicted ? 4 : 2,
+              awayGoals: 1,
+              points: null,
+              revision: conflicted ? newRevision : originalRevision,
+            },
+          ],
+          serverNow,
+        });
+      }
+      return Response.json(editableRounds());
+    }),
+  );
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Wycofaj typ" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Wycofaj typ" }));
+  expect(await screen.findByText(/Sprawdź aktualny zapis przed wycofaniem/)).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: /Gole: Bayern/ })).toHaveValue("4");
+  expect(screen.getByRole("button", { name: "Wycofaj typ" })).toBeEnabled();
+});
+
 it("keeps the saved score when the server closes a match before withdrawal", async () => {
   const [bayern] = editableRounds().rounds[1].matches;
   vi.stubGlobal(
@@ -860,11 +996,19 @@ it("keeps the saved score when the server closes a match before withdrawal", asy
       }
       if (path === predictionsPath) {
         return Response.json({
-          predictions: [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1, points: null }],
+          predictions: [
+            {
+              matchId: bayern.id,
+              homeGoals: 2,
+              awayGoals: 1,
+              points: null,
+              revision: originalRevision,
+            },
+          ],
           serverNow,
         });
       }
-      return path === predictionsPath + "/" + bayern.id
+      return path === withdrawalPath(bayern.id)
         ? Response.json({ status: "LOCKED", serverNow: bayern.kickoffAt })
         : Response.json(editableRounds());
     }),
@@ -893,12 +1037,20 @@ it("re-reads the saved score after a lost withdrawal response and keeps a draft 
         reads += 1;
         return Response.json({
           predictions: stored
-            ? [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1, points: null }]
+            ? [
+                {
+                  matchId: bayern.id,
+                  homeGoals: 2,
+                  awayGoals: 1,
+                  points: null,
+                  revision: originalRevision,
+                },
+              ]
             : [],
           serverNow,
         });
       }
-      if (path === predictionsPath + "/" + bayern.id) {
+      if (path === withdrawalPath(bayern.id)) {
         stored = false;
         throw new TypeError("Connection lost");
       }
@@ -939,7 +1091,15 @@ it("hides the previous player's scores while checking the session on return", as
         return Response.json({
           predictions: playerChanged
             ? []
-            : [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1, points: null }],
+            : [
+                {
+                  matchId: bayern.id,
+                  homeGoals: 2,
+                  awayGoals: 1,
+                  points: null,
+                  revision: originalRevision,
+                },
+              ],
           serverNow,
         });
       }
@@ -983,10 +1143,34 @@ it("shows points and pending results only for saved predictions", async () => {
       if (path === predictionsPath) {
         return Response.json({
           predictions: [
-            { matchId: bayern.id, homeGoals: 0, awayGoals: 4, points: 0 },
-            { matchId: barcelona.id, homeGoals: 0, awayGoals: 7, points: -3 },
-            { matchId: milan.id, homeGoals: 1, awayGoals: 0, points: null },
-            { matchId: chelsea.id, homeGoals: 2, awayGoals: 1, points: 10 },
+            {
+              matchId: bayern.id,
+              homeGoals: 0,
+              awayGoals: 4,
+              points: 0,
+              revision: originalRevision,
+            },
+            {
+              matchId: barcelona.id,
+              homeGoals: 0,
+              awayGoals: 7,
+              points: -3,
+              revision: originalRevision,
+            },
+            {
+              matchId: milan.id,
+              homeGoals: 1,
+              awayGoals: 0,
+              points: null,
+              revision: originalRevision,
+            },
+            {
+              matchId: chelsea.id,
+              homeGoals: 2,
+              awayGoals: 1,
+              points: 10,
+              revision: originalRevision,
+            },
           ],
           serverNow: "2025-05-01T18:00:00Z",
         });

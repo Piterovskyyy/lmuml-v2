@@ -8,6 +8,7 @@ const storedRoundDrafts = z.record(
   z.object({
     homeTeamId: z.guid(),
     awayTeamId: z.guid(),
+    expectedRevision: z.guid().nullable().optional(),
     score: z.object({ home: draftGoals, away: draftGoals }),
   }),
 );

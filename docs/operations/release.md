@@ -34,3 +34,5 @@ Publishing ends at the registry and manifest. Deployment is a separate operation
 An image rollback can restore the previous backend and frontend when that backend supports the current database schema. Applied Flyway migrations and player writes remain in place. Rehearse schema compatibility and database recovery separately before relying on either procedure.
 
 V26 requires the matching backend and frontend for prediction writes. The updated client submits both team IDs, and the backend persists them with the pick. Treat a rollback to a pre-V26 writer as a database recovery scenario and account for predictions recorded after migration.
+
+For V48, pause prediction writes and catalog workers during the rollout. Apply Flyway, replace the backend and workers, then serve the matching frontend before resuming writes. A pre-V48 backend can update a prediction without advancing its revision. Old browser tabs must reload to use the new write contract.

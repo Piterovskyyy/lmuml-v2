@@ -10,6 +10,10 @@ export const predictionCopy = {
   noPick: "Brak typu",
   matchUnavailable: "Mecz nie należy już do tej rundy.",
   participantsChanged: "Zmieniono drużyny w tym meczu. Typ wymaga ponownego wpisania.",
+  reviewDraft: "Sprawdź aktualny zapis przed wysłaniem szkicu.",
+  reviewSavedScore: (home: number, away: number) => `Aktualny zapis: ${home} : ${away}.`,
+  reviewNoSavedScore: "Obecnie brak zapisanego typu.",
+  confirmDraft: "Potwierdź swój szkic",
   previousPick: (home: number, away: number) =>
     `Poprzedni typ dla wcześniejszych drużyn to ${home} : ${away}.`,
   previousPickClosed: "Poprzedni typ dotyczył innej pary drużyn i nie został rozliczony.",
@@ -41,6 +45,7 @@ export function formatPredictionFeedback(feedback: PredictionFeedback): string {
       return [
         feedback.saved > 0 ? `Zapisane typy: ${feedback.saved}.` : "",
         feedback.rejected > 0 ? `Odrzucone typy: ${feedback.rejected}.` : "",
+        feedback.conflicts > 0 ? "Typy zmieniły się w innej sesji. Sprawdź aktualne zapisy." : "",
       ]
         .filter(Boolean)
         .join(" ");
@@ -49,12 +54,18 @@ export function formatPredictionFeedback(feedback: PredictionFeedback): string {
     case "batch-withdrawn":
       return (
         `Wycofane typy: ${feedback.withdrawn}.` +
-        (feedback.missed > 0 ? ` Typy pozostawione bez zmian: ${feedback.missed}.` : "")
+        (feedback.missed > 0 ? ` Typy pozostawione bez zmian: ${feedback.missed}.` : "") +
+        (feedback.conflicts > 0 ? " Typy zmieniły się w innej sesji. Sprawdź aktualne zapisy." : "")
       );
     case "withdrawal-rejected":
-      return feedback.reason === PredictionWriteStatus.Locked
-        ? "Typowanie jest już zamknięte. Zapisany typ obowiązuje."
-        : predictionCopy.matchUnavailable;
+      switch (feedback.reason) {
+        case PredictionWriteStatus.Locked:
+          return "Typowanie jest już zamknięte. Zapisany typ obowiązuje.";
+        case PredictionWriteStatus.NotInRound:
+          return predictionCopy.matchUnavailable;
+        case PredictionWriteStatus.PredictionChanged:
+          return "Typ zmienił się w innej sesji. Sprawdź aktualny zapis przed wycofaniem.";
+      }
     case "session-refresh":
       return "Sesja wymagała odświeżenia. Sprawdź typy przed ponownym zapisem.";
     case "write-unconfirmed":

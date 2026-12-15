@@ -18,6 +18,7 @@ import {
   type MatchPredictionOutcome,
   type PredictionParticipants,
   type PredictionRejection,
+  type PredictionWithdrawal,
   type ScoredPlayerPrediction,
   type SubmittedPrediction,
 } from "../api/player-predictions";
@@ -32,7 +33,7 @@ type SavedPrediction = PredictionScore &
   Partial<PredictionParticipants> &
   Pick<
     ScoredPlayerPrediction,
-    "points" | "provisionalPoints" | "requiresConfirmation" | "nextGoal"
+    "points" | "provisionalPoints" | "requiresConfirmation" | "nextGoal" | "revision"
   >;
 type RoundEditor = {
   saved: Record<string, SavedPrediction>;
@@ -117,7 +118,7 @@ export function useRoundPredictions(
   refreshFixtures: () => void,
 ) {
   const [editors, setEditors] = useState<Record<string, RoundEditor>>({});
-  const [kickoffRefresh, setKickoffRefresh] = useState(0);
+  const [readRequest, setReadRequest] = useState(0);
   const pendingWrites = useRef(new Set<string>());
   const savedVersions = useRef(new Map<string, number>());
   const checkedFixtures = useRef(new Map<string, readonly FootballMatch[]>());
@@ -194,7 +195,7 @@ export function useRoundPredictions(
         }));
       });
     return () => controller.abort();
-  }, [active, kickoffRefresh, matches, otherEditorWriting, readDrafts, roundId, updateDrafts]);
+  }, [active, readRequest, matches, otherEditorWriting, readDrafts, roundId, updateDrafts]);
 
   useEffect(() => {
     if (!active || outcomesCheckedAt === null || loading || loadError || saving) return;
@@ -202,7 +203,7 @@ export function useRoundPredictions(
     const revealedSinceRead = matches.some(
       (match) => canRevealPrediction(match, now) && !canRevealPrediction(match, outcomesCheckedAt),
     );
-    if (revealedSinceRead) setKickoffRefresh((previous) => previous + 1);
+    if (revealedSinceRead) setReadRequest((previous) => previous + 1);
   }, [active, loading, loadError, matches, now, outcomesCheckedAt, roundId, saving]);
 
   function updateDraft(match: FootballMatch, draft: PredictionDraft) {
@@ -217,7 +218,15 @@ export function useRoundPredictions(
       ) {
         delete next[matchId];
       } else {
-        next[matchId] = { score: draft, ...predictionParticipants(match) };
+        const existing = current[matchId];
+        next[matchId] = {
+          score: draft,
+          ...predictionParticipants(match),
+          expectedRevision:
+            existing && matchesParticipants(existing, match)
+              ? existing.expectedRevision
+              : (editor.saved[matchId]?.revision ?? null),
+        };
       }
       return next;
     });
@@ -227,6 +236,23 @@ export function useRoundPredictions(
         ? { ...previous, [roundId]: { ...current, feedback: undefined } }
         : previous;
     });
+  }
+
+  function confirmDraft(match: FootballMatch) {
+    if (!active || editor.loading || editor.loadError || draftStore.isWriting()) return;
+    const displayed = drafts[match.id];
+    if (!displayed || !matchesParticipants(displayed, match)) return;
+    updateDrafts((current) =>
+      current[match.id] === displayed
+        ? {
+            ...current,
+            [match.id]: {
+              ...displayed,
+              expectedRevision: editor.saved[match.id]?.revision ?? null,
+            },
+          }
+        : current,
+    );
   }
 
   function beginWrite(withdrawing: string | null = null) {
@@ -290,6 +316,9 @@ export function useRoundPredictions(
       const result = await savePlayerPredictions(roundId, csrfToken, predictions);
       const clock = serverClock(result.serverNow);
       const submitted = new Map(predictions.map((prediction) => [prediction.matchId, prediction]));
+      const conflicts = result.rejected.filter(
+        ({ reason }) => reason === PredictionWriteStatus.PredictionChanged,
+      ).length;
       const saved = savedScores(
         result.saved.map((prediction) => {
           const participants = submitted.get(prediction.matchId);
@@ -306,6 +335,7 @@ export function useRoundPredictions(
         const current = previous[roundId];
         const rejected = { ...current.rejected };
         for (const { matchId, reason } of result.rejected) {
+          if (reason === PredictionWriteStatus.PredictionChanged) continue;
           const match = matches.find(({ id }) => id === matchId);
           if (match)
             rejected[matchId] = {
@@ -321,13 +351,14 @@ export function useRoundPredictions(
             saved: { ...current.saved, ...saved },
             rejected,
             clock,
-            loading: false,
+            loading: conflicts > 0,
             loadError: false,
             saving: false,
             feedback: {
               kind: "saved",
               saved: result.saved.length,
               rejected: result.rejected.length,
+              conflicts,
             },
           },
         };
@@ -353,6 +384,7 @@ export function useRoundPredictions(
       ) {
         refreshFixtures();
       }
+      if (conflicts > 0) setReadRequest((previous) => previous + 1);
     } catch (error) {
       refreshAfterUnknownWrite(error, "save");
     } finally {
@@ -361,26 +393,26 @@ export function useRoundPredictions(
     }
   }
 
-  async function withdraw(match: FootballMatch) {
-    await submitWithdrawal([match], false);
-  }
-
-  async function withdrawMany(selected: readonly FootballMatch[]) {
-    await submitWithdrawal(selected, true);
-  }
-
-  async function submitWithdrawal(selected: readonly FootballMatch[], batch: boolean) {
-    const savedMatches = selected.filter((match) => currentSaved(editor.saved[match.id], match));
-    const first = savedMatches[0];
-    if (!first || !beginWrite(first.id)) return;
+  async function submitWithdrawal(selected: PredictionWithdrawal[], batch: boolean) {
+    const first = selected[0];
+    if (!first || !beginWrite(first.matchId)) return;
     try {
-      const matchById = new Map(savedMatches.map((match) => [match.id, match]));
+      const matchById = new Map(matches.map((match) => [match.id, match]));
+      const expectedRevisions = new Map(
+        selected.map((item) => [item.matchId, item.expectedRevision]),
+      );
       const response = batch
-        ? await withdrawPlayerPredictions(roundId, [...matchById.keys()], csrfToken)
-        : await withdrawPlayerPrediction(roundId, first.id, csrfToken).then(
-            ({ status, serverNow }) => ({ results: [{ matchId: first.id, status }], serverNow }),
+        ? await withdrawPlayerPredictions(roundId, selected, csrfToken)
+        : await withdrawPlayerPrediction(roundId, first, csrfToken).then(
+            ({ status, serverNow }) => ({
+              results: [{ matchId: first.matchId, status }],
+              serverNow,
+            }),
           );
       const { results, serverNow } = response;
+      const conflicts = results.filter(
+        ({ status }) => status === PredictionWriteStatus.PredictionChanged,
+      ).length;
       const clock = serverClock(serverNow);
       savedVersions.current.set(roundId, (savedVersions.current.get(roundId) ?? 0) + 1);
       setEditors((previous) => {
@@ -393,8 +425,9 @@ export function useRoundPredictions(
             delete saved[matchId];
             delete rejected[matchId];
             withdrawn += 1;
-          } else if (matchById.has(matchId)) {
-            const match = matchById.get(matchId)!;
+          } else {
+            const match = matchById.get(matchId);
+            if (!match || status === PredictionWriteStatus.PredictionChanged) continue;
             rejected[matchId] = {
               reason: status,
               kickoffAt: match.kickoffAt,
@@ -404,7 +437,7 @@ export function useRoundPredictions(
         }
         const status = results[0].status;
         const feedback: PredictionFeedback = batch
-          ? { kind: "batch-withdrawn", withdrawn, missed: results.length - withdrawn }
+          ? { kind: "batch-withdrawn", withdrawn, missed: results.length - withdrawn, conflicts }
           : status === PredictionWriteStatus.Withdrawn
             ? { kind: "withdrawn" }
             : { kind: "withdrawal-rejected", reason: status };
@@ -415,7 +448,7 @@ export function useRoundPredictions(
             saved,
             rejected,
             clock,
-            loading: false,
+            loading: conflicts > 0,
             loadError: false,
             saving: false,
             withdrawing: null,
@@ -433,14 +466,20 @@ export function useRoundPredictions(
             draft &&
             match &&
             matchesParticipants(draft, match) &&
-            !draftChanged(draft.score, editor.saved[matchId])
+            draft.expectedRevision === expectedRevisions.get(matchId)
           ) {
             if (next === current) next = { ...current };
-            delete next[matchId];
+            const saved = editor.saved[matchId];
+            if (saved?.revision === draft.expectedRevision && !draftChanged(draft.score, saved)) {
+              delete next[matchId];
+            } else {
+              next[matchId] = { ...draft, expectedRevision: null };
+            }
           }
         }
         return next;
       });
+      if (conflicts > 0) setReadRequest((previous) => previous + 1);
     } catch (error) {
       refreshAfterUnknownWrite(error, batch ? "batch-withdraw" : "withdraw");
     } finally {
@@ -455,18 +494,22 @@ export function useRoundPredictions(
     entry: (match: FootballMatch) => {
       const stored = editor.saved[match.id];
       const saved = currentSaved(stored, match);
-      const draft = drafts[match.id];
+      const candidate = drafts[match.id];
+      const draft = candidate && matchesParticipants(candidate, match) ? candidate : undefined;
       return {
         saved,
         previous: saved ? undefined : stored,
-        draft: draft && matchesParticipants(draft, match) ? draft.score : draftFromScore(saved),
+        draft: draft?.score ?? draftFromScore(saved),
+        expectedRevision: draft?.expectedRevision,
+        needsReview: Boolean(draft && draft.expectedRevision !== (stored?.revision ?? null)),
       };
     },
     updateDraft,
+    confirmDraft,
     resetDrafts,
     save,
-    withdraw,
-    withdrawMany,
+    withdraw: (selected: PredictionWithdrawal[]) => submitWithdrawal(selected, false),
+    withdrawMany: (selected: PredictionWithdrawal[]) => submitWithdrawal(selected, true),
   };
 }
 

@@ -16,7 +16,10 @@ const outcomeCountSchema = z.object({
 });
 const roundPredictionsSchema = z.object({
   predictions: z.array(
-    scoredPredictionSchema.extend({ nextGoal: nextGoalScenarioSchema.optional() }),
+    scoredPredictionSchema.extend({
+      revision: z.guid(),
+      nextGoal: nextGoalScenarioSchema.optional(),
+    }),
   ),
   outcomeCounts: z.array(outcomeCountSchema).default([]),
   serverNow,
@@ -25,14 +28,16 @@ const withdrawalStatus = z.enum([
   PredictionWriteStatus.Withdrawn,
   PredictionWriteStatus.Locked,
   PredictionWriteStatus.NotInRound,
+  PredictionWriteStatus.PredictionChanged,
 ]);
 const rejectionReason = z.enum([
   PredictionWriteStatus.Locked,
   PredictionWriteStatus.NotInRound,
   PredictionWriteStatus.ParticipantsChanged,
+  PredictionWriteStatus.PredictionChanged,
 ]);
 const savedPredictionsSchema = z.object({
-  saved: z.array(predictionSchema),
+  saved: z.array(predictionSchema.extend({ revision: z.guid() })),
   rejected: z.array(z.object({ matchId: z.guid(), reason: rejectionReason })),
   serverNow,
 });
@@ -47,16 +52,18 @@ const withdrawnPredictionsSchema = z.object({
 
 export type PlayerPrediction = z.infer<typeof predictionSchema>;
 export type PredictionParticipants = { homeTeamId: string; awayTeamId: string };
-export type SubmittedPrediction = PlayerPrediction & PredictionParticipants;
+export type SubmittedPrediction = PlayerPrediction &
+  PredictionParticipants & { expectedRevision: string | null };
+export type PredictionWithdrawal = { matchId: string; expectedRevision: string };
 export type ScoredPlayerPrediction = z.infer<typeof roundPredictionsSchema>["predictions"][number];
 export type MatchPredictionOutcome = z.infer<typeof outcomeCountSchema>;
 export type PredictionRejection = z.infer<typeof savedPredictionsSchema>["rejected"][number];
 
-async function request(roundId: string, options: RequestInit, endpoint?: string) {
+async function request(roundId: string, options: RequestInit, endpoint?: string, query = "") {
   const timeout = AbortSignal.timeout(12_000);
   const endpointPath = endpoint ? "/" + encodeURIComponent(endpoint) : "";
   const response = await fetch(
-    `/api/v1/player/betting-rounds/${encodeURIComponent(roundId)}/predictions${endpointPath}`,
+    `/api/v1/player/betting-rounds/${encodeURIComponent(roundId)}/predictions${endpointPath}${query}`,
     {
       cache: "no-store",
       credentials: "same-origin",
@@ -93,20 +100,21 @@ export async function savePlayerPredictions(
 
 export async function withdrawPlayerPrediction(
   roundId: string,
-  matchId: string,
+  { matchId, expectedRevision }: PredictionWithdrawal,
   csrfToken: string,
 ) {
   const payload = await request(
     roundId,
     { method: "DELETE", headers: { Accept: "application/json", "X-CSRF-TOKEN": csrfToken } },
     matchId,
+    `?${new URLSearchParams({ expectedRevision })}`,
   );
   return withdrawnPredictionSchema.parse(payload);
 }
 
 export async function withdrawPlayerPredictions(
   roundId: string,
-  matchIds: string[],
+  withdrawals: PredictionWithdrawal[],
   csrfToken: string,
 ) {
   const payload = await request(
@@ -118,14 +126,16 @@ export async function withdrawPlayerPredictions(
         "Content-Type": "application/json",
         "X-CSRF-TOKEN": csrfToken,
       },
-      body: JSON.stringify({ matchIds }),
+      body: JSON.stringify({ withdrawals }),
     },
     "withdrawals",
   );
   const response = withdrawnPredictionsSchema.parse(payload);
   if (
-    response.results.length !== matchIds.length ||
-    response.results.some(({ matchId }, index) => matchId !== matchIds[index])
+    response.results.length !== withdrawals.length ||
+    response.results.some(
+      ({ matchId }, index) => matchId.toLowerCase() !== withdrawals[index].matchId.toLowerCase(),
+    )
   ) {
     throw new Error("Unexpected matches in the withdrawal response");
   }

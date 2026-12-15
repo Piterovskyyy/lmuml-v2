@@ -65,8 +65,35 @@ class DatabaseMigrationsIT {
     }
 
     @Test
+    void assignsARevisionWithoutChangingExistingPredictions() {
+        configuredFlyway("classpath:db/migration", "47").migrate();
+        loadFixtures();
+        new ResourceDatabasePopulator(new ClassPathResource("db/fixtures/player-predictions.sql"))
+                .execute(migrator.getDataSource());
+        var player = UUID.randomUUID();
+        migrator.update("""
+                INSERT INTO lmuml.players (id, email, display_name, password_hash)
+                VALUES (?, 'revision-migration@example.test', 'Migration player', repeat('0', 96))
+                """, player);
+        migrator.update("""
+                INSERT INTO lmuml.player_predictions
+                    (player_id, match_id, home_team_id, away_team_id, home_goals, away_goals)
+                SELECT ?, id, home_team_id, away_team_id, 2, 1 FROM lmuml.matches WHERE id = ?
+                """, player, FIRST_MATCH);
+
+        assertThat(flyway.migrate().migrationsExecuted).isOne();
+        var row = runtime.queryForMap("""
+                SELECT home_goals, away_goals, revision FROM lmuml.player_predictions
+                WHERE player_id = ? AND match_id = ?
+                """, player, FIRST_MATCH);
+        assertThat(row.get("revision")).isInstanceOf(UUID.class);
+        assertThat(((Number) row.get("home_goals")).intValue()).isEqualTo(2);
+        assertThat(((Number) row.get("away_goals")).intValue()).isEqualTo(1);
+    }
+
+    @Test
     void createsEmptyTablesAndDoesNotRepeatMigrationOrRemoveExistingData() {
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(47);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(48);
         for (String table : new String[] {"competitions", "seasons", "teams", "matches",
                 "api_football_snapshots", "season_standings", "betting_rounds",
                 "betting_round_groups", "betting_round_matches", "players", "player_predictions", "active_season",
@@ -95,7 +122,7 @@ class DatabaseMigrationsIT {
         assertThat(migrator.queryForObject("SELECT count(*) FROM lmuml.matches", Integer.class)).isEqualTo(3);
         assertThat(migrator.queryForObject(
                 "SELECT count(*) FROM lmuml.flyway_schema_history WHERE version IS NOT NULL AND success",
-                Integer.class)).isEqualTo(47);
+                Integer.class)).isEqualTo(48);
         assertThat(runtime.queryForObject(
                 "SELECT has_table_privilege(current_user, 'lmuml.match_model_forecasts', 'SELECT')",
                 Boolean.class)).isTrue();
@@ -650,7 +677,8 @@ class DatabaseMigrationsIT {
                 "V40__add_football_player_profiles.sql", "V41__add_football_player_trophies.sql",
                 "V42__add_football_player_absences.sql", "V43__add_season_fixture_round_calendars.sql",
                 "V44__add_football_team_squads.sql", "V45__add_match_half_statistics.sql",
-                "V46__add_football_player_season_statistics.sql", "V47__add_match_model_forecasts.sql"}) {
+                "V46__add_football_player_season_statistics.sql", "V47__add_match_model_forecasts.sql",
+                "V48__version_player_predictions.sql"}) {
             try (var input = new ClassPathResource("db/migration/" + name).getInputStream()) {
                 Files.copy(input, changedMigrations.resolve(name));
             }

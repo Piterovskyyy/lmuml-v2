@@ -12,6 +12,8 @@ Przed zamknięciem meczu gracz może zapisać pierwszy typ, zmienić go albo wyc
 
 Gracz może cofnąć niezapisane zmiany rundy albo osobno potwierdzić zbiorcze wycofanie zapisanych typów. Przy wycofaniu backend sprawdza termin każdego meczu w chwili operacji.
 
+Każdy zapisany typ ma identyfikator wersji. Odczyt własnych typów i wynik zapisu zwracają `revision`. Zapis przesyła `expectedRevision` dla każdego meczu lub `null`, jeśli gracz wpisuje pierwszy typ. Wycofanie przesyła wersję pokazaną przy potwierdzeniu. Backend pozostawia nowszy zapis i zwraca `PREDICTION_CHANGED`, jeśli sprawdzana wersja się zmieniła. Wynik pozostałych pozycji paczki jest niezależny. Odczyty publiczne pomijają wersje.
+
 ## Zapis kolejki
 
 Gracz może zapisać dowolny komplet uzupełnionych typów z opublikowanej kolejki. Backend odczytuje jego identyfikator z sesji. PostgreSQL przechowuje jeden wynik dla pary gracz i mecz. W razie blokady pojedynczego spotkania serwer zapisuje pozostałe dopuszczone typy i zwraca informację o odrzuconym meczu.
