@@ -33,6 +33,7 @@ final class RoundBuilder {
     RoundBuilder(RoundStore store, PlatformTransactionManager transactions) {
         this.store = store;
         this.write = new TransactionTemplate(transactions);
+        write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.read = new TransactionTemplate(transactions);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -93,10 +94,18 @@ final class RoundBuilder {
     Round publish(UUID id) {
         return write.execute(transaction -> {
             var round = lockRound(id);
+            if (round.publishedAt() == null) {
+                store.lockSeasonFixtures(round.seasonId());
+            }
             var saved = store.groups(round.seasonId());
             var fixtures = store.fixtures(round.seasonId());
             if (round.publishedAt() == null) {
-                var matchIds = groupsFor(round, saved).stream().flatMap(group -> group.matchIds().stream())
+                var selected = groupsFor(round, saved);
+                if (!FixtureGroups.matchesCatalog(fixtures, saved, selected, store.isChampionsLeague(round.seasonId()))) {
+                    throw new Rejected(Failure.STALE_DRAFT,
+                            "Skład bloku zmienił się od zapisu szkicu. Odśwież dane, usuń szkic i wybierz aktualne bloki.");
+                }
+                var matchIds = selected.stream().flatMap(group -> group.matchIds().stream())
                         .collect(Collectors.toSet());
                 boolean canPublish = fixtures.stream().anyMatch(
                         fixture -> matchIds.contains(fixture.match().id()) && fixture.confirmed());
@@ -195,7 +204,7 @@ final class RoundBuilder {
 
     private static Rejected conflict(String detail) { return new Rejected(Failure.CONFLICT, detail); }
 
-    enum Failure { INVALID, MISSING, CONFLICT }
+    enum Failure { INVALID, MISSING, CONFLICT, STALE_DRAFT }
 
     static final class Rejected extends RuntimeException {
         final Failure failure;

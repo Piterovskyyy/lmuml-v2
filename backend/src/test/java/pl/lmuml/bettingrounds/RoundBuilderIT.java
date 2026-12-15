@@ -1,26 +1,34 @@
 package pl.lmuml.bettingrounds;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import pl.lmuml.football.seasons.SeasonFixturesLock;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static pl.lmuml.bettingrounds.AdminRoundModels.*;
 
 @Testcontainers
@@ -36,19 +44,72 @@ class RoundBuilderIT {
             .withDatabaseName("lmuml_test").withUsername("test_admin")
             .withPassword("test-only-admin-password").withInitScript("db/test-app-role.sql");
 
-    @Test
-    void reservesIndependentLegsAndAttachesOnlyTheConfirmedFinalToThePublishedRound() {
+    private RoundBuilder builder;
+    private JdbcTemplate catalog;
+
+    @BeforeEach
+    void setUp() {
         var owner = connection("lmuml_migrator_test", "test-only-migrator-password");
         Flyway.configure().dataSource(owner).defaultSchema("lmuml").schemas("lmuml").createSchemas(false)
                 .locations("classpath:db/migration")
                 .placeholders(Map.of("runtime", "lmuml_app_test", "importer", "lmuml_importer_test"))
                 .load().migrate();
+        catalog = new JdbcTemplate(owner);
+        catalog.execute("TRUNCATE lmuml.competitions, lmuml.teams CASCADE");
         new ResourceDatabasePopulator(new ClassPathResource("db/fixtures/match-schedule.sql")).execute(owner);
-        var catalog = new JdbcTemplate(owner);
         catalog.update("UPDATE lmuml.competitions SET api_football_id = 2 WHERE api_football_id = 9001");
         var runtime = connection("lmuml_app_test", "test-only-app-password");
-        var builder = new RoundBuilder(new RoundStore(runtime, JsonMapper.builder().build()),
+        builder = new RoundBuilder(new RoundStore(runtime, JsonMapper.builder().build()),
                 new DataSourceTransactionManager(runtime));
+    }
+
+    @Test
+    void requiresRebuildingTheDraftWhenTheCatalogAddsAMatchToItsGroup() {
+        String key = "round:League Stage - 1";
+        var originalGroup = group(builder, key);
+        var existingMatch = originalGroup.matches().getFirst().id();
+        var draft = create(builder, 1, originalGroup);
+        var addedMatch = addLeagueMatch();
+
+        assertThatThrownBy(() -> builder.publish(draft.id()))
+                .isInstanceOfSatisfying(RoundBuilder.Rejected.class,
+                        error -> assertThat(error.failure).isEqualTo(RoundBuilder.Failure.STALE_DRAFT))
+                .hasMessageContaining("Skład bloku");
+        assertThat(round(builder, draft.id()).publishedAt()).isNull();
+
+        builder.delete(draft.id());
+        var updatedGroup = group(builder, key);
+        assertThat(updatedGroup.matches()).extracting(Match::id).containsExactlyInAnyOrder(existingMatch, addedMatch);
+        var rebuilt = create(builder, 1, updatedGroup);
+        assertThat(builder.publish(rebuilt.id()).matchCount()).isEqualTo(2);
+
+        catalog.update("UPDATE lmuml.matches SET api_round = 'League Stage - 2' WHERE id = ?", addedMatch);
+        assertThat(builder.publish(rebuilt.id()).matchCount()).isEqualTo(2);
+    }
+
+    @Test
+    void waitsForTheConcurrentCatalogWriterBeforeCheckingDraftMembership() {
+        var draft = create(builder, 1, group(builder, "round:League Stage - 1"));
+        var owner = catalog.getDataSource();
+        var writer = new TransactionTemplate(new DataSourceTransactionManager(owner));
+
+        try (var publisher = Executors.newSingleThreadExecutor()) {
+            var publication = writer.execute(transaction -> {
+                SeasonFixturesLock.acquire(JdbcClient.create(owner), SEASON_ID);
+                addLeagueMatch();
+                var result = publisher.submit(() -> builder.publish(draft.id()));
+                await().atMost(Duration.ofSeconds(5)).until(() -> Boolean.TRUE.equals(catalog.queryForObject("""
+                        SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)
+                        """, Boolean.class)));
+                return result;
+            });
+            assertThatThrownBy(() -> publication.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(RoundBuilder.Rejected.class);
+            assertThat(round(builder, draft.id()).publishedAt()).isNull();
+        }
+    }
+
+    @Test
+    void reservesIndependentLegsAndAttachesOnlyTheConfirmedFinalToThePublishedRound() {
         assertThat(builder.plan(SEASON).calendar()).isEmpty();
         catalog.update("""
                 INSERT INTO lmuml.season_fixture_round_calendars (season_id, captured_at, rounds)
@@ -145,6 +206,13 @@ class RoundBuilderIT {
 
     private static Round round(RoundBuilder builder, UUID id) {
         return builder.plan(SEASON).rounds().stream().filter(round -> round.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    private UUID addLeagueMatch() {
+        var teams = catalog.query("SELECT id FROM lmuml.teams ORDER BY api_football_id DESC LIMIT 2",
+                (row, index) -> row.getObject(1, UUID.class));
+        return insertMatch(catalog, 7500, "League Stage - 1", teams.getFirst(), teams.getLast(),
+                OffsetDateTime.parse("2027-03-04T20:00:00Z"), "NS");
     }
 
     private static UUID createPair(JdbcTemplate catalog, int pair, String round, String kickoff) {

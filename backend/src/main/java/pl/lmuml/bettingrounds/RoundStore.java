@@ -15,6 +15,7 @@ import javax.sql.DataSource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import pl.lmuml.football.seasons.SeasonFixturesLock;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -54,6 +55,23 @@ class RoundStore {
                         new Season(row.getString("code"), row.getString("name")),
                         row.getLong("api_football_id") == CHAMPIONS_LEAGUE_PROVIDER_ID))
                 .optional();
+    }
+
+    boolean isChampionsLeague(UUID seasonId) {
+        return jdbc.sql("""
+                SELECT COALESCE(c.api_football_id = :providerId, FALSE)
+                FROM lmuml.seasons s
+                JOIN lmuml.competitions c ON c.id = s.competition_id
+                WHERE s.id = :seasonId
+                """)
+                .param("providerId", CHAMPIONS_LEAGUE_PROVIDER_ID)
+                .param("seasonId", seasonId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    void lockSeasonFixtures(UUID seasonId) {
+        SeasonFixturesLock.acquire(jdbc, seasonId);
     }
 
     List<CalendarPhase> calendar(UUID seasonId) {

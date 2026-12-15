@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isAccessDeniedStatus } from "@/lib/http-status";
+import { HttpStatus, isAccessDeniedStatus } from "@/lib/http-status";
 import { activeSeasonSchema } from "@/features/matches/api/active-season";
 import {
   matchesRankingScope,
@@ -13,6 +13,10 @@ export const ADMIN_USERNAME = "admin";
 export enum RoundStatus {
   Draft = "DRAFT",
   Published = "PUBLISHED",
+}
+
+export enum RoundConflictCode {
+  StaleDraft = "STALE_DRAFT",
 }
 
 export enum SyncAttemptOutcome {
@@ -34,6 +38,7 @@ export enum ManualSyncState {
 }
 
 const seasonSchema = z.object({ code: z.string().min(1), name: z.string().min(1) });
+const roundConflictSchema = z.object({ code: z.enum(RoundConflictCode) });
 const sessionSchema = z.object({ authenticated: z.boolean(), csrfToken: z.string().min(1) });
 const instant = z.iso.datetime({ offset: true });
 const seasonSyncStatusSchema = z.object({
@@ -104,7 +109,10 @@ export type SaveDraft = {
 };
 
 export class AdminApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly code?: RoundConflictCode,
+  ) {
     super("Nie udało się wykonać operacji w panelu.");
   }
 }
@@ -120,7 +128,13 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
     ...options,
     signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
   });
-  if (!response.ok) throw new AdminApiError(response.status);
+  if (!response.ok) {
+    if (response.status === HttpStatus.Conflict) {
+      const conflict = roundConflictSchema.safeParse(await response.json().catch(() => null));
+      if (conflict.success) throw new AdminApiError(response.status, conflict.data.code);
+    }
+    throw new AdminApiError(response.status);
+  }
   return response;
 }
 

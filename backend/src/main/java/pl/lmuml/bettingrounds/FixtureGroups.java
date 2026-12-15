@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static pl.lmuml.bettingrounds.AdminRoundModels.Group;
 import static pl.lmuml.bettingrounds.AdminRoundModels.Match;
@@ -30,38 +31,21 @@ final class FixtureGroups {
 
     static List<Group> plan(List<Fixture> fixtures, List<SavedGroup> saved, boolean championsLeague) {
         var byId = new HashMap<UUID, Fixture>();
-        var byRound = new LinkedHashMap<String, List<Fixture>>();
-        for (var fixture : fixtures) {
-            byId.put(fixture.match().id(), fixture);
-            if (fixture.tournamentRound() != null && !fixture.tournamentRound().isBlank()) {
-                byRound.computeIfAbsent(fixture.tournamentRound(), ignored -> new ArrayList<>()).add(fixture);
-            }
-        }
+        fixtures.forEach(fixture -> byId.put(fixture.match().id(), fixture));
 
         var groups = new LinkedHashMap<String, Group>();
-        var assigned = new HashMap<UUID, String>();
         for (var group : saved) {
             var matches = group.matchIds().stream().map(byId::get).map(Fixture::match).sorted(BY_KICKOFF).toList();
             groups.put(group.key(), new Group(group.key(), label(group.key(), group.tournamentRound()),
                     group.tournamentRound(), matches, group.roundId()));
-            group.matchIds().forEach(id -> assigned.put(id, group.key()));
         }
 
-        byRound.forEach((round, matches) -> {
-            if (FINAL_ROUND.equals(round)) {
-                return;
-            }
-            var stage = KnockoutStage.fromRound(round);
-            if (championsLeague && stage != null) {
-                split(stage, matches, assigned).forEach(group -> offer(groups, assigned, group));
-            } else if (!championsLeague || LEAGUE_ROUND.matcher(round).matches()) {
-                offer(groups, assigned, group("round:" + round, round, matches));
-            }
-        });
+        var assigned = assignments(saved);
+        catalogGroups(fixtures, assigned, championsLeague).forEach(group -> offer(groups, assigned, group));
 
         boolean hasSemifinals = groups.values().stream()
                 .anyMatch(group -> KnockoutStage.SEMI_FINAL.round.equals(group.tournamentRound()));
-        var finals = byRound.getOrDefault(FINAL_ROUND, List.of());
+        var finals = finalFixtures(fixtures);
         if (finals.size() == 1 && finals.getFirst().confirmed()) {
             offer(groups, assigned, group(FINAL_KEY, FINAL_ROUND, finals));
         } else if (championsLeague && hasSemifinals) {
@@ -70,8 +54,57 @@ final class FixtureGroups {
         return groups.values().stream().sorted(BY_FIRST_MATCH).toList();
     }
 
+    static boolean matchesCatalog(List<Fixture> fixtures, List<SavedGroup> saved, List<SavedGroup> selected,
+                                  boolean championsLeague) {
+        var catalogMatchIds = new HashMap<String, Set<UUID>>();
+        var assigned = assignments(saved);
+        catalogGroups(fixtures, assigned, championsLeague)
+                .forEach(group -> catalogMatchIds.put(group.key(), matchIds(group)));
+        catalogMatchIds.put(FINAL_KEY, finalFixtures(fixtures).stream()
+                .map(fixture -> fixture.match().id()).collect(Collectors.toSet()));
+
+        // The vacant final is deliberately filled only by the explicit attach flow.
+        return selected.stream().allMatch(group -> (FINAL_KEY.equals(group.key()) && group.matchIds().isEmpty())
+                || Set.copyOf(group.matchIds()).equals(catalogMatchIds.get(group.key())));
+    }
+
+    private static Set<UUID> matchIds(Group group) {
+        return group.matches().stream().map(Match::id).collect(Collectors.toSet());
+    }
+
+    private static Map<UUID, String> assignments(List<SavedGroup> saved) {
+        var assigned = new HashMap<UUID, String>();
+        saved.forEach(group -> group.matchIds().forEach(id -> assigned.put(id, group.key())));
+        return assigned;
+    }
+
+    private static List<Group> catalogGroups(List<Fixture> fixtures, Map<UUID, String> assigned, boolean championsLeague) {
+        var byRound = new LinkedHashMap<String, List<Fixture>>();
+        for (var fixture : fixtures) {
+            String round = fixture.tournamentRound();
+            if (round != null && !round.isBlank() && !FINAL_ROUND.equals(round)) {
+                byRound.computeIfAbsent(round, ignored -> new ArrayList<>()).add(fixture);
+            }
+        }
+
+        var groups = new ArrayList<Group>();
+        byRound.forEach((round, matches) -> {
+            var stage = KnockoutStage.fromRound(round);
+            if (championsLeague && stage != null) {
+                groups.addAll(split(stage, matches, assigned));
+            } else if (!championsLeague || LEAGUE_ROUND.matcher(round).matches()) {
+                groups.add(group("round:" + round, round, matches));
+            }
+        });
+        return groups;
+    }
+
+    private static List<Fixture> finalFixtures(List<Fixture> fixtures) {
+        return fixtures.stream().filter(fixture -> FINAL_ROUND.equals(fixture.tournamentRound())).toList();
+    }
+
     static Match confirmedFinal(List<Fixture> fixtures) {
-        var finals = fixtures.stream().filter(fixture -> FINAL_ROUND.equals(fixture.tournamentRound())).toList();
+        var finals = finalFixtures(fixtures);
         return finals.size() == 1 && finals.getFirst().confirmed() ? finals.getFirst().match() : null;
     }
 

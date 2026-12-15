@@ -34,6 +34,8 @@ W Lidze Mistrzów typowanie zaczyna się od pierwszej kolejki fazy ligowej. Pane
 
 Administrator zapisuje całe bloki jako szkic, a publikację zatwierdza osobno. Żądanie zapisu zawiera identyfikatory meczów widocznych w podglądzie. Backend ponownie odczytuje grupy, odrzuca nieaktualny wybór i zapisuje całość w jednej transakcji. Można odrzucić szkic i zwolnić jego bloki. Opublikowaną kolejkę identyfikuje `published_at`.
 
+Pierwsza publikacja porównuje zapisane identyfikatory z bieżącym składem wybranych bloków. Przy rozbieżności administrator odświeża widok, usuwa szkic i wybiera bieżące bloki ponownie. Import meczów i publikacja używają tej samej blokady transakcyjnej dla sezonu, więc sprawdzenie i zatwierdzenie dotyczą jednego składu.
+
 Jeśli finał jeszcze czeka na parę, administrator może zarezerwować jego blok przy półfinałach. Po pojawieniu się spotkania potwierdza jego dopięcie. Tę operację można wykonać także po publikacji i dotyczy ona tylko zarezerwowanego finału.
 
 Panel działa pod `/admin/`. Spring Security kontroluje rolę `ADMIN` dla odczytu i zmian w `/api/admin/`, utrzymuje sesję w ciasteczku i sprawdza token CSRF dla operacji zmieniających stan. Konto administracyjne jest konfigurowane skrótem hasła i służy temu panelowi. Mechanizm kont graczy pozostaje osobnym etapem. [Ochrona CSRF w Spring Security](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html)
