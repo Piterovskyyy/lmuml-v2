@@ -18,6 +18,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pl.lmuml.football.apifootball.ApiFootballImportBatch.Match;
 import pl.lmuml.football.apifootball.ApiFootballProRefreshStore.Season;
+import pl.lmuml.football.seasons.SeasonFixturesLock;
 import tools.jackson.databind.json.JsonMapper;
 
 final class ApiFootballProFixtureImporter {
@@ -59,6 +60,7 @@ final class ApiFootballProFixtureImporter {
         if (!unverified.isEmpty()) throw new IllegalArgumentException("The response omitted a requested fixture.");
 
         var affected = transaction.execute(status -> {
+            SeasonFixturesLock.acquire(jdbc, season.id());
             var updated = new HashSet<Long>();
             for (var match : incoming) {
                 var existing = storedFixture(season.id(), match.providerId());

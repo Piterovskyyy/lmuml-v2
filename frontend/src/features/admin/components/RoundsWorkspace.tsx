@@ -7,6 +7,7 @@ import {
   AdminApiError,
   adminApi,
   isAdminSessionError,
+  RoundConflictCode,
   type AdminSeason,
   type RoundWorkspace,
   type SaveDraft,
@@ -96,7 +97,9 @@ export function RoundsWorkspace({
       ) {
         setRefreshRequired(true);
         setError(
-          "Dane rundy się zmieniły albo blok jest już zajęty. Odśwież widok przed kolejną próbą.",
+          error.code === RoundConflictCode.StaleDraft
+            ? "Skład bloku zmienił się od zapisu. Odśwież dane, usuń szkic i wybierz aktualne bloki ponownie."
+            : "Dane rundy się zmieniły albo blok jest już zajęty. Odśwież widok przed kolejną próbą.",
         );
       } else if (error instanceof AdminApiError && error.status === HttpStatus.BadRequest) {
         setError("Sprawdź numer rundy i wybrane bloki.");

@@ -74,9 +74,11 @@ final class AdminRoundsController {
         var status = switch (error.failure) {
             case INVALID -> HttpStatus.BAD_REQUEST;
             case MISSING -> HttpStatus.NOT_FOUND;
-            case CONFLICT -> HttpStatus.CONFLICT;
+            case CONFLICT, STALE_DRAFT -> HttpStatus.CONFLICT;
         };
-        return ProblemDetail.forStatusAndDetail(status, error.getMessage());
+        var problem = ProblemDetail.forStatusAndDetail(status, error.getMessage());
+        if (error.failure == RoundBuilder.Failure.STALE_DRAFT) problem.setProperty("code", error.failure.name());
+        return problem;
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})

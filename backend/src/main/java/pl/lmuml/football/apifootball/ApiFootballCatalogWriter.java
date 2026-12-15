@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import pl.lmuml.football.seasons.SeasonFixturesLock;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,6 +37,7 @@ final class ApiFootballCatalogWriter {
         try {
             UUID competitionId = writeCompetition(batch.competition(), batch.leagueSnapshot().capturedAt());
             UUID seasonId = writeSeason(batch.competition(), competitionId, batch.season());
+            SeasonFixturesLock.acquire(jdbc, seasonId);
             Map<Long, UUID> teamIds = new HashMap<>();
             for (ApiFootballImportBatch.Team team : batch.teams()) {
                 teamIds.put(team.providerId(), writeTeam(team, batch.fixtureSnapshot().capturedAt()));

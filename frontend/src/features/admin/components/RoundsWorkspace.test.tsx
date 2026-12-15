@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   ManualSyncKind,
   ManualSyncState,
+  RoundConflictCode,
   RoundStatus,
   type RoundWorkspace,
 } from "../api/admin-rounds";
@@ -258,6 +259,96 @@ it("saves full blocks selected across phase filters and publishes only after con
   expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/publish"))).toBe(false);
   fireEvent.click(within(dialog).getByRole("button", { name: "Opublikuj rundę" }));
   await waitFor(() => expect(screen.getByText("Opublikowana")).toBeInTheDocument());
+});
+
+it("explains a stale publication attempt and lets the administrator rebuild from the refreshed block", async () => {
+  const season = { code: "sample-2024", name: "Sezon testowy" };
+  const roundId = "40000000-0000-0000-0000-000000000001";
+  const key = "round:League Stage - 1";
+  const first = {
+    id: "30000000-0000-0000-0000-000000000001",
+    kickoffAt: "2025-03-04T20:00:00Z",
+    homeTeam: "Inter",
+    awayTeam: "Arsenal",
+  };
+  const added = { ...first, id: "30000000-0000-0000-0000-000000000002", homeTeam: "PSG" };
+  const draft = {
+    id: roundId,
+    number: 1,
+    name: "Runda 1",
+    status: RoundStatus.Draft,
+    groupKeys: [key],
+    matchCount: 1,
+    publishedAt: null,
+    awaitingFinal: false,
+    pendingFinalMatch: null,
+  };
+  let discarded = false;
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/admin/rounds/seasons") return Response.json([season]);
+    if (url === "/api/v1/seasons/active") return Response.json({ seasonCode: null });
+    if (url.endsWith("/sync-status")) {
+      return Response.json({ lastSuccessfulAt: null, lastAttempt: null });
+    }
+    if (url === `/api/admin/rounds?season=${season.code}`) {
+      const workspace: RoundWorkspace = {
+        season,
+        nextNumber: discarded ? 1 : 2,
+        rounds: discarded ? [] : [draft],
+        calendar: [],
+        groups: [
+          {
+            key,
+            label: "Faza ligowa · kolejka 1",
+            tournamentRound: "League Stage - 1",
+            matches: discarded ? [first, added] : [first],
+            assignedRoundId: discarded ? null : roundId,
+          },
+        ],
+      };
+      return Response.json(workspace);
+    }
+    if (url === `/api/admin/rounds/${roundId}/publish`) {
+      return Response.json({ code: RoundConflictCode.StaleDraft }, { status: 409 });
+    }
+    if (url === `/api/admin/rounds/${roundId}` && init?.method === "DELETE") {
+      discarded = true;
+      return new Response(null, { status: 204 });
+    }
+    if (url === "/api/admin/rounds" && init?.method === "POST") {
+      return new Response(null, { status: 201 });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={vi.fn()} />);
+
+  async function confirmAction(label: string) {
+    fireEvent.click(await screen.findByRole("button", { name: label }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: label }));
+  }
+
+  await confirmAction("Opublikuj rundę");
+  expect(await screen.findByText(/Skład bloku zmienił się od zapisu.*usuń szkic/)).toHaveAttribute(
+    "role",
+    "alert",
+  );
+  expect(screen.getByRole("button", { name: "Opublikuj rundę" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
+  await confirmAction("Usuń szkic");
+  const block = () => screen.getByRole("checkbox", { name: "Faza ligowa · kolejka 1" });
+  await waitFor(() => expect(block()).toBeEnabled());
+  fireEvent.click(block());
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz szkic" }));
+  await waitFor(() => {
+    const create = fetchMock.mock.calls.find(([url]) => url === "/api/admin/rounds");
+    expect(JSON.parse(String(create?.[1]?.body))).toEqual({
+      seasonCode: season.code,
+      number: 1,
+      groups: [{ key, matchIds: [first.id, added.id] }],
+    });
+  });
 });
 
 it("changes the active season with confirmation and preserves the last verified choice after an error", async () => {
