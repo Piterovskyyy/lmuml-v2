@@ -18,6 +18,7 @@ export function ConfirmAction({
   busy,
   destructive = false,
   onConfirm,
+  onOpenChange,
   focusAfterConfirm,
 }: {
   label: string;
@@ -26,12 +27,13 @@ export function ConfirmAction({
   busy: boolean;
   destructive?: boolean;
   onConfirm: () => void;
+  onOpenChange?: (open: boolean) => void;
   focusAfterConfirm?: () => HTMLElement | null;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const confirmed = useRef(false);
   return (
-    <Dialog>
+    <Dialog onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
         <Button type="button" variant="outline" disabled={busy}>
           {label}

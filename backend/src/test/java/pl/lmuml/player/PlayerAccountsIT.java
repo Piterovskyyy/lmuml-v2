@@ -3,6 +3,7 @@ package pl.lmuml.player;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -74,6 +75,7 @@ class PlayerAccountsIT {
     private static final UUID FIRST_AWAY = UUID.fromString("20000000-0000-0000-0000-000000000002");
     private static final UUID SECOND_HOME = UUID.fromString("20000000-0000-0000-0000-000000000003");
     private static final UUID SECOND_AWAY = UUID.fromString("20000000-0000-0000-0000-000000000004");
+    private static final UUID ABSENT_REVISION = new UUID(0, 0);
     private static final String RESET_LINK = "https://example.test/#konto?reset=";
     private static final String PASSWORD = "test 8xy";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -294,7 +296,7 @@ class PlayerAccountsIT {
         String withdrawalPath = predictionPath(PUBLISHED_ROUND) + "/" + SECOND_MATCH;
         mvc.perform(delete(withdrawalPath).session(firstBrowser).header("X-CSRF-TOKEN", anonymousCsrf))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, SECOND_MATCH)
+        mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, Map.of(), SECOND_MATCH)
                         .header("X-CSRF-TOKEN", anonymousCsrf))
                 .andExpect(status().isUnauthorized());
         String firstCsrf = createPlayerSession(mvc, firstBrowser, "predictions-first@example.test");
@@ -321,43 +323,46 @@ class PlayerAccountsIT {
                         "matchId", FIRST_MATCH, "homeGoals", 2, "awayGoals", 1))
                         .header("X-CSRF-TOKEN", firstCsrf)).andExpect(status().isBadRequest());
         var before = readPredictions(mvc, firstBrowser);
-        assertEntries(before.path("predictions"));
+        assertVersionedEntries(before.path("predictions"));
         assertThat(OffsetDateTime.parse(before.path("serverNow").asString())).isNotNull();
 
         var initial = savePredictions(mvc, firstBrowser, firstCsrf, firstScore, secondScore);
-        assertEntries(initial.path("saved"), firstScore, secondScore);
+        assertVersionedEntries(initial.path("saved"), firstScore, secondScore);
         assertEntries(initial.path("rejected"));
+        rejectsStaleChangesFromAnotherTab(mvc, firstBrowser, firstCsrf, firstScore, secondScore);
 
         var updatedFirst = new Score(FIRST_MATCH, 2, 2);
         var edited = savePredictions(mvc, firstBrowser, firstCsrf, updatedFirst, draftScore,
                 new Score(UNCONFIRMED_MATCH, 2, 1), new Score(UNKNOWN_KICKOFF_MATCH, 2, 1));
-        assertEntries(edited.path("saved"), updatedFirst);
+        assertVersionedEntries(edited.path("saved"), updatedFirst);
         assertEntries(edited.path("rejected"), rejection(DRAFT_MATCH, "NOT_IN_ROUND"),
                 rejection(UNCONFIRMED_MATCH, "LOCKED"), rejection(UNKNOWN_KICKOFF_MATCH, "LOCKED"));
-        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
+        assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(null), secondScore.withPoints(null));
 
         new JdbcTemplate(ownerSource).update("UPDATE lmuml.matches SET kickoff_at = clock_timestamp() WHERE id = ?",
                 FIRST_MATCH);
         var updatedSecond = new Score(SECOND_MATCH, 3, 0);
         var afterKickoff = savePredictions(mvc, firstBrowser, firstCsrf, new Score(FIRST_MATCH, 9, 9), updatedSecond);
-        assertEntries(afterKickoff.path("saved"), updatedSecond);
+        assertVersionedEntries(afterKickoff.path("saved"), updatedSecond);
         assertEntries(afterKickoff.path("rejected"), rejection(FIRST_MATCH, "LOCKED"));
         assertThat(OffsetDateTime.parse(afterKickoff.path("serverNow").asString())).isNotNull();
 
-        assertEntries(readPredictions(mvc, otherBrowser).path("predictions"));
+        assertVersionedEntries(readPredictions(mvc, otherBrowser).path("predictions"));
         var otherScore = new Score(SECOND_MATCH, 5, 1);
-        assertEntries(savePredictions(mvc, otherBrowser, otherCsrf, otherScore).path("saved"), otherScore);
-        assertEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(null));
-        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
+        assertVersionedEntries(savePredictions(mvc, otherBrowser, otherCsrf, otherScore).path("saved"), otherScore);
+        assertVersionedEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(null));
+        assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(null), updatedSecond.withPoints(null));
 
-        mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, SECOND_MATCH)).andExpect(status().isForbidden());
-        mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, SECOND_MATCH, SECOND_MATCH)
+        var current = revisions(readPredictions(mvc, firstBrowser).path("predictions"));
+        mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, current, SECOND_MATCH))
+                .andExpect(status().isForbidden());
+        mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, current, SECOND_MATCH, SECOND_MATCH)
                         .header("X-CSRF-TOKEN", firstCsrf)).andExpect(status().isBadRequest());
-        mvc.perform(batchWithdrawal(firstBrowser, DRAFT_ROUND, DRAFT_MATCH)
+        mvc.perform(batchWithdrawal(firstBrowser, DRAFT_ROUND, Map.of(), DRAFT_MATCH)
                         .header("X-CSRF-TOKEN", firstCsrf)).andExpect(status().isNotFound());
-        var batchResponse = mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND,
+        var batchResponse = mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, current,
                         FIRST_MATCH, SECOND_MATCH, DRAFT_MATCH).header("X-CSRF-TOKEN", firstCsrf))
                 .andExpect(status().isOk()).andReturn().getResponse();
         var batch = JSON.readTree(batchResponse.getContentAsByteArray());
@@ -366,23 +371,24 @@ class PlayerAccountsIT {
                 Map.of("matchId", SECOND_MATCH, "status", "WITHDRAWN"),
                 Map.of("matchId", DRAFT_MATCH, "status", "NOT_IN_ROUND"))));
         assertThat(OffsetDateTime.parse(batch.path("serverNow").asString())).isNotNull();
-        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"), updatedFirst.withPoints(null));
-        assertEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(null));
-        assertEntries(savePredictions(mvc, firstBrowser, firstCsrf, updatedSecond).path("saved"), updatedSecond);
+        assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"), updatedFirst.withPoints(null));
+        assertVersionedEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(null));
+        assertVersionedEntries(savePredictions(mvc, firstBrowser, firstCsrf, updatedSecond).path("saved"), updatedSecond);
 
         mvc.perform(delete(withdrawalPath).session(firstBrowser)).andExpect(status().isForbidden());
         mvc.perform(delete(predictionPath(DRAFT_ROUND) + "/" + DRAFT_MATCH)
-                        .session(firstBrowser).header("X-CSRF-TOKEN", firstCsrf))
+                        .session(firstBrowser).header("X-CSRF-TOKEN", firstCsrf)
+                        .param("expectedRevision", ABSENT_REVISION.toString()))
                 .andExpect(status().isNotFound());
         assertWithdrawal(mvc, firstBrowser, firstCsrf, FIRST_MATCH, "LOCKED");
         assertWithdrawal(mvc, firstBrowser, firstCsrf, UNCONFIRMED_MATCH, "LOCKED");
         assertWithdrawal(mvc, firstBrowser, firstCsrf, UNKNOWN_KICKOFF_MATCH, "LOCKED");
         assertWithdrawal(mvc, firstBrowser, firstCsrf, DRAFT_MATCH, "NOT_IN_ROUND");
         assertWithdrawal(mvc, firstBrowser, firstCsrf, SECOND_MATCH, "WITHDRAWN");
-        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"), updatedFirst.withPoints(null));
-        assertEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(null));
+        assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"), updatedFirst.withPoints(null));
+        assertVersionedEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(null));
         assertWithdrawal(mvc, firstBrowser, firstCsrf, SECOND_MATCH, "WITHDRAWN");
-        assertEntries(savePredictions(mvc, firstBrowser, firstCsrf, updatedSecond).path("saved"), updatedSecond);
+        assertVersionedEntries(savePredictions(mvc, firstBrowser, firstCsrf, updatedSecond).path("saved"), updatedSecond);
 
         var results = new JdbcTemplate(ownerSource);
         results.update("""
@@ -393,7 +399,7 @@ class PlayerAccountsIT {
                 SET provider_status = '2H', fulltime_home = 2, fulltime_away = 1, home_goals = 3, away_goals = 0
                 WHERE id = ?
                 """, SECOND_MATCH);
-        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
+        assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(10), updatedSecond.withPoints(null));
 
         results.update("UPDATE lmuml.matches SET kickoff_at = statement_timestamp() - INTERVAL '1 hour' WHERE id = ?",
@@ -401,24 +407,64 @@ class PlayerAccountsIT {
         var liveSecond = updatedSecond.withPoints(null, 10);
         liveSecond.set("nextGoal",
                 JSON.valueToTree(Map.of("homeGoals", 3, "awayGoals", 0, "homePoints", 9, "awayPoints", 9)));
-        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
+        assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(10), liveSecond);
 
         results.update("UPDATE lmuml.matches SET provider_status = 'AET' WHERE id = ?", SECOND_MATCH);
-        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
+        assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(10), updatedSecond.withPoints(8));
-        assertEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(7));
+        assertVersionedEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(7));
 
         results.update("""
                 UPDATE lmuml.matches SET provider_status = 'PEN', fulltime_home = 0, fulltime_away = 0 WHERE id = ?
                 """, SECOND_MATCH);
-        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
+        assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(10), updatedSecond.withPoints(2));
 
         results.update("UPDATE lmuml.matches SET provider_status = 'AWD' WHERE id = ?", FIRST_MATCH);
         results.update("UPDATE lmuml.matches SET fulltime_away = NULL WHERE id = ?", SECOND_MATCH);
-        assertEntries(readPredictions(mvc, firstBrowser).path("predictions"),
+        assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(null), updatedSecond.withPoints(null));
+    }
+
+    private void rejectsStaleChangesFromAnotherTab(MockMvc mvc, MockHttpSession firstTab, String csrf,
+            Score firstScore, Score secondScore) throws Exception {
+        var staleTab = new MockHttpSession(context.getServletContext());
+        var loginCsrf = session(mvc, staleTab).path("csrfToken").asString();
+        mvc.perform(login(staleTab, loginCsrf, "predictions-first@example.test", PASSWORD))
+                .andExpect(status().isNoContent());
+        String staleCsrf = session(mvc, staleTab).path("csrfToken").asString();
+        var original = revisions(readPredictions(mvc, staleTab).path("predictions"));
+        var updatedSecond = new Score(SECOND_MATCH, 3, 0);
+        var updated = savePredictions(mvc, firstTab, csrf, updatedSecond);
+        assertVersionedEntries(updated.path("saved"), updatedSecond);
+        assertThat(revisions(updated.path("saved")).get(SECOND_MATCH)).isNotEqualTo(original.get(SECOND_MATCH));
+
+        assertWithdrawal(mvc, staleTab, staleCsrf, SECOND_MATCH, original.get(SECOND_MATCH), "PREDICTION_CHANGED");
+        var staleSave = readRanking(mvc, writePredictions(staleTab, PUBLISHED_ROUND,
+                secondScore.submission(original.get(SECOND_MATCH))).header("X-CSRF-TOKEN", staleCsrf));
+        assertVersionedEntries(staleSave.path("saved"));
+        assertEntries(staleSave.path("rejected"), rejection(SECOND_MATCH, "PREDICTION_CHANGED"));
+        assertVersionedEntries(readPredictions(mvc, staleTab).path("predictions"),
+                firstScore.withPoints(null), updatedSecond.withPoints(null));
+
+        var unversioned = secondScore.submission(null);
+        unversioned.remove("expectedRevision");
+        mvc.perform(writePredictions(staleTab, PUBLISHED_ROUND, unversioned).header("X-CSRF-TOKEN", staleCsrf))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete(predictionPath(PUBLISHED_ROUND) + "/" + SECOND_MATCH)
+                        .session(staleTab).header("X-CSRF-TOKEN", staleCsrf))
+                .andExpect(status().isBadRequest());
+
+        // Even when the score is restored, the earlier confirmation refers to a different write.
+        assertVersionedEntries(savePredictions(mvc, firstTab, csrf, secondScore).path("saved"), secondScore);
+        var batch = readRanking(mvc, batchWithdrawal(staleTab, PUBLISHED_ROUND, original, FIRST_MATCH, SECOND_MATCH)
+                .header("X-CSRF-TOKEN", staleCsrf));
+        assertThat(batch.path("results")).isEqualTo(JSON.valueToTree(List.of(
+                Map.of("matchId", FIRST_MATCH, "status", "WITHDRAWN"),
+                Map.of("matchId", SECOND_MATCH, "status", "PREDICTION_CHANGED"))));
+        assertVersionedEntries(readPredictions(mvc, staleTab).path("predictions"), secondScore.withPoints(null));
+        assertVersionedEntries(savePredictions(mvc, firstTab, csrf, firstScore).path("saved"), firstScore);
     }
 
     @Test
@@ -458,18 +504,21 @@ class PlayerAccountsIT {
         String secondCsrf = createPlayerSession(mvc, second, "correction-second@example.test");
         var score = new Score(match, 2, 1);
         var oldPick = withParticipants(score, home, away);
-        assertEntries(readRanking(mvc, writePredictions(first, round.toString(), oldPick)
+        oldPick.putNull("expectedRevision");
+        assertVersionedEntries(readRanking(mvc, writePredictions(first, round.toString(), oldPick)
                 .header("X-CSRF-TOKEN", firstCsrf)).path("saved"), score);
-        assertEntries(readRanking(mvc, writePredictions(second, round.toString(), oldPick)
+        assertVersionedEntries(readRanking(mvc, writePredictions(second, round.toString(), oldPick)
                 .header("X-CSRF-TOKEN", secondCsrf)).path("saved"), score);
 
         database.update("UPDATE lmuml.matches SET home_team_id = ?, away_team_id = ? WHERE id = ?", away, home, match);
         var staleSubmission = readRanking(mvc, writePredictions(first, round.toString(), oldPick)
                 .header("X-CSRF-TOKEN", firstCsrf));
-        assertEntries(staleSubmission.path("saved"));
+        assertVersionedEntries(staleSubmission.path("saved"));
         assertEntries(staleSubmission.path("rejected"), rejection(match, "PARTICIPANTS_CHANGED"));
         var resubmitted = withParticipants(score, away, home);
-        assertEntries(readRanking(mvc, writePredictions(second, round.toString(), resubmitted)
+        resubmitted.put("expectedRevision", revisions(readPredictions(mvc, second, round.toString())
+                .path("predictions")).get(match).toString());
+        assertVersionedEntries(readRanking(mvc, writePredictions(second, round.toString(), resubmitted)
                 .header("X-CSRF-TOKEN", secondCsrf)).path("saved"), score);
 
         database.update("""
@@ -481,9 +530,9 @@ class PlayerAccountsIT {
         var oldType = withParticipants(new ScoredPrediction(match, 2, 1, null), home, away);
         oldType.put("requiresConfirmation", true);
         var personal = readRanking(mvc, get(ownPath).session(first));
-        assertEntries(personal.path("predictions"), oldType);
+        assertVersionedEntries(personal.path("predictions"), oldType);
         assertEntries(personal.path("outcomeCounts"), new OutcomeCounts(match, 1, 0, 0));
-        assertEntries(readRanking(mvc, get(ownPath).session(second)).path("predictions"),
+        assertVersionedEntries(readRanking(mvc, get(ownPath).session(second)).path("predictions"),
                 withParticipants(new ScoredPrediction(match, 2, 1, 10), away, home));
 
         String publicSeason = "/api/v1/seasons/corrected-2026";
@@ -812,7 +861,7 @@ class PlayerAccountsIT {
                     assertThat(entry.path("settledPredictions").asInt()).isEqualTo(1);
                 });
                 assertEntries(readRanking(mvc, get(RANKING).param("roundId", secondRound)).path("entries"));
-                assertEntries(readPredictions(mvc, browser, secondRound).path("predictions"),
+                assertVersionedEntries(readPredictions(mvc, browser, secondRound).path("predictions"),
                         withParticipants(new ScoredPrediction(matchId, 1, 0, null),
                                 UUID.fromString("a2000000-0000-0000-0000-000000000001"),
                                 UUID.fromString("a2000000-0000-0000-0000-000000000002")));
@@ -1096,15 +1145,24 @@ class PlayerAccountsIT {
 
     private static JsonNode savePredictions(MockMvc mvc, MockHttpSession browser, String csrf, Score... scores)
             throws Exception {
-        var response = mvc.perform(writePredictions(browser, PUBLISHED_ROUND, (Object[]) scores)
+        var revisions = revisions(readPredictions(mvc, browser).path("predictions"));
+        var submissions = Arrays.stream(scores).map(score -> score.submission(revisions.get(score.matchId())))
+                .toArray(Object[]::new);
+        var response = mvc.perform(writePredictions(browser, PUBLISHED_ROUND, submissions)
                         .header("X-CSRF-TOKEN", csrf)).andExpect(status().isOk()).andReturn().getResponse();
         return JSON.readTree(response.getContentAsByteArray());
     }
 
     private static void assertWithdrawal(MockMvc mvc, MockHttpSession browser, String csrf, UUID match, String expected)
             throws Exception {
+        var current = revisions(readPredictions(mvc, browser).path("predictions"));
+        assertWithdrawal(mvc, browser, csrf, match, current.getOrDefault(match, ABSENT_REVISION), expected);
+    }
+
+    private static void assertWithdrawal(MockMvc mvc, MockHttpSession browser, String csrf, UUID match,
+            UUID expectedRevision, String expected) throws Exception {
         var response = mvc.perform(delete(predictionPath(PUBLISHED_ROUND) + "/" + match)
-                        .session(browser).header("X-CSRF-TOKEN", csrf))
+                        .session(browser).header("X-CSRF-TOKEN", csrf).param("expectedRevision", expectedRevision.toString()))
                 .andExpect(status().isOk()).andReturn().getResponse();
         var withdrawal = JSON.readTree(response.getContentAsByteArray());
         assertThat(withdrawal.path("status").asString()).isEqualTo(expected);
@@ -1113,14 +1171,17 @@ class PlayerAccountsIT {
 
     private static MockHttpServletRequestBuilder writePredictions(MockHttpSession browser, String round, Object... entries) {
         var submissions = Arrays.stream(entries).map(entry -> entry instanceof Score score
-                ? score.submission() : entry).toList();
+                ? score.submission(null) : entry).toList();
         return post(predictionPath(round)).session(browser).contentType(MediaType.APPLICATION_JSON)
                 .content(JSON.writeValueAsString(Map.of("predictions", submissions)));
     }
 
-    private static MockHttpServletRequestBuilder batchWithdrawal(MockHttpSession browser, String round, UUID... matchIds) {
+    private static MockHttpServletRequestBuilder batchWithdrawal(MockHttpSession browser, String round,
+            Map<UUID, UUID> revisions, UUID... matchIds) {
+        var withdrawals = Arrays.stream(matchIds).map(id -> Map.of("matchId", id,
+                "expectedRevision", revisions.getOrDefault(id, ABSENT_REVISION))).toList();
         return post(predictionPath(round) + "/withdrawals").session(browser).contentType(MediaType.APPLICATION_JSON)
-                .content(JSON.writeValueAsString(Map.of("matchIds", List.of(matchIds))));
+                .content(JSON.writeValueAsString(Map.of("withdrawals", withdrawals)));
     }
 
     private static String predictionPath(String round) {
@@ -1139,6 +1200,24 @@ class PlayerAccountsIT {
         assertThat(actualEntries).containsExactlyInAnyOrderElementsOf(expectedEntries);
     }
 
+    private static Map<UUID, UUID> revisions(JsonNode entries) {
+        var revisions = new HashMap<UUID, UUID>();
+        entries.forEach(entry -> revisions.put(UUID.fromString(entry.path("matchId").asString()),
+                UUID.fromString(entry.path("revision").asString())));
+        return revisions;
+    }
+
+    private static void assertVersionedEntries(JsonNode actual, Object... expected) {
+        revisions(actual);
+        var scores = JSON.createArrayNode();
+        actual.forEach(entry -> {
+            ObjectNode score = ((ObjectNode) entry).deepCopy();
+            score.remove("revision");
+            scores.add(score);
+        });
+        assertEntries(scores, expected);
+    }
+
     private record Score(UUID matchId, int homeGoals, int awayGoals) {
         JsonNode withPoints(Integer points) {
             return withPoints(points, null);
@@ -1148,8 +1227,11 @@ class PlayerAccountsIT {
             return forFixture(new ScoredPrediction(matchId, homeGoals, awayGoals, points, provisionalPoints));
         }
 
-        ObjectNode submission() {
-            return forFixture(this);
+        ObjectNode submission(UUID expectedRevision) {
+            var value = forFixture(this);
+            if (expectedRevision == null) value.putNull("expectedRevision");
+            else value.put("expectedRevision", expectedRevision.toString());
+            return value;
         }
 
         private ObjectNode forFixture(Object value) {

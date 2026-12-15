@@ -72,6 +72,7 @@ it("refreshes another editor after an in-flight save and keeps an edit made duri
     matchId: match.id,
     homeGoals: 2,
     awayGoals: 1,
+    expectedRevision: null,
     ...predictionParticipants(match),
   };
   let releaseSave!: () => void;
@@ -79,14 +80,15 @@ it("refreshes another editor after an in-flight save and keeps an edit made duri
     releaseSave = resolve;
   });
   let committed = false;
+  const saved = { ...submission, revision: "80000000-0000-0000-0000-000000000001" };
   const fetchMock = vi.fn(async (_: string, options: RequestInit) => {
     if (options.method === "POST") {
       await saving;
       committed = true;
-      return Response.json({ saved: [submission], rejected: [], serverNow });
+      return Response.json({ saved: [saved], rejected: [], serverNow });
     }
     return Response.json({
-      predictions: committed ? [{ ...submission, points: null }] : [],
+      predictions: committed ? [{ ...saved, points: null }] : [],
       serverNow,
     });
   });
@@ -109,5 +111,6 @@ it("refreshes another editor after an in-flight save and keeps an edit made duri
   });
   await waitFor(() => expect(second.result.current.entry(match).saved?.home).toBe(2));
   expect(second.result.current.entry(match).draft).toEqual({ home: "3", away: "1" });
+  expect(second.result.current.entry(match).needsReview).toBe(true);
   expect(fetchMock.mock.calls.filter(([, options]) => options.method === "POST")).toHaveLength(1);
 });

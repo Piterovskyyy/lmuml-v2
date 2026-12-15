@@ -203,9 +203,12 @@ export async function saveRehearsalPrediction(origin) {
       "X-CSRF-TOKEN": authenticatedToken,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ predictions: [{ ...prediction, ...participants }] }),
+    body: JSON.stringify({ predictions: [{ ...prediction, ...participants, expectedRevision: null }] }),
   }).then((response) => response.json());
-  assert.deepEqual(save.saved, [prediction], "Nie zapisano typu 2:1");
+  assert.equal(save.saved.length, 1, "Nie zapisano typu 2:1");
+  const { revision, ...saved } = save.saved[0];
+  assert.deepEqual(saved, prediction, "Nie zapisano typu 2:1");
+  assert.match(revision, /^[0-9a-f-]{36}$/i);
   const read = await playerRequest(predictionsPath).then((response) =>
     response.json(),
   );
@@ -216,6 +219,7 @@ export async function saveRehearsalPrediction(origin) {
   assert.equal(stored?.awayGoals, prediction.awayGoals);
   assert.equal(stored?.homeTeamId, participants.homeTeamId);
   assert.equal(stored?.awayTeamId, participants.awayTeamId);
+  assert.equal(stored?.revision, revision);
 
   await logoutPlayer(playerRequest, authenticatedToken);
   return credentials;
@@ -231,8 +235,12 @@ export async function readRehearsalProgress(origin, credentials) {
   const { predictions } = await playerRequest(predictionsPath).then((response) =>
     response.json(),
   );
+  const settled = predictions.find((candidate) => candidate.matchId === matchId);
+  assert.ok(settled, "Brak zapisanego typu 2:1");
+  const { revision, ...score } = settled;
+  assert.match(revision, /^[0-9a-f-]{36}$/i);
   assert.deepEqual(
-    predictions.find((candidate) => candidate.matchId === matchId),
+    score,
     { ...prediction, ...participants, points: 10 },
     "Brak rozliczonego typu 2:1 wartego 10 punktów",
   );

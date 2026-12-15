@@ -15,11 +15,14 @@ const matchId = "30000000-0000-0000-0000-000000000001";
 const secondMatchId = "30000000-0000-0000-0000-000000000005";
 const predictionsPath = `/api/v1/player/betting-rounds/${roundId}/predictions`;
 const awayTeamId = "60000000-0000-0000-0000-000000000001";
+const originalRevision = "80000000-0000-0000-0000-000000000001";
+const newRevision = "80000000-0000-0000-0000-000000000002";
 const changedScores = [
   {
     matchId,
     homeGoals: 3,
     awayGoals: 1,
+    expectedRevision: originalRevision,
     homeTeamId: "50000000-0000-0000-0000-000000000001",
     awayTeamId,
   },
@@ -27,6 +30,7 @@ const changedScores = [
     matchId: secondMatchId,
     homeGoals: 0,
     awayGoals: 0,
+    expectedRevision: null,
     homeTeamId: "50000000-0000-0000-0000-000000000005",
     awayTeamId,
   },
@@ -123,14 +127,19 @@ function serveQuickPicks() {
     }
     if (path === predictionsPath) {
       if (options?.method === "POST") {
+        const { predictions } = JSON.parse(String(options.body)) as {
+          predictions: typeof changedScores;
+        };
         return Response.json({
-          saved: JSON.parse(String(options.body)).predictions,
+          saved: predictions.map((entry) => ({ ...entry, revision: newRevision })),
           rejected: [],
           serverNow: new Date().toISOString(),
         });
       }
       return Response.json({
-        predictions: [{ matchId, homeGoals: 2, awayGoals: 1, points: null }],
+        predictions: [
+          { matchId, homeGoals: 2, awayGoals: 1, points: null, revision: originalRevision },
+        ],
         serverNow: new Date().toISOString(),
       });
     }
