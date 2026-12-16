@@ -14,6 +14,24 @@ A manual CI run on main can pass the verified images and the applied Flyway vers
 
 The [database recovery rehearsal](database-recovery.md) uses these images to verify a restored player account, prediction, and ranking.
 
+## Matchday test
+
+The [matchday scenario](../../e2e/matchday.mjs) runs locally and in the rehearsal job. It uses the two release images, Docker Compose, the Node version from `mise.toml`, and an installed Google Chrome stable. Playwright is a test-only dependency. From the repository root, run
+
+```sh
+docker compose -f deploy/rehearsal/compose.yaml build
+mise exec node -- npm ci --prefix e2e --ignore-scripts
+mise exec node -- npm --prefix e2e test
+```
+
+Each run starts a separate Compose project with a random loopback port and disposable volumes. The test only adds data to its own rehearsal database. Node trusts the temporary Caddy CA for this process. The two isolated Chrome contexts accept the local certificate without installing it on the machine. The runner removes its stack and volumes on exit. If the process is killed, use the project name printed at startup to identify leftover resources.
+
+1. Two Chrome sessions at 390 and 1440 pixels register, log in, save two picks together, edit one and reload. Both keep the page open across kickoff.
+2. The runner prepares 50 additional authenticated sessions before measuring requests. Each sends one HTTPS batch covering 16 matches. They submit once, edit about three seconds before kickoff, then try another edit after the first eight matches start. PostgreSQL supplies the decision time. The fixture status stays scheduled to isolate the deadline rule.
+3. Each late batch must return eight `LOCKED` rejections and eight saves. Two simultaneous changes with the same revision must produce one save and one `PREDICTION_CHANGED` conflict. The test compares all 800 expected final scores and revisions with both the player API and PostgreSQL. Chrome checks that the eight earlier matches close automatically while later matches remain editable.
+
+The log reports per-wave median, p95, maximum and total duration in milliseconds, plus the range of server decision times relative to kickoff. These are local observations. CI checks the functional outcomes and the timing of the submitted waves. Production capacity depends on the deployed infrastructure.
+
 ## Build and start
 
 From the repository root, with Docker running:

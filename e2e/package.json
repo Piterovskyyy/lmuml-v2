@@ -1,0 +1,10 @@
+{
+  "name": "lmuml-matchday-rehearsal",
+  "private": true,
+  "scripts": {
+    "test": "node matchday.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.58.2"
+  }
+}
