@@ -115,6 +115,7 @@ export function PlayerRoundPredictions({
     (match) => scoreFromDraft(entry(match).draft) === null,
   );
   const savedCount = round.matches.filter((match) => entry(match).saved !== null).length;
+  const closedWithoutPick = round.matches.length - savedCount - missingMatches.length;
   const showMissing = missingRoundId === round.id;
   const visibleMatches = showMissing ? missingMatches : round.matches;
   const previewSummaries = new Map(
@@ -185,12 +186,19 @@ export function PlayerRoundPredictions({
       )}
       {round.matches.length > 0 && (
         <div className="prediction-round-progress">
-          <p aria-live="polite" aria-atomic="true">
-            {predictionCopy.savedCount}{" "}
-            <strong>
-              {savedCount} z {round.matches.length}
-            </strong>
-          </p>
+          <div aria-live="polite" aria-atomic="true">
+            <p>
+              {predictionCopy.savedCount}{" "}
+              <strong>
+                {savedCount} z {round.matches.length}
+              </strong>
+            </p>
+            {closedWithoutPick > 0 && (
+              <p>
+                {predictionCopy.closedWithoutPick} <strong>{closedWithoutPick}</strong>
+              </p>
+            )}
+          </div>
           {(openMatches.length > 0 || showMissing) && (
             <Button
               type="button"
