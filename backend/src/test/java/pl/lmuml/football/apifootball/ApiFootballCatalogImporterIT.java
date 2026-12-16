@@ -1350,6 +1350,53 @@ class ApiFootballCatalogImporterIT {
     }
 
     @Test
+    void normalizesMalformedCatalogLogosWithoutLosingTheOriginalResponse() {
+        var fixture = fixtures(2024, 7001, EARLY, "Catalog");
+        var raw = JSON.readTree(fixture.payload().toString().replace("https://example.test/home.png", "/logo.png"));
+        importer.importSnapshots(leagues(2024, EARLY, "Catalog"), new ApiFootballSnapshot(FIXTURES, 2, 2024, EARLY, raw));
+        assertThat(owner.queryForObject("SELECT logo_url FROM lmuml.teams WHERE api_football_id = 201", String.class))
+                .isNull();
+        assertThat(owner.queryForObject("SELECT logo_url FROM lmuml.teams WHERE api_football_id = 202", String.class))
+                .isEqualTo("https://example.test/away.png");
+        assertThat(owner.queryForObject("""
+                SELECT payload #>> '{response,0,teams,home,logo}' FROM lmuml.api_football_snapshots
+                WHERE endpoint = 'fixtures'
+                """, String.class)).isEqualTo("/logo.png");
+    }
+
+    @Test
+    void proUpdateSavesNewGoalAndPreservesPreviousStatisticsWhenMetricsAreMissing() {
+        run(2024, 7001, EARLY, "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        var season = proStore.activeSeason(LATE).orElseThrow();
+        var client = new ApiFootballClient(RestClient.create(), JSON);
+        var base = fixtures(2024, 7001, LATE, "Catalog").payload().toString()
+                .replace("\"league\":\"2\",\"season\":\"2024\"", "\"id\":\"7001\"");
+        var firstGoal = """
+                {"time":{"elapsed":10},"team":{"id":201},"player":{"id":11,"name":"First Scorer"},
+                 "type":"Goal","detail":"Normal Goal"}""";
+        var nextGoal = """
+                {"time":{"elapsed":80},"team":{"id":201},"player":{"id":12,"name":"Second Scorer"},
+                 "type":"Goal","detail":"Normal Goal"}""";
+        var details = """
+                "events":[%s],"statistics":[
+                    {"team":{"id":201},"statistics":[{"type":"Total Shots","value":%s}]},
+                    {"team":{"id":202},"statistics":[{"type":"Total Shots","value":%s}]}],"goals":""";
+        var first = base.replace("\"goals\":", details.formatted(firstGoal, 9, 3));
+        var later = base.replace("\"home\":1,\"away\":1", "\"home\":2,\"away\":1")
+                .replace("\"goals\":", details.formatted(firstGoal + "," + nextGoal, "null", "null"));
+
+        assertThat(proFixtures.refresh(season, List.of(7001L), LATE, providerPayload(first), client)).isOne();
+        assertThat(proFixtures.refresh(season, List.of(7001L), LATE.plusSeconds(60), providerPayload(later), client)).isOne();
+        assertThat(owner.queryForObject("SELECT home_goals FROM lmuml.matches", Integer.class)).isEqualTo(2);
+        assertThat(owner.queryForList("SELECT provider_player_id FROM lmuml.match_events ORDER BY position", Long.class))
+                .containsExactly(11L, 12L);
+        assertThat(statisticShotsBySide()).containsExactly(3, 9);
+        assertThat(owner.queryForList("SELECT captured_at FROM lmuml.match_statistics", OffsetDateTime.class))
+                .extracting(OffsetDateTime::toInstant).containsExactly(LATE, LATE);
+    }
+
+    @Test
     void importsAllFixtureDetailsAndPreservesUnavailableSectionsOnLaterCapture() {
         run(2024, 7001, EARLY, "Original");
         var goal = new Event(12, null, 201L, GOAL, "Scorer", null, 11L, null);

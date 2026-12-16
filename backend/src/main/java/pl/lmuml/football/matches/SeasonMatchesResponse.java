@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import pl.lmuml.football.CatalogLogo;
+
 record SeasonMatchesResponse(Season season, Competition competition, List<MatchItem> matches,
         Instant fixturesCapturedAt, Standings standings) {
 
@@ -13,12 +15,20 @@ record SeasonMatchesResponse(Season season, Competition competition, List<MatchI
 
     record Season(UUID id, String code, String name, int startYear) {}
 
-    record Competition(UUID id, String code, String name, String logoUrl) {}
+    record Competition(UUID id, String code, String name, String logoUrl) {
+        Competition {
+            logoUrl = CatalogLogo.normalize(logoUrl);
+        }
+    }
 
     record MatchItem(UUID id, String tournamentRound, Instant kickoffAt, MatchStatus status,
             Team homeTeam, Team awayTeam, Scores scores, Boolean homeWinner, Boolean awayWinner) {}
 
-    record Team(UUID id, String name, String logoUrl) {}
+    record Team(UUID id, String name, String logoUrl) {
+        Team {
+            logoUrl = CatalogLogo.normalize(logoUrl);
+        }
+    }
 
     record Scores(Score total, Score halfTime, Score regulationTime, Score extraTime, Score penalties) {}
 

@@ -945,6 +945,7 @@ class SeasonMatchesIT {
     @Test
     void readsOneSeasonWithOwnIdentifiersLogosAndUtcTimesUsingReadOnlyRole() throws Exception {
         owner.update("UPDATE lmuml.teams SET logo_url = 'https://assets.example.test/home.png' WHERE api_football_id = 201");
+        owner.update("UPDATE lmuml.teams SET logo_url = '/logo.png' WHERE api_football_id = 202");
         owner.update("UPDATE lmuml.competitions SET logo_url = 'https://assets.example.test/cup.png' WHERE code = 'demo-cup'");
 
         HttpResponse<String> response = get("demo-2026");
