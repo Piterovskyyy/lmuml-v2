@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { useMatchdayRefresh } from "../model/use-matchday-refresh";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { matchdayRefreshIntervalMs, useMatchdayRefresh } from "../model/use-matchday-refresh";
+import { MatchDetailCacheContext, type MatchDetailLoader } from "./match-detail-cache";
 
 export enum MatchDetailStatus {
   Loading = "loading",
@@ -12,8 +13,6 @@ type MatchDetailState<T> =
   | { status: MatchDetailStatus.Loading | MatchDetailStatus.Unavailable | MatchDetailStatus.Error }
   | { status: MatchDetailStatus.Ready; data: T };
 
-type MatchDetailLoader<T> = (matchId: string, signal: AbortSignal) => Promise<T | null>;
-
 const fixtureRefreshWindow = { before: 40 * 60_000, after: 4 * 60 * 60_000 };
 
 export function useMatchDetail<T>(
@@ -21,21 +20,38 @@ export function useMatchDetail<T>(
   load: MatchDetailLoader<T>,
   kickoffAt?: string | null,
 ) {
-  const [attempt, setAttempt] = useState({ number: 0, background: false });
-  const [snapshot, setSnapshot] = useState<{
-    matchId: string;
-    attempt: number;
-    state: MatchDetailState<T>;
-  }>();
+  const cache = useContext(MatchDetailCacheContext);
+  const [cached] = useState(() => {
+    const entry = cache?.read(matchId, load);
+    if (!entry) return;
+    return { ...entry, fresh: Date.now() - entry.receivedAt < matchdayRefreshIntervalMs };
+  });
+  const [attempt, setAttempt] = useState({ number: 0, background: Boolean(cached) });
+  const [snapshot, setSnapshot] = useState<
+    | {
+        matchId: string;
+        attempt: number;
+        state: MatchDetailState<T>;
+      }
+    | undefined
+  >(
+    () =>
+      cached && {
+        matchId,
+        attempt: 0,
+        state: { status: MatchDetailStatus.Ready, data: cached.data },
+      },
+  );
 
   const kickoffs = useMemo(() => (kickoffAt ? [kickoffAt] : undefined), [kickoffAt]);
   useMatchdayRefresh(
     kickoffs,
     () => setAttempt((previous) => ({ number: previous.number + 1, background: true })),
-    fixtureRefreshWindow,
+    { ...fixtureRefreshWindow, initialRefreshAt: cached?.fresh ? cached.receivedAt : undefined },
   );
 
   useEffect(() => {
+    if (attempt.number === 0 && cached?.matchId === matchId && cached.fresh) return;
     const controller = new AbortController();
 
     function finish(state: MatchDetailState<T>) {
@@ -56,6 +72,7 @@ export function useMatchDetail<T>(
 
     load(matchId, controller.signal).then(
       (data) => {
+        if (!controller.signal.aborted) cache?.remember(matchId, load, data);
         finish(
           data === null
             ? { status: MatchDetailStatus.Unavailable }
@@ -65,7 +82,7 @@ export function useMatchDetail<T>(
       () => finish({ status: MatchDetailStatus.Error }),
     );
     return () => controller.abort();
-  }, [attempt, load, matchId]);
+  }, [attempt, cache, cached, load, matchId]);
 
   const state: MatchDetailState<T> =
     snapshot?.matchId === matchId && (snapshot.attempt === attempt.number || attempt.background)

@@ -257,12 +257,12 @@ function showMatch(state = MatchState.Finished) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-function selectStatistics() {
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Statystyki" }), { button: 0 });
+async function selectStatistics() {
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Statystyki" }), { button: 0 });
 }
 
-function selectLineups() {
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Składy" }), { button: 0 });
+async function selectLineups() {
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Składy" }), { button: 0 });
 }
 
 it("loads the venue only after opening its section", async () => {
@@ -284,7 +284,7 @@ it("loads the venue only after opening its section", async () => {
   fireEvent.click(showMatch());
   expect(fetchMock).not.toHaveBeenCalledWith(venueUrl, expect.anything());
 
-  fireEvent.click(screen.getByText("Stadion", { selector: "summary" }));
+  fireEvent.click(await screen.findByText("Stadion", { selector: "summary" }));
 
   expect(await screen.findByRole("heading", { name: "Allianz Arena" })).toBeVisible();
   expect(screen.getByText("Trawa naturalna")).toBeVisible();
@@ -300,12 +300,13 @@ describe("Match details statistics", () => {
     const trigger = showMatch();
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(trigger);
+    await screen.findByRole("tab", { name: "Przebieg" });
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(eventsUrl, expect.anything());
     const dialog = within(screen.getByRole("dialog"));
     const scrollArea = dialog.getByRole("region", { name: "Dane meczu" });
     expect(dialog.getByText("Do przerwy")).toBeVisible();
     scrollArea.scrollTop = 320;
-    selectStatistics();
+    await selectStatistics();
 
     expect(scrollArea.scrollTop).toBe(0);
     expect(dialog.queryByText("Do przerwy")).not.toBeInTheDocument();
@@ -347,7 +348,7 @@ describe("Match details statistics", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     fireEvent.click(showMatch());
-    selectStatistics();
+    await selectStatistics();
 
     const comparison = within(await screen.findByRole("region", { name: "Statystyki meczu" }));
     const period = within(await comparison.findByRole("group", { name: "Okres meczu" }));
@@ -379,7 +380,7 @@ describe("Match details statistics", () => {
   it("keeps the score visible when statistics are unavailable and restores the breakdown in the timeline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
     fireEvent.click(showMatch());
-    selectStatistics();
+    await selectStatistics();
 
     const dialog = within(screen.getByRole("dialog"));
     expect(await dialog.findByText("Brak zapisanych statystyk do tego meczu.")).toBeInTheDocument();
@@ -397,7 +398,7 @@ describe("Match details statistics", () => {
       .mockImplementation(() => new Promise(() => {}));
     vi.stubGlobal("fetch", fetchMock);
     fireEvent.click(showMatch());
-    selectStatistics();
+    await selectStatistics();
 
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.click(await dialog.findByRole("button", { name: "Ponów próbę" }));
@@ -512,8 +513,9 @@ describe("Match lineups", () => {
     const trigger = showMatch();
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(trigger);
+    await screen.findByRole("tab", { name: "Przebieg" });
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(eventsUrl, expect.anything());
-    selectLineups();
+    await selectLineups();
 
     const panel = within(await screen.findByRole("region", { name: "Składy meczowe" }));
     const home = within(await panel.findByRole("region", { name: "FC Północ" }));
@@ -667,7 +669,7 @@ describe("Match player statistics", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     fireEvent.click(showMatch());
-    selectStatistics();
+    await selectStatistics();
     expect(await screen.findByText("57,5%")).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([eventsUrl, statisticsUrl]);
 
@@ -726,7 +728,7 @@ describe("Match player statistics", () => {
       .mockResolvedValueOnce(Response.json(stats));
     vi.stubGlobal("fetch", fetchMock);
     fireEvent.click(showMatch());
-    selectStatistics();
+    await selectStatistics();
     expect(await screen.findByText("57,5%")).toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Zawodnicy" }), { button: 0 });
     const playerPanel = within(screen.getByRole("region", { name: "Statystyki zawodników" }));
@@ -745,6 +747,73 @@ describe("Match player statistics", () => {
 });
 
 describe("Match details timeline", () => {
+  it("reuses the timeline only while the same dialog is open", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      Response.json(url === eventsUrl ? matchEvents : stats),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const trigger = showMatch();
+    fireEvent.click(trigger);
+    expect(await screen.findAllByRole("listitem")).toHaveLength(4);
+    await selectStatistics();
+    await screen.findByText("57,5%");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Przebieg" }), { button: 0 });
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([eventsUrl, statisticsUrl]);
+    fireEvent.click(screen.getByRole("button", { name: "Zamknij" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(trigger);
+    expect(await screen.findAllByRole("listitem")).toHaveLength(4);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([eventsUrl, statisticsUrl, eventsUrl]);
+  });
+
+  it("keeps the previous timeline visible during a refresh after a minute away", async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      const request = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(matchEvents))
+        .mockResolvedValueOnce(Response.json(stats))
+        .mockImplementationOnce(() => new Promise<Response>(() => {}));
+      vi.stubGlobal("fetch", request);
+      fireEvent.click(showMatch());
+      expect(await screen.findAllByRole("listitem")).toHaveLength(4);
+      await selectStatistics();
+      await screen.findByText("57,5%");
+      clock.mockReturnValue(now + 61_000);
+      fireEvent.mouseDown(screen.getByRole("tab", { name: "Przebieg" }), { button: 0 });
+      expect(request.mock.calls.map(([url]) => url)).toEqual([eventsUrl, statisticsUrl, eventsUrl]);
+      expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("closes a retained page's dialog on history navigation and focuses the new main", async () => {
+    const original = window.location.href;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(matchEvents)),
+    );
+    window.history.replaceState(null, "", "#mecze");
+    try {
+      const { container } = render(
+        <div id="main-content">
+          <main tabIndex={-1} />
+        </div>,
+      );
+      fireEvent.click(showMatch());
+      await screen.findByRole("dialog");
+      window.history.replaceState(null, "", "#start");
+      fireEvent(window, new HashChangeEvent("hashchange"));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(container.querySelector("main")).toHaveFocus());
+    } finally {
+      window.history.replaceState(null, "", original);
+    }
+  });
+
   it("loads on opening and preserves event order, added minutes and player roles", async () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json(matchEvents));
     vi.stubGlobal("fetch", fetchMock);
@@ -753,6 +822,7 @@ describe("Match details timeline", () => {
     fireEvent.click(trigger);
 
     const rows = await screen.findAllByRole("listitem");
+    await screen.findByRole("tab", { name: "Przebieg" });
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(eventsUrl, expect.anything());
     expect(rows).toHaveLength(4);
     expect(rows[0]).toHaveTextContent("45+2′");
