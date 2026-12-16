@@ -152,7 +152,12 @@ async function openPlayerSession(origin) {
   return { playerRequest, csrfToken: anonymous.csrfToken };
 }
 
-async function authenticatePlayer(playerRequest, { email, password }, csrfToken) {
+async function authenticatePlayer(
+  playerRequest,
+  { email, password },
+  csrfToken,
+  displayName = playerDisplayName,
+) {
   await playerRequest("/login", {
     method: "POST",
     expectedStatus: 204,
@@ -163,7 +168,7 @@ async function authenticatePlayer(playerRequest, { email, password }, csrfToken)
     response.json(),
   );
   assert.equal(authenticated.authenticated, true);
-  assert.equal(authenticated.player?.displayName, playerDisplayName);
+  assert.equal(authenticated.player?.displayName, displayName);
   assert.ok(authenticated.csrfToken, "Brak tokenu CSRF po logowaniu");
   return authenticated.csrfToken;
 }
@@ -176,7 +181,10 @@ async function logoutPlayer(playerRequest, csrfToken) {
   });
 }
 
-export async function saveRehearsalPrediction(origin) {
+export async function createRehearsalPlayer(
+  origin,
+  displayName = playerDisplayName,
+) {
   const credentials = {
     email: `rehearsal-${randomUUID()}@example.test`,
     password: randomUUID(),
@@ -189,14 +197,24 @@ export async function saveRehearsalPrediction(origin) {
       "X-CSRF-TOKEN": csrfToken,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ ...credentials, displayName: playerDisplayName, privacyNoticeRead: true }),
+    body: JSON.stringify({
+      ...credentials,
+      displayName,
+      privacyNoticeRead: true,
+    }),
   });
   const authenticatedToken = await authenticatePlayer(
     playerRequest,
     credentials,
     csrfToken,
+    displayName,
   );
+  return { credentials, playerRequest, authenticatedToken };
+}
 
+export async function saveRehearsalPrediction(origin) {
+  const { credentials, playerRequest, authenticatedToken } =
+    await createRehearsalPlayer(origin);
   const save = await playerRequest(predictionsPath, {
     method: "POST",
     headers: {
