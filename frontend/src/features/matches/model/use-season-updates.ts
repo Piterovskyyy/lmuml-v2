@@ -9,10 +9,20 @@ const policyViolationCode = 1008;
 const fixtureUpdateSchema = z.object({
   type: z.literal("fixtures"),
   fixturesCapturedAt: z.iso.datetime({ offset: true }).nullable(),
+  fixturesRevision: z.int().nonnegative().optional(),
   standingsCapturedAt: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 
 type SeasonUpdate = z.infer<typeof fixtureUpdateSchema>;
+
+type FixtureVersion = Partial<Pick<SeasonUpdate, "fixturesCapturedAt" | "fixturesRevision">>;
+
+function sameFixtures(update: SeasonUpdate, other: FixtureVersion | undefined) {
+  return (
+    update.fixturesCapturedAt === other?.fixturesCapturedAt &&
+    update.fixturesRevision === other.fixturesRevision
+  );
+}
 
 function fixtureUpdate(data: unknown) {
   if (typeof data !== "string") return undefined;
@@ -29,11 +39,11 @@ export function useSeasonUpdates(
   {
     enabled,
     fixturesCapturedAt,
+    fixturesRevision,
     standingsCapturedAt,
     onFixturesChanged,
-  }: {
+  }: FixtureVersion & {
     enabled: boolean;
-    fixturesCapturedAt?: string | null;
     standingsCapturedAt?: string | null;
     onFixturesChanged?: () => void;
   },
@@ -42,13 +52,13 @@ export function useSeasonUpdates(
   const trackStandings = standingsCapturedAt !== undefined;
   const refreshIfChanged = useEffectEvent(
     (update: SeasonUpdate, previous: SeasonUpdate | undefined) => {
-      const fixturesChanged = update.fixturesCapturedAt !== fixturesCapturedAt;
+      const fixturesChanged = !sameFixtures(update, { fixturesCapturedAt, fixturesRevision });
       const standingsChanged =
         update.standingsCapturedAt !== undefined &&
         standingsCapturedAt !== undefined &&
         update.standingsCapturedAt !== standingsCapturedAt;
       if (fixturesChanged || standingsChanged) refresh();
-      if (fixturesChanged && update.fixturesCapturedAt !== previous?.fixturesCapturedAt) {
+      if (fixturesChanged && !sameFixtures(update, previous)) {
         onFixturesChanged?.();
       }
     },
@@ -113,7 +123,8 @@ export function useSeasonUpdates(
         // Seasons with local data can change before there is an imported fixture version.
         setConnectedSeason(update.fixturesCapturedAt === null ? null : seasonCode);
         if (
-          update.fixturesCapturedAt === receivedUpdate?.fixturesCapturedAt &&
+          receivedUpdate &&
+          sameFixtures(update, receivedUpdate) &&
           (!trackStandings || update.standingsCapturedAt === receivedUpdate.standingsCapturedAt)
         ) {
           return;

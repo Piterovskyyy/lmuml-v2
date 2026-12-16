@@ -86,8 +86,8 @@ class SeasonMatchesCacheIT {
         for (var read : simultaneousReads) assertThat(readBody(read.join())).isEqualTo(initial);
         assertThat(redis("INFO", "commandstats")).contains("cmdstat_set:calls=1,");
         assertThat(initial.path("standings").isNull()).isTrue();
-        String initialKey = redis("KEYS", "lmuml:season-matches:v1:*");
-        assertThat(initialKey).startsWith("lmuml:season-matches:v1:10000000-0000-0000-0000-000000000001:");
+        String initialKey = redis("KEYS", "lmuml:season-matches:v2:*");
+        assertThat(initialKey).startsWith("lmuml:season-matches:v2:10000000-0000-0000-0000-000000000001:0:");
         assertThat(Long.parseLong(redis("TTL", initialKey))).isBetween(1L, 30L);
 
         var cacheHit = initial.deepCopy();
@@ -121,8 +121,20 @@ class SeasonMatchesCacheIT {
         assertThat(fresh.path("fixturesCapturedAt").asString()).isEqualTo("2026-10-26T21:05:00.123456Z");
         assertThat(fresh.path("matches").get(0).path("scores").path("regulationTime").path("home").asInt()).isEqualTo(2);
 
+        new TransactionTemplate(new DataSourceTransactionManager(source)).executeWithoutResult(status -> {
+            owner.update("UPDATE lmuml.matches SET home_goals = 3, fulltime_home = 3 WHERE api_football_id = 7001");
+            owner.update("""
+                    INSERT INTO lmuml.season_fixture_refresh_times (season_id, captured_at, revision)
+                    SELECT season_id, '2026-10-26T21:04:00Z', 1 FROM lmuml.matches WHERE api_football_id = 7001
+                    """);
+        });
+        var delayed = catalogue();
+        assertThat(delayed.path("fixturesCapturedAt")).isEqualTo(fresh.path("fixturesCapturedAt"));
+        assertThat(delayed.path("fixturesRevision").asLong()).isOne();
+        assertThat(delayed.path("matches").get(0).path("scores").path("regulationTime").path("home").asInt()).isEqualTo(3);
+        assertThat(redis("KEYS", "lmuml:season-matches:v2:*:1:*")).isNotBlank();
         REDIS.stop();
-        assertThat(catalogue()).isEqualTo(fresh);
+        assertThat(catalogue()).isEqualTo(delayed);
     }
 
     private JsonNode catalogue() throws Exception {

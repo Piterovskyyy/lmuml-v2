@@ -7,7 +7,7 @@ import java.util.UUID;
 import pl.lmuml.football.CatalogLogo;
 
 record SeasonMatchesResponse(Season season, Competition competition, List<MatchItem> matches,
-        Instant fixturesCapturedAt, Standings standings) {
+        Instant fixturesCapturedAt, long fixturesRevision, Standings standings) {
 
     SeasonMatchesResponse {
         matches = List.copyOf(matches);

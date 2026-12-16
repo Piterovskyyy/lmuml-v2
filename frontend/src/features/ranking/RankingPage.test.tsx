@@ -429,6 +429,31 @@ it("refreshes the selected ranking in place and stops after an access error", as
   expect(fetchRanking).toHaveBeenCalledTimes(6);
 });
 
+it("refreshes the score when a delayed fixture changes only the season revision", async () => {
+  const capture = "2026-11-17T20:00:00Z";
+  const original = { ...season, fixturesCapturedAt: capture, fixturesRevision: 10 };
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const sockets = mockWebSocket();
+  const fetchRanking = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(original))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...original,
+        fixturesRevision: 11,
+        entries: [{ ...original.entries[0], points: 84 }],
+      }),
+    );
+  vi.stubGlobal("fetch", fetchRanking);
+  render(<RankingPage seasonCode={seasonCode} />);
+  const table = await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
+  act(() => sockets[0].fixtures(capture, null, 10));
+  expect(fetchRanking).toHaveBeenCalledOnce();
+  await act(async () => sockets[0].fixtures(capture, null, 11));
+  expect(within(table).getByText("84")).toBeInTheDocument();
+  expect(fetchRanking).toHaveBeenCalledTimes(2);
+});
+
 it("reconciles the ranking after reconnecting during a round request", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const capture = "2026-11-17T20:00:00Z";

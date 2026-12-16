@@ -93,6 +93,7 @@ export function useSeasonMatches(
   const streaming = useSeasonUpdates(seasonCode, reload, {
     enabled: active && streamUpdates,
     fixturesCapturedAt: currentSeason?.fixturesCapturedAt,
+    fixturesRevision: currentSeason?.fixturesRevision,
     standingsCapturedAt: currentSeason ? (currentSeason.standings?.capturedAt ?? null) : undefined,
     onFixturesChanged: onResultsRefresh,
   });

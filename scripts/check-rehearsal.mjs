@@ -302,6 +302,7 @@ async function run() {
   const expectedUpdate = {
     type: "fixtures",
     fixturesCapturedAt: catalogue.fixturesCapturedAt,
+    fixturesRevision: catalogue.fixturesRevision,
     standingsCapturedAt: catalogue.standings?.capturedAt ?? null,
   };
   assert.deepEqual(await receiveVersion(base.origin), expectedUpdate);

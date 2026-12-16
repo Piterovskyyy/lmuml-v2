@@ -71,6 +71,7 @@ try {
   assert.deepEqual(JSON.parse(data), {
     type: "fixtures",
     fixturesCapturedAt: catalog.fixturesCapturedAt,
+    fixturesRevision: catalog.fixturesRevision,
     standingsCapturedAt: catalog.standings.capturedAt,
   });
 } finally {

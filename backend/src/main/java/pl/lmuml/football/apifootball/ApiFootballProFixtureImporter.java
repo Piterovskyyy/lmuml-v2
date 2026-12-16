@@ -2,7 +2,6 @@ package pl.lmuml.football.apifootball;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -68,7 +67,7 @@ final class ApiFootballProFixtureImporter {
                 catalog.writeMatch(season.id(), match, existing.home(), existing.away(), capturedAt);
                 updated.add(match.providerId());
             }
-            if (!updated.isEmpty()) publishRevision(season.id(), capturedAt);
+            if (!updated.isEmpty()) catalog.publishRevision(season.id(), capturedAt);
             return updated;
         });
         if (!affected.isEmpty()) refreshDetails(affected, capturedAt, raw.path("response"));
@@ -102,15 +101,6 @@ final class ApiFootballProFixtureImporter {
                 """).param("season", season).param("fixture", fixture)
                 .query((row, index) -> new StoredFixture(row.getObject(1, UUID.class), row.getObject(2, UUID.class),
                         row.getLong(3), row.getLong(4), row.getObject(5, OffsetDateTime.class))).single();
-    }
-
-    private void publishRevision(UUID season, Instant capturedAt) {
-        jdbc.sql("""
-                INSERT INTO lmuml.season_fixture_refresh_times AS stored (season_id, captured_at)
-                VALUES (:season, :capturedAt)
-                ON CONFLICT (season_id) DO UPDATE SET captured_at = EXCLUDED.captured_at
-                WHERE stored.captured_at < EXCLUDED.captured_at
-                """).param("season", season).param("capturedAt", capturedAt.atOffset(ZoneOffset.UTC)).update();
     }
 
     private record StoredFixture(UUID home, UUID away, long homeProvider, long awayProvider,

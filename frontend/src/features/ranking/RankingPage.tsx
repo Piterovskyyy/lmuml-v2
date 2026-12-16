@@ -75,7 +75,9 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
   const state: LoadState =
     snapshot?.key === requestKey ? snapshot.state : { status: RankingLoadStatus.Loading };
   const [metadata, setMetadata] =
-    useState<Pick<PlayerRanking, "seasonName" | "rounds" | "fixturesCapturedAt">>();
+    useState<
+      Pick<PlayerRanking, "seasonName" | "rounds" | "fixturesCapturedAt" | "fixturesRevision">
+    >();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -86,6 +88,7 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
           seasonName: data.seasonName,
           rounds: data.rounds,
           fixturesCapturedAt: data.fixturesCapturedAt,
+          fixturesRevision: data.fixturesRevision,
         });
         setSnapshot({ key: requestKey, state: { status: RankingLoadStatus.Ready, data } });
       },
@@ -126,6 +129,7 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
   const streaming = useSeasonUpdates(seasonCode, reload, {
     enabled: Boolean(metadata) && state.status !== RankingLoadStatus.Missing,
     fixturesCapturedAt: metadata?.fixturesCapturedAt,
+    fixturesRevision: metadata?.fixturesRevision,
   });
   useMatchdayRefresh(state.data?.refreshKickoffs, refresh, {
     enabled: state.status !== RankingLoadStatus.Loading,

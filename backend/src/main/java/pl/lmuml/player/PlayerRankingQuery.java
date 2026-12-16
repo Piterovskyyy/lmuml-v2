@@ -49,7 +49,7 @@ class PlayerRankingQuery {
 
     Optional<Ranking> find(String seasonCode, UUID roundId, UUID throughRoundId, UUID currentPlayerId, Sort sort) {
         return read.execute(transaction -> jdbc.sql("""
-                SELECT s.id, s.name, snapshot.captured_at
+                SELECT s.id, s.name, snapshot.captured_at, snapshot.fixtures_revision
                 FROM lmuml.seasons s
                 JOIN lmuml.competitions c ON c.id = s.competition_id
                 LEFT JOIN lmuml.fixture_snapshot_times snapshot
@@ -60,7 +60,7 @@ class PlayerRankingQuery {
                 .query((row, index) -> {
                     var capturedAt = row.getObject("captured_at", OffsetDateTime.class);
                     return new Season(row.getObject("id", UUID.class), row.getString("name"),
-                            capturedAt == null ? null : capturedAt.toInstant());
+                            capturedAt == null ? null : capturedAt.toInstant(), row.getLong("fixtures_revision"));
                 })
                 .optional()
                 .flatMap(season -> readRanking(season, roundId, throughRoundId, currentPlayerId, sort)));
@@ -98,7 +98,7 @@ class PlayerRankingQuery {
                 """).query(scoring);
         return Optional.of(new Ranking(season.name(), rounds, roundId, throughRoundId, scores.settled(), scores.live(),
                 scores.projected(), refreshKickoffs(season.id(), roundId, throughRoundNumber), latestScoredRound,
-                season.fixturesCapturedAt()));
+                season.fixturesCapturedAt(), season.fixturesRevision()));
     }
 
     private Round latestScoredRound(UUID seasonId, Integer throughRoundNumber) {
@@ -195,12 +195,12 @@ class PlayerRankingQuery {
         }).toList();
     }
 
-    private record Season(UUID id, String name, Instant fixturesCapturedAt) {}
+    private record Season(UUID id, String name, Instant fixturesCapturedAt, long fixturesRevision) {}
     private record Scores(List<Entry> settled, List<LiveEntry> live, List<ProjectedEntry> projected) {}
 
     record Ranking(String seasonName, List<Round> rounds, UUID roundId, UUID throughRoundId, List<Entry> entries,
             List<LiveEntry> liveEntries, List<ProjectedEntry> projectedEntries, List<Instant> refreshKickoffs,
-            Round latestScoredRound, Instant fixturesCapturedAt) {}
+            Round latestScoredRound, Instant fixturesCapturedAt, long fixturesRevision) {}
     record Round(UUID id, int number, String name) {}
     record Entry(int position, String displayName, long points, int exactScores, int correctOutcomes, int settledPredictions,
             boolean isCurrentPlayer, Long latestRoundPoints) {}

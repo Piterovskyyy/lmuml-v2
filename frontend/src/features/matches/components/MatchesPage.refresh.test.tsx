@@ -57,6 +57,7 @@ function response(
   matches = [fixture(1, homeName), fixture(2, "AC Wschód")],
   standings?: SeasonMatchesResponse["standings"],
   seasonCode = "demo-2026",
+  fixturesRevision?: number,
 ): Response {
   const body: SeasonMatchesResponse = {
     season: {
@@ -73,6 +74,7 @@ function response(
     },
     matches,
     fixturesCapturedAt,
+    fixturesRevision,
     standings,
   };
   return new Response(JSON.stringify(body), {
@@ -139,6 +141,26 @@ it("refreshes the displayed table once when only the standings revision changes"
   expect(await within(table).findByRole("cell", { name: "7" })).toBeInTheDocument();
   expect(fetchMatches).toHaveBeenCalledTimes(2);
   expect(sockets).toHaveLength(1);
+});
+
+it("loads a corrected score when a later commit has the same latest observation time", async () => {
+  const capture = "2026-10-25T02:45:00Z";
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const sockets = mockWebSocket();
+  const corrected = fixture(1, "FC Północ");
+  corrected.scores.total = corrected.scores.regulationTime = { home: 3, away: 1 };
+  const fetchMatches = vi
+    .fn()
+    .mockResolvedValueOnce(response(undefined, capture, undefined, undefined, "demo-2026", 4))
+    .mockResolvedValueOnce(response(undefined, capture, [corrected], undefined, "demo-2026", 5));
+  vi.stubGlobal("fetch", fetchMatches);
+  const { result } = renderHook(() => useSeasonMatches("demo-2026", true, { streamUpdates: true }));
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  act(() => sockets[0].fixtures(capture, null, 4));
+  expect(fetchMatches).toHaveBeenCalledOnce();
+  await act(async () => sockets[0].fixtures(capture, null, 5));
+  expect(result.current.state.data?.matches[0].scores.regulationTime).toEqual({ home: 3, away: 1 });
+  expect(fetchMatches).toHaveBeenCalledTimes(2);
 });
 
 it("preserves the season, loaded matches and filters through a failed refresh and a successful retry", async () => {

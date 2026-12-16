@@ -13,6 +13,36 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("refreshes once for an accepted batch with the same capture time and reconciles on reconnect", () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const sockets = mockWebSocket();
+  const refresh = vi.fn();
+  const onFixturesChanged = vi.fn();
+  const { rerender } = renderHook(
+    (fixturesRevision: number) =>
+      useSeasonUpdates("demo-2026", refresh, {
+        enabled: true,
+        fixturesCapturedAt: baseline,
+        fixturesRevision,
+        onFixturesChanged,
+      }),
+    { initialProps: 7 },
+  );
+  act(() => sockets[0].fixtures(baseline, null, 7));
+  expect(refresh).not.toHaveBeenCalled();
+  act(() => sockets[0].fixtures(baseline, null, 8));
+  act(() => sockets[0].fixtures(baseline, null, 8));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(onFixturesChanged).toHaveBeenCalledTimes(1);
+  rerender(8);
+  act(() => sockets[0].disconnect());
+  act(() => vi.advanceTimersByTime(1000));
+  act(() => sockets[1].fixtures(baseline, null, 9));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(onFixturesChanged).toHaveBeenCalledTimes(2);
+});
+
 it("subscribes on open, reconciles each connection with REST, and deduplicates revisions", () => {
   vi.useFakeTimers();
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);

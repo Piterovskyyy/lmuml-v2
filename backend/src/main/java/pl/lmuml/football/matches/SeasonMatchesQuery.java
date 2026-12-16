@@ -51,7 +51,7 @@ final class SeasonMatchesQuery {
             LEFT JOIN lmuml.teams a ON a.id = m.away_team_id""";
 
     private static final String SELECT_SEASON_MATCHES = """
-            SELECT %s, snapshot.captured_at AS fixtures_captured_at, %s
+            SELECT %s, snapshot.captured_at AS fixtures_captured_at, snapshot.fixtures_revision, %s
             FROM lmuml.seasons s
             JOIN lmuml.competitions c ON c.id = s.competition_id
             LEFT JOIN lmuml.fixture_snapshot_times snapshot
@@ -120,7 +120,7 @@ final class SeasonMatchesQuery {
             """;
 
     private static final String SELECT_CATALOG_REVISIONS = """
-            SELECT s.id, s.code, snapshot.captured_at AS fixtures_captured_at,
+            SELECT s.id, s.code, snapshot.captured_at AS fixtures_captured_at, snapshot.fixtures_revision,
                    (SELECT st.captured_at FROM lmuml.season_standings st
                     WHERE st.season_id = s.id ORDER BY st.position LIMIT 1) AS standings_captured_at
             FROM lmuml.seasons s
@@ -148,7 +148,7 @@ final class SeasonMatchesQuery {
                 .param("seasonCode", seasonCode)
                 .query(this::readCatalog)
                 .map(season -> new SeasonMatchesResponse(season.season(), season.competition(), season.matches(),
-                        season.fixturesCapturedAt(), readStandings(season.season().id()))));
+                        season.fixturesCapturedAt(), season.fixturesRevision(), readStandings(season.season().id()))));
     }
 
     Optional<CatalogRevision> findCatalogRevision(String seasonCode) {
@@ -173,7 +173,8 @@ final class SeasonMatchesQuery {
 
     private static CatalogRevision readCatalogRevision(ResultSet row) throws SQLException {
         return new CatalogRevision(row.getObject("id", UUID.class),
-                optionalInstant(row, "fixtures_captured_at"), optionalInstant(row, "standings_captured_at"));
+                optionalInstant(row, "fixtures_captured_at"), row.getLong("fixtures_revision"),
+                optionalInstant(row, "standings_captured_at"));
     }
 
     private static Instant optionalInstant(ResultSet row, String column) throws SQLException {
@@ -192,6 +193,7 @@ final class SeasonMatchesQuery {
         var season = readSeason(rows);
         var competition = readCompetition(rows);
         Instant capturedAt = optionalInstant(rows, "fixtures_captured_at");
+        long revision = rows.getLong("fixtures_revision");
         var matches = new ArrayList<MatchItem>();
         do {
             // An existing season without matches still produces one LEFT JOIN row.
@@ -199,7 +201,7 @@ final class SeasonMatchesQuery {
                 matches.add(readMatch(rows));
             }
         } while (rows.next());
-        return Optional.of(new SeasonCatalog(season, competition, matches, capturedAt));
+        return Optional.of(new SeasonCatalog(season, competition, matches, capturedAt, revision));
     }
 
     private Optional<SeasonBettingRoundsResponse> readPublishedRounds(ResultSet rows) throws SQLException {
@@ -312,8 +314,8 @@ final class SeasonMatchesQuery {
     }
 
     private record SeasonCatalog(Season season, Competition competition, List<MatchItem> matches,
-            Instant fixturesCapturedAt) {}
+            Instant fixturesCapturedAt, long fixturesRevision) {}
 
     // The standings importer replaces all rows together, with a single capture time.
-    record CatalogRevision(UUID seasonId, Instant fixturesCapturedAt, Instant standingsCapturedAt) {}
+    record CatalogRevision(UUID seasonId, Instant fixturesCapturedAt, long fixturesRevision, Instant standingsCapturedAt) {}
 }

@@ -82,15 +82,14 @@ class ApiFootballCatalogImporterIT {
                 .cleanDisabled(true).locations("classpath:db/migration")
                 .placeholders(Map.of("runtime", "lmuml_app_test", "importer", "lmuml_importer_test")).load().migrate();
         owner = new JdbcTemplate(migration);
-        for (String table : new String[] {"match_preview_head_to_head", "api_football_pro_usage", "active_season", "api_football_snapshots",
+        var tables = List.of("match_preview_head_to_head", "api_football_pro_usage", "active_season", "api_football_snapshots",
                 "betting_round_matches", "betting_round_groups", "betting_rounds",
                 "football_coach_sync_attempts", "coach_trophies",
                 "football_player_career_sync_attempts", "football_player_career", "football_player_profiles",
                 "football_player_trophies", "football_player_absences", "football_player_statistics_seasons",
                 "season_standings", "matches", "seasons", "teams", "competitions", "football_players",
-                "football_coaches"}) {
-            owner.update("DELETE FROM lmuml." + table);
-        }
+                "football_coaches");
+        owner.batchUpdate(tables.stream().map(table -> "DELETE FROM lmuml." + table).toArray(String[]::new));
         var source = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "lmuml_importer_test", "test-only-importer-password");
         importerSql = new JdbcTemplate(source);
         var transactions = new JdbcTransactionManager(source);
@@ -883,12 +882,7 @@ class ApiFootballCatalogImporterIT {
         owner.update("UPDATE lmuml.matches SET kickoff_at = ?, api_round = 'League Stage - 3'", EARLY.atOffset(ZoneOffset.UTC));
         assertThat(proStore.fixturesToRefresh(season.id(), LATE)).isEmpty();
         assertThat(proStore.matchdaySettled(season.id(), EARLY.plusSeconds(10801), true)).isTrue();
-        var capture = fixtures(2024, 7001, LATE, "Catalog").payload();
-        var raw = JSON.readTree(capture.toString().replace("\"league\":\"2\",\"season\":\"2024\"", "\"id\":\"7001\"")
-                .replace("\"home\":1,\"away\":1", "\"home\":3,\"away\":1"));
-        var payload = new ApiFootballPayload(JSON.writeValueAsBytes(raw),
-                new ApiFootballEnvelope<>("fixtures", raw.path("parameters"), raw.path("errors"), 1,
-                        new ApiFootballEnvelope.Paging(1, 1), raw.path("response")), null);
+        var payload = proResult(7001);
         var client = new ApiFootballClient(RestClient.create(), JSON);
 
         assertThat(proFixtures.refresh(season, List.of(7001L), LATE, payload, client)).isOne();
@@ -899,6 +893,45 @@ class ApiFootballCatalogImporterIT {
         assertThat(proFixtures.refresh(season, List.of(7001L), EARLY, payload, client)).isZero();
         run(2024, 7001, EARLY.plusSeconds(60), "Older schedule");
         assertThat(owner.queryForObject("SELECT home_goals FROM lmuml.matches", Integer.class)).isEqualTo(3);
+    }
+
+    @Test
+    void advancesRevisionForAnOlderBatchOfDifferentMatchesWithoutRegressingCaptureTime() {
+        run(2024, 7001, EARLY, "Catalog");
+        run(2024, 7002, EARLY.plusSeconds(1), "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        var season = proStore.activeSeason(LATE).orElseThrow();
+        var client = new ApiFootballClient(RestClient.create(), JSON);
+        var earlier = LATE.minusSeconds(30);
+        var baseline = fixturesRevision();
+
+        assertThat(proFixtures.refresh(season, List.of(7001L), LATE, proResult(7001), client)).isOne();
+        assertThat(fixturesRevision()).isEqualTo(baseline + 1);
+        assertThat(proFixtures.refresh(season, List.of(7002L), earlier, proResult(7002), client)).isOne();
+        assertThat(owner.queryForObject("SELECT count(*) FROM lmuml.matches WHERE home_goals = 3", Integer.class))
+                .isEqualTo(2);
+        assertThat(owner.queryForObject("SELECT captured_at FROM lmuml.fixture_snapshot_times", OffsetDateTime.class)
+                .toInstant()).isEqualTo(LATE);
+        assertThat(fixturesRevision()).isEqualTo(baseline + 2);
+
+        assertThat(proFixtures.refresh(season, List.of(7002L), earlier, proResult(7002), client)).isZero();
+        assertThat(proFixtures.refresh(season, List.of(7001L), earlier, proResult(7001), client)).isZero();
+        assertThat(fixturesRevision()).isEqualTo(baseline + 2);
+        run(2024, 7002, EARLY.plusSeconds(60), "Older schedule");
+        assertThat(fixturesRevision()).isEqualTo(baseline + 3);
+    }
+
+    private long fixturesRevision() {
+        return owner.queryForObject("SELECT fixtures_revision FROM lmuml.fixture_snapshot_times", Long.class);
+    }
+
+    private ApiFootballPayload proResult(int fixture) {
+        var capture = fixtures(2024, fixture, LATE, "Catalog").payload();
+        var raw = JSON.readTree(capture.toString().replace("\"league\":\"2\",\"season\":\"2024\"", "\"id\":\"" + fixture + "\"")
+                .replace("\"home\":1,\"away\":1", "\"home\":3,\"away\":1"));
+        return new ApiFootballPayload(JSON.writeValueAsBytes(raw),
+                new ApiFootballEnvelope<>("fixtures", raw.path("parameters"), raw.path("errors"), 1,
+                        new ApiFootballEnvelope.Paging(1, 1), raw.path("response")), null);
     }
 
     @Test
