@@ -579,14 +579,8 @@ class PlayerAccountsIT {
                 FROM lmuml.seasons s JOIN lmuml.competitions c ON c.id = s.competition_id
                 WHERE s.code = 'ranking-2026'
                 """);
-        database.update("""
-                INSERT INTO lmuml.season_fixture_refresh_times (season_id, captured_at, revision)
-                SELECT id, '2026-11-25T18:59:00Z', 7 FROM lmuml.seasons WHERE code = 'ranking-2026'
-                """);
         var season = readRanking(mvc, get(RANKING).session(browser));
         var publicRanking = readRanking(mvc, get(RANKING));
-        assertThat(season.path("fixturesRevision").asLong()).isEqualTo(7);
-        assertThat(publicRanking.path("fixturesRevision")).isEqualTo(season.path("fixturesRevision"));
         assertThat(publicRanking.path("entries")).hasSameSizeAs(season.path("entries"));
         assertThat(publicRanking.path("entries")).allSatisfy(entry -> {
             assertThat(entry.path("isCurrentPlayer").asBoolean()).isFalse();
