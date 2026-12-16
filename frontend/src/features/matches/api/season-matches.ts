@@ -6,7 +6,10 @@ const nullableGoals = nonnegativeInt.nullable();
 const scoreSchema = z.object({ home: nullableGoals, away: nullableGoals });
 const idSchema = z.guid();
 const dateTimeSchema = z.iso.datetime({ offset: true });
-const logoUrlSchema = z.url({ protocol: /^https?$/ }).nullable();
+const logoUrlSchema = z
+  .url({ protocol: /^https?$/ })
+  .nullable()
+  .catch(null);
 const matchStateSchema = z.enum(MatchState);
 const finishTypeSchema = z.enum(FinishType);
 const teamSchema = z.object({

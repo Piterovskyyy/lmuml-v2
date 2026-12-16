@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import pl.lmuml.football.CatalogLogo;
 import pl.lmuml.football.apifootball.dto.ApiFootballFixture;
 import pl.lmuml.football.apifootball.dto.ApiFootballLeague;
 import tools.jackson.core.JacksonException;
@@ -45,7 +46,7 @@ final class ApiFootballImportMapper {
         var profile = item.league();
         require(profile != null, "Competition metadata is required.");
         var competition = new Competition(positive(profile.id()), name(profile.name()), optional(profile.type()),
-                optional(profile.logo()), item.country() == null ? null : optional(item.country().name()),
+                CatalogLogo.normalize(profile.logo()), item.country() == null ? null : optional(item.country().name()),
                 item.country() == null ? null : optional(item.country().code()),
                 item.country() == null ? null : optional(item.country().flag()));
         var selected = item.seasons().stream().filter(value -> value != null && value.year() != null
@@ -104,7 +105,7 @@ final class ApiFootballImportMapper {
 
     private static Team team(ApiFootballFixture.Team value, Map<Long, Team> teams) {
         require(value != null, "Both fixture participants are required.");
-        var team = new Team(positive(value.id()), name(value.name()), optional(value.logo()));
+        var team = new Team(positive(value.id()), name(value.name()), CatalogLogo.normalize(value.logo()));
         Team previous = teams.putIfAbsent(team.providerId(), team);
         require(previous == null || previous.equals(team), "Conflicting metadata for one team in the same response.");
         return team;

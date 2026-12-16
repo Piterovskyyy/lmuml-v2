@@ -109,6 +109,17 @@ class ApiFootballFixtureDetailsProbeTest {
         assertThat(sample.players()).isEmpty();
     }
 
+    @Test
+    void unavailableStatisticsDoNotDiscardEventsLineupsOrPlayers() throws IOException {
+        var sparse = ALL_SECTIONS.replace("\"value\":9", "\"value\":null");
+        saveSample(envelope(FIXTURE.formatted(sparse)));
+        var sample = reader.readFixtureDetails(temporary);
+        assertThat(sample.statistics()).isEmpty();
+        assertThat(sample.events()).isPresent();
+        assertThat(sample.lineups()).isPresent();
+        assertThat(sample.players()).isPresent();
+    }
+
     @ParameterizedTest
     @ValueSource(longs = {0, -1})
     void rejectsANonpositiveRequestedFixtureBeforeCallingTheProvider(long fixtureId) {
@@ -141,6 +152,9 @@ class ApiFootballFixtureDetailsProbeTest {
                 Arguments.of("wrong fixture in response", envelope(fixture.replace("7001", "7002"))),
                 Arguments.of("duplicate fixture teams", envelope(fixture.replace("202", "201"))),
                 Arguments.of("invalid away team ID", envelope(fixture.replace("202", "0"))),
+                Arguments.of("empty metrics from an unrelated team", envelope(FIXTURE.formatted("""
+                        ,"statistics":[{"team":{"id":999},"statistics":[]},{"team":{"id":202},"statistics":[]}]
+                        """))),
                 Arguments.of("event for an unrelated team", envelope(FIXTURE.formatted("""
                         ,"events":[{"time":{"elapsed":1},"team":{"id":999},"type":"Goal"}]
                         """))),

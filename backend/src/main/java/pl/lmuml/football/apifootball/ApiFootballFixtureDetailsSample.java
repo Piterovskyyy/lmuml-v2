@@ -77,10 +77,23 @@ record ApiFootballFixtureDetailsSample(long fixtureId, long homeTeamId, long awa
                         ApiFootballFixtureEventsSample.decodeSection(fixtureId, capturedAt, items, json)),
                 decodeSection(fixture.path("lineups"), items ->
                         ApiFootballFixtureLineupsSample.decodeSection(fixtureId, capturedAt, items, json)),
-                decodeSection(fixture.path("statistics"), items ->
-                        ApiFootballFixtureStatisticsSample.decodeSection(fixtureId, capturedAt, items, json)),
+                decodeStatistics(fixture.path("statistics"), fixtureId, homeTeamId, awayTeamId, capturedAt, json),
                 decodeSection(fixture.path("players"), items ->
                         ApiFootballFixturePlayersSample.decodeSection(fixtureId, capturedAt, items, json)));
+    }
+
+    private static Optional<ApiFootballFixtureStatisticsSample> decodeStatistics(JsonNode section,
+            long fixtureId, long homeTeamId, long awayTeamId, Instant capturedAt, JsonMapper json) {
+        var teams = decodeSection(section, items -> ApiFootballFixtureStatisticsSample.decodeTeams(items, json))
+                .orElseGet(List::of);
+        // Check identities even when a live fixture has no comparable metrics yet.
+        teams.forEach(team -> requireTeam(homeTeamId, awayTeamId, team.teamId()));
+        if (teams.size() < 2) return Optional.empty();
+        if (teams.size() != 2 || teams.getFirst().teamId() == teams.getLast().teamId()) {
+            throw new IllegalArgumentException("Expected statistics for two distinct fixture teams.");
+        }
+        if (!teams.getFirst().statistics().comparableWith(teams.getLast().statistics())) return Optional.empty();
+        return Optional.of(new ApiFootballFixtureStatisticsSample(fixtureId, capturedAt, teams));
     }
 
     private static <T> Optional<T> decodeSection(JsonNode section, Function<JsonNode, T> decoder) {

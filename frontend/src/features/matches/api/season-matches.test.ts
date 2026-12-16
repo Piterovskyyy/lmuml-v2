@@ -66,6 +66,22 @@ afterEach(() => {
 });
 
 describe("season API boundary", () => {
+  it.each(["/cup.png", "javascript:alert(1)"])(
+    "discards an invalid optional logo %s without losing matches",
+    async (logo) => {
+      const body = seasonResponse();
+      body.competition.logoUrl = logo;
+      body.matches[0].homeTeam.logoUrl = "data:text/plain,crest";
+      body.matches[0].awayTeam.logoUrl = "https://assets.example.test/away.png";
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(body)));
+
+      const catalog = await fetchSeasonMatches("demo-2026");
+      expect(catalog.competition.logoUrl).toBeNull();
+      expect(catalog.matches[0].homeTeam.logoUrl).toBeNull();
+      expect(catalog.matches[0].awayTeam.logoUrl).toBe("https://assets.example.test/away.png");
+    },
+  );
+
   it("reads imported rankings and maps the provider form into known results", async () => {
     const body = seasonResponse();
     body.standings = {
@@ -136,14 +152,6 @@ describe("season API boundary", () => {
     {
       name: "malformed JSON",
       response: () => new Response('{"matches":', { status: 200 }),
-    },
-    {
-      name: "an unsafe logo protocol",
-      response: () => {
-        const body = seasonResponse();
-        body.competition.logoUrl = "javascript:alert(1)";
-        return jsonResponse(body);
-      },
     },
     {
       name: "a kickoff without a timezone",

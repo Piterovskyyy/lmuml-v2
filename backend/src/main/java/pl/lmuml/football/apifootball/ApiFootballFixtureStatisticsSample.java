@@ -37,15 +37,13 @@ record ApiFootballFixtureStatisticsSample(long fixtureId, Instant capturedAt, Li
             JsonMapper json) {
         var response = ApiFootballFixturePayload.response(fixtureId, ApiFootballClient.FIXTURE_STATISTICS_ENDPOINT,
                 "fixture", payload);
-        return decodeSection(fixtureId, capturedAt, response, json);
+        return new ApiFootballFixtureStatisticsSample(fixtureId, capturedAt, decodeTeams(response, json));
     }
 
-    static ApiFootballFixtureStatisticsSample decodeSection(long fixtureId, Instant capturedAt, JsonNode items,
-            JsonMapper json) {
-        var teams = ApiFootballFixturePayload.decodeArray(items, json, TEAMS).stream()
+    static List<TeamStatistics> decodeTeams(JsonNode items, JsonMapper json) {
+        return ApiFootballFixturePayload.decodeArray(items, json, TEAMS).stream()
                 .map(ApiFootballFixtureStatisticsSample::decodeTeam)
                 .toList();
-        return new ApiFootballFixtureStatisticsSample(fixtureId, capturedAt, teams);
     }
 
     static Map<Half, ApiFootballFixtureStatisticsSample> decodeHalves(long fixtureId, Instant capturedAt,
