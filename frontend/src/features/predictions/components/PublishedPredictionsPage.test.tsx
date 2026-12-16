@@ -218,6 +218,47 @@ function editableRounds() {
   return published;
 }
 
+it.each([
+  { closed: 0, saved: 0, missing: 3, missed: 0 },
+  { closed: 2, saved: 1, missing: 1, missed: 1 },
+  { closed: 3, saved: 1, missing: 0, missed: 2 },
+])(
+  "separates missed deadlines from remaining picks with $closed closed matches",
+  async ({ closed, saved, missing, missed }) => {
+    const rounds = editableRounds();
+    const round = rounds.rounds[1];
+    for (const match of round.matches.slice(0, closed)) match.kickoffAt = serverNow;
+    const predictions = round.matches.slice(0, saved).map(({ id }) => ({
+      matchId: id,
+      homeGoals: 2,
+      awayGoals: 1,
+      points: null,
+      revision: originalRevision,
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === sessionPath)
+          return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+        if (path === apiPath) return Response.json({ ...rounds, rounds: [round] });
+        return Response.json({ predictions, serverNow });
+      }),
+    );
+    render(<PublishedPredictionsPage seasonCode={season.code} />);
+    expect(await screen.findByText("Zapisane typy")).toHaveTextContent(
+      `Zapisane typy ${saved} z 3`,
+    );
+    const missedLabel = screen.queryByText("Zamknięte bez typu");
+    if (missed) expect(missedLabel).toHaveTextContent(`Zamknięte bez typu ${missed}`);
+    else expect(missedLabel).toBeNull();
+    if (closed === 3) expect(screen.queryByRole("button", { name: /Do uzupełnienia/ })).toBeNull();
+    else
+      expect(
+        screen.getByRole("button", { name: `Do uzupełnienia (${missing})` }),
+      ).toBeInTheDocument();
+  },
+);
+
 it("shows round preview summaries on editable cards without loading a preview for every match", async () => {
   const rounds = editableRounds();
   const [bayern, barcelona, milan] = rounds.rounds[1].matches;

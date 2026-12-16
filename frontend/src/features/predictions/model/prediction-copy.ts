@@ -18,6 +18,7 @@ export const predictionCopy = {
     `Poprzedni typ dla wcześniejszych drużyn to ${home} : ${away}.`,
   previousPickClosed: "Poprzedni typ dotyczył innej pary drużyn i nie został rozliczony.",
   savedCount: "Zapisane typy",
+  closedWithoutPick: "Zamknięte bez typu",
   missingCount: (count: number) => `Do uzupełnienia (${count})`,
   noMissingPicks: "Wszystkie otwarte mecze mają zapisany typ.",
   noOpenMatches: "W tej rundzie nie ma już meczów otwartych do typowania.",
