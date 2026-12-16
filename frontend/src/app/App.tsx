@@ -1,19 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { UserRound } from "lucide-react";
 import { domAnimation, LazyMotion, MotionConfig, useReducedMotion } from "motion/react";
-import { PlayerAccountPage } from "@/features/account/components/PlayerAccountPage";
 import { HomePage } from "@/features/home/HomePage";
-import { StatisticsPage } from "@/features/statistics/StatisticsPage";
-import { MatchesPage } from "@/features/matches/components/MatchesPage";
-import { PredictionsPage } from "@/features/predictions/components/PredictionsPage";
-import { PublishedPredictionsPage } from "@/features/predictions/components/PublishedPredictionsPage";
-import { RankingPage } from "@/features/ranking/RankingPage";
-import { PlayersPredictionsPage } from "@/features/players-predictions/PlayersPredictionsPage";
+import {
+  SeasonCatalogCache,
+  SeasonCatalogContext,
+} from "@/features/matches/api/season-catalog-cache";
 import { StarBackdrop } from "@/components/visual/StarBackdrop";
 import { BrandMark } from "@/components/BrandMark";
+import { DeferredContent } from "@/components/DeferredContent";
 import { Button } from "@/components/ui/button";
 import { commonCopy } from "@/lib/common-copy";
 import { AppPage, PLAYER_PAGES, hasDemoMode, isRankingPage } from "@/lib/player-routes";
+import {
+  MatchesPage,
+  PlayerAccountPage,
+  PlayersPredictionsPage,
+  PredictionsPage,
+  PublishedPredictionsPage,
+  RankingPage,
+  StatisticsPage,
+} from "./deferred-pages";
 import { AppNavigation, RankingNavigation } from "./AppNavigation";
 import { AppPreferences } from "./AppPreferences";
 import { ActiveSeasonStatus, useActiveSeason } from "./use-active-season";
@@ -26,13 +33,31 @@ function focusMainContent(preventScroll = false) {
   document.getElementById(MAIN_CONTENT_ID)?.querySelector("main")?.focus({ preventScroll });
 }
 
+function retainFocusWhileLoading(main: HTMLElement | null) {
+  if (!main) return;
+  return () => {
+    if (document.activeElement !== main) return;
+    queueMicrotask(() => {
+      if (document.activeElement === document.body) focusMainContent(true);
+    });
+  };
+}
+
+const loadingPage = (
+  <main className="page-container loading-state" tabIndex={-1} ref={retainFocusWhileLoading}>
+    <p role="status">Wczytuję widok…</p>
+  </main>
+);
+
 export function App() {
+  const [catalogCache] = useState(() => new SeasonCatalogCache());
   const page = useAppPage();
   const previousPage = useRef(page);
   const [hasVisitedPredictions, setHasVisitedPredictions] = useState(page === AppPage.Predictions);
   const [hasVisitedMatches, setHasVisitedMatches] = useState(page === AppPage.Competitions);
   const [showDemo] = useState(() => hasDemoMode(window.location.search));
-  const { selection, retry } = useActiveSeason(page !== AppPage.Account, showDemo);
+  const needsSeason = page !== AppPage.Account && !(showDemo && page === AppPage.Predictions);
+  const { selection, retry } = useActiveSeason(needsSeason);
   const seasonCode = selection.status === ActiveSeasonStatus.Ready ? selection.seasonCode : null;
   const rankingNavigation = isRankingPage(page) ? <RankingNavigation page={page} /> : null;
   const seasonFallback =
@@ -53,7 +78,7 @@ export function App() {
   const reduceMotion = comfort || Boolean(prefersReducedMotion);
   const pauseBackdrop = reduceMotion || !backgroundMotion;
 
-  const awaitingSeasonContent = !seasonCode && page !== AppPage.Account && page !== AppPage.Home;
+  const awaitingSeasonContent = !seasonCode && needsSeason && page !== AppPage.Home;
   const fallbackHadFocus = useRef(false);
 
   useEffect(() => {
@@ -117,99 +142,112 @@ export function App() {
             </div>
           </div>
         </header>
-        <div className="app-stage">
-          <StarBackdrop reduceMotion={pauseBackdrop} />
-          {page === AppPage.Home && (
-            <div data-page={page} id={MAIN_CONTENT_ID}>
-              <HomePage
-                seasonCode={seasonCode}
-                seasonFallback={seasonFallback}
-                reduceMotion={reduceMotion}
-              />
-            </div>
-          )}
-          {seasonCode && (hasVisitedPredictions || page === AppPage.Predictions) && (
-            <div
-              data-page={AppPage.Predictions}
-              id={page === AppPage.Predictions ? MAIN_CONTENT_ID : undefined}
-              hidden={page !== AppPage.Predictions}
-            >
-              {showDemo ? (
-                <PredictionsPage reduceMotion={reduceMotion} />
-              ) : (
-                <PublishedPredictionsPage
+        <SeasonCatalogContext.Provider value={catalogCache}>
+          <div className="app-stage">
+            <StarBackdrop reduceMotion={pauseBackdrop} />
+            {page === AppPage.Home && (
+              <div data-page={page} id={MAIN_CONTENT_ID}>
+                <HomePage
                   seasonCode={seasonCode}
-                  active={page === AppPage.Predictions}
-                />
-              )}
-            </div>
-          )}
-          {seasonCode && (hasVisitedMatches || page === AppPage.Competitions) && (
-            <div
-              data-page={AppPage.Competitions}
-              id={page === AppPage.Competitions ? MAIN_CONTENT_ID : undefined}
-              hidden={page !== AppPage.Competitions}
-            >
-              <MatchesPage
-                seasonCode={seasonCode}
-                reduceMotion={reduceMotion}
-                active={page === AppPage.Competitions}
-              />
-            </div>
-          )}
-          {rankingNavigation && seasonCode && (
-            <div data-page={page} id={MAIN_CONTENT_ID}>
-              {page === AppPage.Ranking ? (
-                <RankingPage seasonCode={seasonCode} navigation={rankingNavigation} />
-              ) : page === AppPage.PlayerPredictions || page === AppPage.PlayerDuel ? (
-                <PlayersPredictionsPage
-                  key={page}
-                  page={page}
-                  seasonCode={seasonCode}
-                  navigation={rankingNavigation}
-                />
-              ) : (
-                <StatisticsPage
-                  seasonCode={seasonCode}
-                  navigation={rankingNavigation}
+                  seasonFallback={seasonFallback}
                   reduceMotion={reduceMotion}
                 />
+              </div>
+            )}
+            {(showDemo || seasonCode) &&
+              (hasVisitedPredictions || page === AppPage.Predictions) && (
+                <div
+                  data-page={AppPage.Predictions}
+                  id={page === AppPage.Predictions ? MAIN_CONTENT_ID : undefined}
+                  hidden={page !== AppPage.Predictions}
+                >
+                  <DeferredContent fallback={loadingPage}>
+                    {showDemo ? (
+                      <PredictionsPage reduceMotion={reduceMotion} />
+                    ) : (
+                      seasonCode && (
+                        <PublishedPredictionsPage
+                          seasonCode={seasonCode}
+                          active={page === AppPage.Predictions}
+                        />
+                      )
+                    )}
+                  </DeferredContent>
+                </div>
               )}
-            </div>
-          )}
-          {page === AppPage.Account && (
-            <div data-page={page} id={MAIN_CONTENT_ID}>
-              <PlayerAccountPage />
-            </div>
-          )}
-          {awaitingSeasonContent && (
-            <div data-page={page} id={MAIN_CONTENT_ID}>
-              <main
-                className="page-container py-8"
-                tabIndex={-1}
-                onFocus={() => {
-                  fallbackHadFocus.current = true;
-                }}
-                onBlur={(event) => {
-                  if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-                    fallbackHadFocus.current = false;
-                  }
-                }}
+            {seasonCode && (hasVisitedMatches || page === AppPage.Competitions) && (
+              <div
+                data-page={AppPage.Competitions}
+                id={page === AppPage.Competitions ? MAIN_CONTENT_ID : undefined}
+                hidden={page !== AppPage.Competitions}
               >
-                {rankingNavigation}
-                {seasonFallback}
-              </main>
-            </div>
-          )}
-          <footer className="site-footer page-container">
-            <span className="footer-brand">
-              LMuML<span>Piłka łączy. Wyniki zostają.</span>
-            </span>
-            <span>
-              Niezależna aplikacja kibiców <span aria-hidden="true">↗</span>
-            </span>
-          </footer>
-        </div>
+                <DeferredContent fallback={loadingPage}>
+                  <MatchesPage
+                    seasonCode={seasonCode}
+                    reduceMotion={reduceMotion}
+                    active={page === AppPage.Competitions}
+                  />
+                </DeferredContent>
+              </div>
+            )}
+            {rankingNavigation && seasonCode && (
+              <div data-page={page} id={MAIN_CONTENT_ID}>
+                <DeferredContent key={page} fallback={loadingPage}>
+                  {page === AppPage.Ranking ? (
+                    <RankingPage seasonCode={seasonCode} navigation={rankingNavigation} />
+                  ) : page === AppPage.PlayerPredictions || page === AppPage.PlayerDuel ? (
+                    <PlayersPredictionsPage
+                      key={page}
+                      page={page}
+                      seasonCode={seasonCode}
+                      navigation={rankingNavigation}
+                    />
+                  ) : (
+                    <StatisticsPage
+                      seasonCode={seasonCode}
+                      navigation={rankingNavigation}
+                      reduceMotion={reduceMotion}
+                    />
+                  )}
+                </DeferredContent>
+              </div>
+            )}
+            {page === AppPage.Account && (
+              <div data-page={page} id={MAIN_CONTENT_ID}>
+                <DeferredContent fallback={loadingPage}>
+                  <PlayerAccountPage />
+                </DeferredContent>
+              </div>
+            )}
+            {awaitingSeasonContent && (
+              <div data-page={page} id={MAIN_CONTENT_ID}>
+                <main
+                  className="page-container py-8"
+                  tabIndex={-1}
+                  onFocus={() => {
+                    fallbackHadFocus.current = true;
+                  }}
+                  onBlur={(event) => {
+                    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+                      fallbackHadFocus.current = false;
+                    }
+                  }}
+                >
+                  {rankingNavigation}
+                  {seasonFallback}
+                </main>
+              </div>
+            )}
+            <footer className="site-footer page-container">
+              <span className="footer-brand">
+                LMuML<span>Piłka łączy. Wyniki zostają.</span>
+              </span>
+              <span>
+                Niezależna aplikacja kibiców <span aria-hidden="true">↗</span>
+              </span>
+            </footer>
+          </div>
+        </SeasonCatalogContext.Provider>
       </MotionConfig>
     </LazyMotion>
   );

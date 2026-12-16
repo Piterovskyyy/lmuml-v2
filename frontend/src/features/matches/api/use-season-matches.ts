@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { SeasonCatalogContext } from "./season-catalog-cache";
 import { MatchState } from "../model/match-status";
 import { useMatchdayRefresh } from "../model/use-matchday-refresh";
 import { useSeasonUpdates } from "../model/use-season-updates";
@@ -46,15 +47,34 @@ export function useSeasonMatches(
     onResultsRefresh?: () => void;
   } = {},
 ) {
-  const [snapshot, setSnapshot] = useState<SeasonSnapshot>();
+  const cache = useContext(SeasonCatalogContext);
+  const [snapshot, setSnapshot] = useState<SeasonSnapshot | undefined>(() => {
+    const data = cache?.read(seasonCode);
+    if (data) return { seasonCode, attempt: 0, state: { status: SeasonMatchesStatus.Ready, data } };
+  });
   const [attempt, setAttempt] = useState(0);
-  const reload = useCallback(() => setAttempt((previous) => previous + 1), []);
+  const reload = useCallback(() => {
+    cache?.invalidate(seasonCode);
+    setAttempt((previous) => previous + 1);
+  }, [cache, seasonCode]);
 
+  const shouldRead = !cache || active;
   useEffect(() => {
+    if (!shouldRead) return;
+    const cached = cache?.read(seasonCode);
+    if (cached) {
+      setSnapshot((previous) =>
+        previous?.state.data === cached && previous.attempt === attempt
+          ? previous
+          : { seasonCode, attempt, state: { status: SeasonMatchesStatus.Ready, data: cached } },
+      );
+      return;
+    }
     const controller = new AbortController();
     fetchSeasonMatches(seasonCode, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
+        cache?.remember(data);
         setSnapshot({
           seasonCode,
           attempt,
@@ -74,7 +94,7 @@ export function useSeasonMatches(
         }));
       });
     return () => controller.abort();
-  }, [seasonCode, attempt]);
+  }, [seasonCode, attempt, cache, shouldRead]);
 
   const currentSnapshot = snapshot?.seasonCode === seasonCode ? snapshot : undefined;
   const state: SeasonState =

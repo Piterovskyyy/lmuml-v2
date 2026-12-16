@@ -1,6 +1,8 @@
 # Public portfolio demo
 
-The demo runs the regular release images with a separate PostgreSQL database. It includes three rounds, standings, revealed picks, a populated match centre, and a simulated live match with projected ranking positions. The first round has fictional model forecasts for comparison with the group. All teams, results, forecasts, and player records in the demo database are fictional. Visitors can try the in-browser prediction preview at `/?demo=1#typy`.
+The demo runs the regular release images with a separate PostgreSQL database. It includes three rounds, standings, revealed picks, a populated match centre, and a simulated live match with projected ranking positions. The first round has fictional model forecasts for comparison with the group. All teams, results, forecasts, and player records in the demo database are fictional.
+
+Visitors can choose **Wypróbuj typowanie** on the home page of the `portfolio-2026` season or open `/?demo=1#typy` directly. Practice picks stay in the current tab until reload. They never affect the ranking. The direct link works without a season lookup until the visitor opens a view that needs one, such as **Ranking**.
 
 Caddy routes the public read API and WebSocket. It blocks account, administration, and prediction writes. The real football provider and password-reset mail are disabled. Use the [local rehearsal](../../docs/operations/rehearsal.md) to try registration and persistent predictions.
 

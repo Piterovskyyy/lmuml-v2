@@ -71,14 +71,14 @@ function makeFixture(
   };
 }
 
-function serveQuickPicks() {
+function serveQuickPicks(code = seasonCode) {
   const now = Date.now();
   const time = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
   const publishedAt = time(-60);
   const rounds: PublishedRounds = {
     season: {
       id: "10000000-0000-0000-0000-000000000001",
-      code: seasonCode,
+      code,
       name: "Liga Mistrzów 2026/27",
       startYear: 2026,
     },
@@ -113,7 +113,7 @@ function serveQuickPicks() {
     ],
   };
   const fetchMock = vi.fn(async (path: string, options?: RequestInit) => {
-    if (path === roundsPath) return Response.json(rounds);
+    if (path === `/api/v1/seasons/${code}/betting-rounds`) return Response.json(rounds);
     if (path === sessionPath) {
       return Response.json({
         authenticated: true,
@@ -148,6 +148,40 @@ function serveQuickPicks() {
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
+
+it.each(["portfolio-2026", seasonCode])(
+  "offers practice only on the portfolio home page (%s)",
+  async (code) => {
+    serveQuickPicks(code);
+    try {
+      render(
+        <HomeRoundPredictions
+          seasonCode={code}
+          session={{
+            player: undefined,
+            refresh: vi.fn(),
+            state: {
+              status: "ready",
+              session: { authenticated: false, player: null, csrfToken: "guest-csrf" },
+            },
+          }}
+        />,
+      );
+      await screen.findByText("Runda 1");
+      const practice = screen.queryByRole("link", { name: "Wypróbuj typowanie" });
+      const signIn = screen.queryByRole("link", { name: "Zaloguj się, by typować" });
+      if (code === "portfolio-2026") {
+        expect(practice).toHaveAttribute("href", "?season=portfolio-2026&demo=1#typy");
+        expect(signIn).toBeNull();
+      } else {
+        expect(practice).toBeNull();
+        expect(signIn).toBeInTheDocument();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it("opens multiple match days and saves the completed edits in one request for the closest round", async () => {
   const fetchMock = serveQuickPicks();

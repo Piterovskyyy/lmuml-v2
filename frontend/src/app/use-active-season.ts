@@ -15,9 +15,9 @@ type Selection =
   | { status: ActiveSeasonStatus.Loading | ActiveSeasonStatus.Error }
   | { status: ActiveSeasonStatus.Ready; seasonCode: string };
 
-export function useActiveSeason(required: boolean, showDemo: boolean) {
+export function useActiveSeason(required: boolean) {
   const [selection, setSelection] = useState<Selection>(() => {
-    const requested = readRequestedSeasonCode() ?? (showDemo ? DEFAULT_SEASON_CODE : null);
+    const requested = readRequestedSeasonCode();
     return requested
       ? { status: ActiveSeasonStatus.Ready, seasonCode: requested }
       : { status: ActiveSeasonStatus.Loading };

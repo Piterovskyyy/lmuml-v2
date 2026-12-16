@@ -1,13 +1,14 @@
 import { AppPage, predictionSignInHref, roundHash } from "@/lib/player-routes";
 import { commonCopy } from "@/lib/common-copy";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
+import { PORTFOLIO_SEASON_CODE } from "@/features/matches/model/season-selection";
 import type { PublishedRounds } from "@/features/predictions/api/published-rounds";
 import type { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
-import { PlayerRoundPredictions } from "@/features/predictions/components/PlayerRoundPredictions";
+import { DeferredContent } from "@/components/DeferredContent";
 import {
   EMPTY_PREDICTION_ROUNDS,
   useOpenPredictionRound,
@@ -15,10 +16,18 @@ import {
 import { HomeIntro } from "./HomeIntro";
 import "@/features/predictions/published-rounds.css";
 
+const PlayerRoundPredictions = lazy(() =>
+  import("@/features/predictions/components/PlayerRoundPredictions").then(
+    ({ PlayerRoundPredictions }) => ({ default: PlayerRoundPredictions }),
+  ),
+);
+
 const quickPickCopy = {
   open: "Typuj rundę",
   collapse: "Zwiń typowanie",
   signIn: "Zaloguj się, by typować",
+  practice: "Wypróbuj typowanie",
+  practiceHint: "Ćwicz bez konta. Typy znikną po odświeżeniu strony.",
 } as const;
 
 type Round = PublishedRounds["rounds"][number];
@@ -92,7 +101,14 @@ export function HomeRoundPredictions({
   }, [expanded]);
 
   const canOpenEditor = (round || expanded) && player && (state.status === "ready" || expanded);
-  const primaryAction = canOpenEditor ? (
+  const offerPractice = seasonCode === PORTFOLIO_SEASON_CODE && !player;
+  const primaryAction = offerPractice ? (
+    <Button asChild>
+      <a href={`?season=${encodeURIComponent(seasonCode)}&demo=1#typy`}>
+        {quickPickCopy.practice} <ArrowRight aria-hidden="true" />
+      </a>
+    </Button>
+  ) : canOpenEditor ? (
     <Button
       ref={toggle}
       type="button"
@@ -155,7 +171,8 @@ export function HomeRoundPredictions({
           </div>
         )}
         <div className="home-round-actions">
-          {round && state.status === "ready" && !player && (
+          {offerPractice && <p>{quickPickCopy.practiceHint}</p>}
+          {!offerPractice && round && state.status === "ready" && !player && (
             <Button asChild variant="outline">
               <a href={predictionSignInHref(round?.id)}>{quickPickCopy.signIn}</a>
             </Button>
@@ -207,18 +224,20 @@ export function HomeRoundPredictions({
               </Button>
             </div>
           )}
-          <PlayerRoundPredictions
-            key={player.player.id}
-            playerId={player.player.id}
-            round={editorRound}
-            seasonCode={seasonCode}
-            active={editorActive}
-            visible={expanded}
-            csrfToken={player.csrfToken}
-            refreshSession={refresh}
-            refreshFixtures={reload}
-            onMissingCount={changeProgress}
-          />
+          <DeferredContent fallback={<p role="status">Wczytuję typy…</p>}>
+            <PlayerRoundPredictions
+              key={player.player.id}
+              playerId={player.player.id}
+              round={editorRound}
+              seasonCode={seasonCode}
+              active={editorActive}
+              visible={expanded}
+              csrfToken={player.csrfToken}
+              refreshSession={refresh}
+              refreshFixtures={reload}
+              onMissingCount={changeProgress}
+            />
+          </DeferredContent>
           <div className="home-round-editor-actions">
             <Button type="button" variant="outline" onClick={collapseEditor}>
               <ChevronUp aria-hidden="true" /> Zwiń panel typowania
