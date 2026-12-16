@@ -27,8 +27,46 @@ function submittedCsrf(init?: RequestInit) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
+});
+
+it("keeps the login cooldown scoped to the email and leaves recovery available", async () => {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === `${accountPath}/session`) return Response.json(signedOut);
+    return new Response(null, { status: 429, headers: { "Retry-After": "9" } });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PlayerAccountPage />);
+  const login = await screen.findByRole("button", { name: "Zaloguj się" });
+  vi.useFakeTimers();
+  const email = screen.getByLabelText("Adres e-mail");
+  fireEvent.change(email, { target: { value: signedIn.player.email } });
+  fireEvent.change(screen.getByLabelText("Hasło"), { target: { value: testPassword } });
+  await act(async () => {
+    fireEvent.click(login);
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent("Za dużo prób logowania");
+  expect(screen.getByLabelText("Hasło")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Spróbuj za 9 s" })).toBeDisabled();
+  fireEvent.change(email, { target: { value: "inny@example.test" } });
+  expect(login).toBeEnabled();
+  fireEvent.change(email, { target: { value: signedIn.player.email.toUpperCase() } });
+  expect(login).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Nie pamiętam hasła" }));
+  expect(screen.getByRole("button", { name: "Wyślij link do ustawienia hasła" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Wróć do logowania" }));
+  act(() => {
+    vi.advanceTimersByTime(8000);
+  });
+  expect(screen.getByRole("button", { name: "Spróbuj za 1 s" })).toBeDisabled();
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+  expect(screen.getByRole("button", { name: "Zaloguj się" })).toBeEnabled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
 it.each([

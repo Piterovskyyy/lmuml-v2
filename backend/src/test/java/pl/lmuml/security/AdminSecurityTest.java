@@ -123,6 +123,57 @@ class AdminSecurityTest {
     }
 
     @Test
+    void throttlesPlayersAcrossSessionsAndKeepsOtherAccountsAndAdminIndependent() throws Exception {
+        try (var context = webContext(TEST_HASH, true)) {
+            var mvc = mvc(context);
+            var first = mvc.perform(get(PLAYER_PATH + "/session")).andReturn();
+            var session = (MockHttpSession) first.getRequest().getSession(false);
+            String csrf = body(first).path("csrfToken").asString();
+            mvc.perform(post(PLAYER_PATH + "/login").session(session).param("username", TEST_EMAIL))
+                    .andExpect(status().isForbidden());
+            for (int i = 0; i < 5; i++) {
+                mvc.perform(post(PLAYER_PATH + "/login").session(session).header("X-CSRF-TOKEN", csrf)
+                        .param("username", TEST_EMAIL).param("password", "incorrect"))
+                        .andExpect(status().isUnauthorized());
+            }
+
+            var next = mvc.perform(get(PLAYER_PATH + "/session")).andReturn();
+            var otherSession = (MockHttpSession) next.getRequest().getSession(false);
+            String token = body(next).path("csrfToken").asString();
+            mvc.perform(login(PLAYER_PATH, "  GRACZ@example.test  ", otherSession, token))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(header().string("Retry-After", org.hamcrest.Matchers.matchesPattern("[1-9][0-9]?")))
+                    .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+            mvc.perform(login(PLAYER_PATH, "other@example.test", otherSession, token))
+                    .andExpect(status().isUnauthorized());
+            var admin = mvc.perform(get("/api/admin/session").session(session)).andReturn();
+            mvc.perform(login("/api/admin", "admin", session, body(admin).path("csrfToken").asString()))
+                    .andExpect(status().isNoContent());
+        }
+    }
+
+    @Test
+    void throttlesAdminLoginsAndStillAllowsAPlayerToSignIn() throws Exception {
+        try (var context = webContext(TEST_HASH, true)) {
+            var mvc = mvc(context);
+            var admin = mvc.perform(get("/api/admin/session")).andReturn();
+            var session = (MockHttpSession) admin.getRequest().getSession(false);
+            String csrf = body(admin).path("csrfToken").asString();
+            for (int i = 0; i < 5; i++) {
+                mvc.perform(post("/api/admin/login").session(session).header("X-CSRF-TOKEN", csrf)
+                        .param("username", "admin").param("password", "incorrect"))
+                        .andExpect(status().isUnauthorized());
+            }
+            mvc.perform(login("/api/admin", "admin", session, csrf))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(header().exists("Retry-After"));
+            var player = mvc.perform(get(PLAYER_PATH + "/session").session(session)).andReturn();
+            mvc.perform(login(PLAYER_PATH, TEST_EMAIL, session, body(player).path("csrfToken").asString()))
+                    .andExpect(status().isNoContent());
+        }
+    }
+
+    @Test
     void keepsDisabledPlayerEndpointsUnavailable() throws Exception {
         try (var context = webContext(TEST_HASH)) {
             MockMvc mvc = mvc(context);

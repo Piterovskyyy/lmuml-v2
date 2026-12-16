@@ -3,6 +3,8 @@ import { LogOut, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { commonCopy } from "@/lib/common-copy";
 import { HttpStatus } from "@/lib/http-status";
+import { LoginLimitError } from "@/lib/login-limit";
+import { useLoginCooldown } from "@/lib/use-login-cooldown";
 import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
 import { readPredictionReturnHash } from "@/lib/player-routes";
 import { AccountField, type AccountFieldIssue, type AccountFormFeedback } from "../account-field";
@@ -39,6 +41,7 @@ export function PlayerAccountPage() {
   const [mode, setMode] = useState<AccountMode>(AccountMode.Login);
   const [resetToken, setResetToken] = useState<string | null>(null);
   const [email, setEmail] = useState("");
+  const cooldown = useLoginCooldown(email);
   const [working, setWorking] = useState<AccountAction | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [fieldIssue, setFieldIssue] = useState<AccountFieldIssue | null>(null);
@@ -145,6 +148,11 @@ export function PlayerAccountPage() {
       await operation();
       await onSuccess();
     } catch (error) {
+      if (error instanceof LoginLimitError) {
+        if (passwordField.current) passwordField.current.value = "";
+        cooldown.start(error.seconds);
+        return;
+      }
       const status = error instanceof PlayerAccountError ? error.status : undefined;
       const passwordSessionMayHaveChanged =
         action === AccountAction.ChangePassword &&
@@ -212,6 +220,7 @@ export function PlayerAccountPage() {
   function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!session || pending.current) return;
+    if (mode === AccountMode.Login && cooldown.label) return;
     const normalizedEmail = email.trim();
     if (!normalizedEmail || emailField.current?.validity.typeMismatch) {
       showFieldIssue({ field: AccountField.Email, message: "Podaj poprawny adres e-mail." });
@@ -492,6 +501,7 @@ export function PlayerAccountPage() {
             <PlayerCredentialsForm
               key={mode}
               {...formFeedback}
+              cooldownLabel={mode === AccountMode.Login ? cooldown.label : null}
               mode={mode}
               working={working}
               email={email}

@@ -56,7 +56,7 @@ class AdminSecurityConfiguration {
         var provider = new DaoAuthenticationProvider(adminUsers);
         provider.setPasswordEncoder(Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8());
 
-        return http.authenticationManager(new ProviderManager(provider))
+        return http.authenticationManager(new ThrottledLogin(new ProviderManager(provider)))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, ADMIN_PATH + "/session").permitAll()
                         .requestMatchers(HttpMethod.POST, ADMIN_PATH + "/login").permitAll()
@@ -69,8 +69,7 @@ class AdminSecurityConfiguration {
                         .loginProcessingUrl(ADMIN_PATH + "/login")
                         .successHandler((request, response, authentication) ->
                                 response.setStatus(HttpServletResponse.SC_NO_CONTENT))
-                        .failureHandler((request, response, failure) ->
-                                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED)))
+                        .failureHandler(ThrottledLogin::onFailure))
                 .logout(logout -> logout.logoutUrl(ADMIN_PATH + "/logout")
                         .invalidateHttpSession(false)
                         .logoutSuccessHandler((request, response, authentication) ->

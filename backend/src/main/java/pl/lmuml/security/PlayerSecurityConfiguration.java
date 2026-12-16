@@ -75,7 +75,7 @@ class PlayerSecurityConfiguration {
         staleSessionLogout.setInvalidateHttpSession(false);
         staleSessionLogout.setSecurityContextRepository(securityContext);
 
-        return http.authenticationManager(new ProviderManager(provider))
+        return http.authenticationManager(new ThrottledLogin(new ProviderManager(provider)))
                 .securityContext(context -> context.securityContextRepository(securityContext))
                 .addFilterAfter(new PlayerSessionVersionFilter(accounts.getObject(), staleSessionLogout,
                         new CsrfLogoutHandler(csrfTokens)), CsrfFilter.class)
@@ -95,8 +95,7 @@ class PlayerSecurityConfiguration {
                         .loginProcessingUrl(PLAYER_PATH + "/login")
                         .successHandler((request, response, authentication) ->
                                 response.setStatus(HttpServletResponse.SC_NO_CONTENT))
-                        .failureHandler((request, response, failure) ->
-                                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED)))
+                        .failureHandler(ThrottledLogin::onFailure))
                 .logout(logout -> logout.logoutUrl(PLAYER_PATH + "/logout")
                         .invalidateHttpSession(false)
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
