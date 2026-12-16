@@ -14,6 +14,7 @@ export const playerRankingSchema = z.object({
   throughRoundId: z.guid().nullable().optional(),
   latestScoredRound: roundSchema.nullable().optional(),
   fixturesCapturedAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  fixturesRevision: z.int().nonnegative().optional(),
   refreshKickoffs: z.array(z.iso.datetime({ offset: true })).optional(),
   projectedEntries: z
     .array(

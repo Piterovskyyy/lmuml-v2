@@ -88,6 +88,7 @@ export const seasonMatchesResponseSchema = z.object({
   }),
   matches: z.array(matchSchema),
   fixturesCapturedAt: dateTimeSchema.nullable().optional(),
+  fixturesRevision: nonnegativeInt.optional(),
   standings: standingsSchema.nullable().optional(),
 });
 

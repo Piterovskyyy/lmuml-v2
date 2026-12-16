@@ -97,13 +97,14 @@ final class SeasonMatchesReadService {
 
     private static CatalogRevision revisionOf(SeasonMatchesResponse response) {
         var standings = response.standings();
-        return new CatalogRevision(response.season().id(), response.fixturesCapturedAt(),
+        return new CatalogRevision(response.season().id(), response.fixturesCapturedAt(), response.fixturesRevision(),
                 standings == null ? null : standings.capturedAt());
     }
 
     private static String key(CatalogRevision revision) {
         var standings = revision.standingsCapturedAt();
-        return "lmuml:season-matches:v1:" + revision.seasonId() + ":" + revision.fixturesCapturedAt()
+        return "lmuml:season-matches:v2:" + revision.seasonId() + ":" + revision.fixturesRevision()
+                + ":" + revision.fixturesCapturedAt()
                 + ":" + (standings == null ? "none" : standings);
     }
 

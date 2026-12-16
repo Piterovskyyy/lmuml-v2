@@ -204,7 +204,7 @@ final class SeasonFixtureUpdates extends TextWebSocketHandler {
     private void sendVersion(Client client, String seasonCode, CatalogRevision revision) {
         try {
             var update = new FixtureUpdate("fixtures", formatCapturedAt(revision.fixturesCapturedAt()),
-                    formatCapturedAt(revision.standingsCapturedAt()));
+                    revision.fixturesRevision(), formatCapturedAt(revision.standingsCapturedAt()));
             client.session.sendMessage(new TextMessage(json.writeValueAsString(update)));
             client.version = new SeasonVersion(seasonCode, revision);
         } catch (IOException | IllegalStateException disconnected) {
@@ -242,7 +242,7 @@ final class SeasonFixtureUpdates extends TextWebSocketHandler {
     private record SeasonVersion(String seasonCode, CatalogRevision revision) {}
 
     private record FixtureUpdate(String type, @JsonInclude(JsonInclude.Include.ALWAYS) String fixturesCapturedAt,
-            @JsonInclude(JsonInclude.Include.ALWAYS) String standingsCapturedAt) {}
+            long fixturesRevision, @JsonInclude(JsonInclude.Include.ALWAYS) String standingsCapturedAt) {}
 
     private record Subscriber(Client client, SeasonVersion version) {}
 

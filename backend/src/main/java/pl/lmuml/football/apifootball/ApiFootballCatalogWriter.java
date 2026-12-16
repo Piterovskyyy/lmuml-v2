@@ -46,11 +46,23 @@ final class ApiFootballCatalogWriter {
                 writeMatch(seasonId, match, requiredTeam(teamIds, match.homeTeamId()),
                         requiredTeam(teamIds, match.awayTeamId()), batch.fixtureSnapshot().capturedAt());
             }
+            publishRevision(seasonId, batch.fixtureSnapshot().capturedAt());
         } catch (RuntimeException failure) {
             // The caller cannot commit an earlier snapshot after suppressing a catalog failure.
             connection.setRollbackOnly();
             throw failure;
         }
+    }
+
+    // Called once per accepted batch, in the same transaction as the fixtures.
+    void publishRevision(UUID seasonId, Instant capturedAt) {
+        jdbc.sql("""
+                INSERT INTO lmuml.season_fixture_refresh_times AS stored (season_id, captured_at, revision)
+                VALUES (:season, :capturedAt, 1)
+                ON CONFLICT (season_id) DO UPDATE
+                SET captured_at = greatest(stored.captured_at, EXCLUDED.captured_at),
+                    revision = stored.revision + 1
+                """).param("season", seasonId).param("capturedAt", offset(capturedAt)).update();
     }
 
     private UUID writeCompetition(ApiFootballImportBatch.Competition competition, Instant capturedAt) {
