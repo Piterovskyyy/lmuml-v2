@@ -25,6 +25,8 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: "react-vendor", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            // Bundle widely shared app modules without pulling in the less common views.
+            { name: "shared", test: /[\\/]src[\\/]/, minShareCount: 5 },
           ],
         },
       },

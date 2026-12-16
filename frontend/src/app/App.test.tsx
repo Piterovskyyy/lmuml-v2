@@ -93,8 +93,8 @@ vi.mock("@/features/account/components/PlayerAccountPage", () => ({
   ),
 }));
 
-function navigate(hash: string) {
-  act(() => {
+async function navigate(hash: string) {
+  await act(async () => {
     window.history.replaceState(null, "", `/${window.location.search}${hash}`);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
@@ -152,14 +152,33 @@ describe("App navigation", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("keeps unfinished predictions and match filters across page transitions", () => {
-    window.history.replaceState(null, "", "/?demo=1");
-    render(<App />);
+  it("opens practice offline and resolves the active season on the first ranking visit", async () => {
+    window.history.replaceState(null, "", "/?demo=1#typy");
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ seasonCode: "portfolio-2026" }));
+    await act(async () => {
+      render(<App />);
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Typ testowy" }), {
+      target: { value: "2" },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    await navigate("#ranking");
+    expect(await screen.findByText("portfolio-2026")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await navigate("#typy");
+    expect(screen.getByRole("textbox", { name: "Typ testowy" })).toHaveValue("2");
+  });
+
+  it("keeps unfinished predictions and match filters across page transitions", async () => {
+    window.history.replaceState(null, "", "/?demo=1&season=archiwum");
+    await act(async () => {
+      render(<App />);
+    });
     fireEvent.change(screen.getByRole("textbox", { name: "Typ testowy" }), {
       target: { value: "2" },
     });
 
-    navigate("#mecze");
+    await navigate("#mecze");
     expect(document.title).toBe("Rozgrywki · LMuML");
     fireEvent.change(screen.getByRole("textbox", { name: "Filtr testowy" }), {
       target: { value: "Inter" },
@@ -167,27 +186,29 @@ describe("App navigation", () => {
     expect(screen.getByRole("main")).toHaveFocus();
     expect(document.querySelectorAll("#main-content")).toHaveLength(1);
 
-    navigate("#ranking");
+    await navigate("#ranking");
     expect(document.title).toBe("Ranking · LMuML");
     expect(screen.getByRole("heading", { name: "Ranking testowy" })).toBeInTheDocument();
-    navigate("#konto");
+    await navigate("#konto");
     expect(document.title).toBe("Konto · LMuML");
     expect(screen.getByRole("heading", { name: "Konto testowe" })).toBeInTheDocument();
-    navigate("#start");
+    await navigate("#start");
     expect(screen.getByRole("heading", { name: "Strona główna testowa" })).toBeInTheDocument();
-    navigate("#typy");
+    await navigate("#typy");
     expect(document.title).toBe("Moje typy · LMuML");
     expect(screen.queryByText("Strona główna testowa")).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Typ testowy" })).toHaveValue("2");
-    navigate("#mecze");
+    await navigate("#mecze");
     expect(screen.getByRole("textbox", { name: "Filtr testowy" })).toHaveValue("Inter");
     expect(document.querySelectorAll("#main-content")).toHaveLength(1);
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("opens an existing results guide link on the matches page", () => {
+  it("opens an existing results guide link on the matches page", async () => {
     window.history.replaceState(null, "", "/?season=archiwum#o-wynikach");
-    render(<App />);
+    await act(async () => {
+      render(<App />);
+    });
 
     expect(screen.getByRole("heading", { name: "Mecze testowe" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Rozgrywki" })).toHaveAttribute("aria-current", "page");
@@ -196,18 +217,22 @@ describe("App navigation", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("opens a password reset link on the account page", () => {
+  it("opens a password reset link on the account page", async () => {
     window.history.replaceState(null, "", `/#konto?reset=${"a".repeat(43)}`);
-    render(<App />);
+    await act(async () => {
+      render(<App />);
+    });
 
     expect(screen.getByRole("heading", { name: "Konto testowe" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Konto" })).toHaveAttribute("aria-current", "page");
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("opens players predictions within Ranking and switches to the classification in the same season", () => {
+  it("opens players predictions within Ranking and switches to the classification in the same season", async () => {
     window.history.replaceState(null, "", "/?season=liga-archiwalna#typy-graczy");
-    render(<App />);
+    await act(async () => {
+      render(<App />);
+    });
 
     expect(document.title).toBe("Typy graczy · LMuML");
     expect(screen.getByRole("heading", { name: "Typy graczy testowe" })).toBeInTheDocument();
@@ -233,7 +258,7 @@ describe("App navigation", () => {
     fireEvent.click(screen.getByRole("link", { name: "Przejdź do treści" }));
     expect(screen.getByRole("main")).toHaveFocus();
 
-    navigate("#ranking");
+    await navigate("#ranking");
 
     expect(screen.queryByText("Typy graczy testowe")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ranking testowy" })).toBeInTheDocument();
@@ -252,7 +277,7 @@ describe("App navigation", () => {
       "#statystyki",
     );
     expect(screen.getByRole("main")).toHaveFocus();
-    navigate("#statystyki");
+    await navigate("#statystyki");
     expect(screen.getByRole("heading", { name: "Statystyki testowe" })).toBeInTheDocument();
     expect(within(screen.getByRole("main")).getByText("liga-archiwalna")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Statystyki" })).toHaveAttribute(
@@ -262,10 +287,12 @@ describe("App navigation", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("opens the duel from Ranking within the same season and round", () => {
+  it("opens the duel from Ranking within the same season and round", async () => {
     const roundId = "50000000-0000-4000-8000-000000000003";
     window.history.replaceState(null, "", `/?season=liga-archiwalna#ranking?round=${roundId}`);
-    render(<App />);
+    await act(async () => {
+      render(<App />);
+    });
 
     const views = screen.getByRole("navigation", { name: "Widoki rankingu" });
     const duelHref = `#pojedynek?round=${roundId}`;
@@ -273,7 +300,7 @@ describe("App navigation", () => {
       "href",
       duelHref,
     );
-    navigate(duelHref);
+    await navigate(duelHref);
 
     expect(document.title).toBe("Pojedynek · LMuML");
     const main = screen.getByRole("main");
@@ -292,7 +319,9 @@ describe("App navigation", () => {
 
   it("moves the keyboard skip link to active content without changing the route", async () => {
     window.history.replaceState(null, "", "/#ranking");
-    render(<App />);
+    await act(async () => {
+      render(<App />);
+    });
     await screen.findByRole("heading", { name: "Ranking testowy" });
 
     fireEvent.click(screen.getByRole("link", { name: "Przejdź do treści" }));
@@ -328,7 +357,7 @@ describe("App navigation", () => {
     fireEvent.click(screen.getByRole("switch", { name: /Widok komfortowy/ }));
     fireEvent.click(screen.getByRole("button", { name: "Gotowe" }));
 
-    navigate("#mecze");
+    await navigate("#mecze");
 
     expect(document.documentElement).toHaveAttribute("data-comfort", "true");
     expect(localStorage.getItem("lmuml.comfort.v1")).toBe("true");
@@ -345,7 +374,7 @@ describe("App navigation", () => {
     expect(document.querySelector(".star-backdrop")).toHaveAttribute("data-reduced-motion", "true");
   });
 
-  it("remembers an explicit background pause across navigation and remount without changing comfort", () => {
+  it("remembers an explicit background pause across navigation and remount without changing comfort", async () => {
     window.history.replaceState(null, "", "/?demo=1");
     localStorage.setItem("lmuml.background-style.v1", "mesh");
     const view = render(<App />);
@@ -356,7 +385,7 @@ describe("App navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Czytelność" }));
     fireEvent.click(screen.getByRole("switch", { name: /^Animacja tła/ }));
     fireEvent.click(screen.getByRole("button", { name: "Gotowe" }));
-    navigate("#konto");
+    await navigate("#konto");
     expect(localStorage.getItem("lmuml.background-motion.v1")).toBe("false");
     expect(localStorage.getItem("lmuml.comfort.v1")).toBe("false");
     expect(document.querySelector(".star-backdrop")).toHaveAttribute("data-reduced-motion", "true");
@@ -370,13 +399,13 @@ describe("App navigation", () => {
     render(<App />);
 
     await within(screen.getByRole("main")).findByText("liga-2026");
-    navigate("#typy");
+    await navigate("#typy");
     expect(within(screen.getByRole("main")).getByText("liga-2026")).toBeInTheDocument();
-    navigate("#rozgrywki");
+    await navigate("#rozgrywki");
     expect(within(screen.getByRole("main")).getByText("liga-2026")).toBeInTheDocument();
-    navigate("#ranking");
+    await navigate("#ranking");
     expect(within(screen.getByRole("main")).getByText("liga-2026")).toBeInTheDocument();
-    navigate("#typy-graczy");
+    await navigate("#typy-graczy");
     expect(document.title).toBe("Typy graczy · LMuML");
     expect(screen.getByRole("heading", { name: "Typy graczy testowe" })).toBeInTheDocument();
     expect(within(screen.getByRole("main")).getByText("liga-2026")).toBeInTheDocument();
@@ -384,7 +413,7 @@ describe("App navigation", () => {
       "aria-current",
       "page",
     );
-    navigate("#konto");
+    await navigate("#konto");
     expect(screen.queryByRole("heading", { name: "Typy graczy testowe" })).not.toBeInTheDocument();
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(["/api/v1/seasons/active"]);
   });
@@ -399,9 +428,9 @@ describe("App navigation", () => {
       "Nie udało się wczytać aktywnego sezonu.",
     );
     expect(screen.getByRole("heading", { name: "Strona główna testowa" })).toBeInTheDocument();
-    navigate("#konto");
+    await navigate("#konto");
     expect(screen.getByRole("heading", { name: "Konto testowe" })).toBeInTheDocument();
-    navigate("#start");
+    await navigate("#start");
     fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
 
     expect(await screen.findByText("liga-2026")).toBeInTheDocument();

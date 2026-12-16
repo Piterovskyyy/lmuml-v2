@@ -1,8 +1,12 @@
-import { useEffect, useId, useState, type CSSProperties } from "react";
+import { memo, useEffect, useId, useState, type CSSProperties } from "react";
 import { footballPanelPattern } from "./football-panels";
 import "./star-backdrop.css";
 
-export function StarBackdrop({ reduceMotion }: { reduceMotion: boolean }) {
+export const StarBackdrop = memo(function StarBackdrop({
+  reduceMotion,
+}: {
+  reduceMotion: boolean;
+}) {
   const id = useId();
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const seams = `#${id}-seams`;
@@ -113,6 +117,7 @@ export function StarBackdrop({ reduceMotion }: { reduceMotion: boolean }) {
                 style={
                   {
                     "--trail-duration": `${11 + (index % 4) * 1.6}s`,
+                    "--trail-steps": 220 + (index % 4) * 32,
                     "--trail-delay": `${-index * 2.1}s`,
                   } as CSSProperties
                 }
@@ -128,4 +133,4 @@ export function StarBackdrop({ reduceMotion }: { reduceMotion: boolean }) {
       </svg>
     </div>
   );
-}
+});

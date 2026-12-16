@@ -99,6 +99,16 @@
   .star-backdrop > svg {
     opacity: 0.66;
   }
+
+  /* SVG dash offsets repaint the paths. Keep the same travel time at 20 steps/s. */
+  .star-backdrop__trails path {
+    animation-timing-function: steps(var(--trail-steps));
+  }
+
+  .star-backdrop__trails path:nth-child(even) {
+    display: none;
+    animation: none;
+  }
 }
 
 @media (max-aspect-ratio: 3/4) {

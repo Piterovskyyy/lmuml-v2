@@ -1,4 +1,5 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, type PropsWithChildren } from "react";
+import { SeasonCatalogCache, SeasonCatalogContext } from "../api/season-catalog-cache";
 import { FinishType, MatchState } from "../model/match-status";
 import {
   act,
@@ -82,6 +83,47 @@ function response(
     headers: { "Content-Type": "application/json" },
   });
 }
+
+it("shares only a recent catalog between views and always honors refresh and live revisions", async () => {
+  const cache = new SeasonCatalogCache();
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <SeasonCatalogContext.Provider value={cache}>{children}</SeasonCatalogContext.Provider>
+  );
+  const time = "2026-10-25T00:35:00Z";
+  const fetchMatches = vi
+    .fn()
+    .mockResolvedValueOnce(response(undefined, time, undefined, undefined, undefined, 1))
+    .mockResolvedValueOnce(response("Updated", time, undefined, undefined, undefined, 2))
+    .mockResolvedValueOnce(response("Refreshed", time, undefined, undefined, undefined, 2))
+    .mockResolvedValueOnce(response("Expired", time));
+  vi.stubGlobal("fetch", fetchMatches);
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const sockets = mockWebSocket();
+  const load = () =>
+    renderHook(() => useSeasonMatches("demo-2026", true, { streamUpdates: true }), { wrapper });
+  const first = load();
+  await waitFor(() => expect(first.result.current.state.status).toBe(SeasonMatchesStatus.Ready));
+  first.unmount();
+  expect(cache.read("other-2026")).toBeUndefined();
+  const second = load();
+  expect(second.result.current.state.status).toBe(SeasonMatchesStatus.Ready);
+  expect(fetchMatches).toHaveBeenCalledOnce();
+  await act(async () => {
+    sockets[1].open();
+    sockets[1].fixtures(time, null, 2);
+  });
+  expect(second.result.current.state.data?.matches[0].homeTeam.name).toBe("Updated");
+  await act(async () => second.result.current.reload());
+  expect(second.result.current.state.data?.matches[0].homeTeam.name).toBe("Refreshed");
+  second.unmount();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 16_000);
+  const third = load();
+  await waitFor(() =>
+    expect(third.result.current.state.data?.matches[0].homeTeam.name).toBe("Expired"),
+  );
+  expect(fetchMatches).toHaveBeenCalledTimes(4);
+});
 
 it("refreshes the displayed table once when only the standings revision changes", async () => {
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
