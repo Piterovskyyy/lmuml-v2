@@ -49,10 +49,14 @@ Publiczny WebSocket przyjmuje połączenia w tym samym originie pod `/api/v1/sea
 Serwer odpowiada bieżącymi wersjami meczów i tabeli. Wysyła kolejną wiadomość, gdy zmieni się choć jedna z nich. Czasy pobrania zapisanych próbek są zapisane w ISO 8601 UTC. Wartość `null` oznacza brak danej próbki. Nowa subskrypcja na tym samym połączeniu zastępuje poprzednią.
 
 ```json
-{"type":"fixtures","fixturesCapturedAt":"2026-10-26T20:15:00.123456Z","standingsCapturedAt":"2026-10-26T20:18:00Z"}
+{"type":"fixtures","fixturesRevision":12,"fixturesCapturedAt":"2026-10-26T20:15:00.123456Z","standingsCapturedAt":"2026-10-26T20:18:00Z"}
 ```
 
-`GET /api/v1/seasons/{seasonCode}/matches` zwraca wersje jako `fixturesCapturedAt` i `standings.capturedAt`. Rozgrywki i podgląd tabeli na Starcie porównują oba pola z ostatnim odczytem REST. Ranking porównuje `fixturesCapturedAt` z `GET /api/v1/player/seasons/{seasonCode}/ranking`. Wersje pochodzą z tego samego odczytu bazy co zwrócone dane. W trybie Pro znane spotkania mogą otrzymać nowszą wersję po imporcie zbiorczej paczki. Aktywna zakładka modalu odświeża w oknie meczowym własny odczyt REST i pokazuje poprzednie dane podczas oczekiwania.
+`GET /api/v1/seasons/{seasonCode}/matches` i `GET /api/v1/player/seasons/{seasonCode}/ranking` zwracają `fixturesRevision` oraz `fixturesCapturedAt` z tego samego odczytu bazy co dane. Zmiana któregokolwiek pola względem REST powoduje odświeżenie. Rozgrywki i Start dodatkowo porównują `standingsCapturedAt` z `standings.capturedAt`. Aktywna zakładka modalu odświeża w oknie meczowym własny odczyt REST i pokazuje poprzednie dane podczas oczekiwania.
+
+Przykładowo partia dla meczu A z 21:05 zmienia wersję na 12. Później dociera partia z 21:04 dla meczu B, poprzednio obserwowanego o 21:00. Po zapisie wersja wynosi 13, a najnowsza obserwacja sezonu nadal pochodzi z 21:05. Ponowienie tej samej partii Pro dla B zostaje pominięte. Przeglądarka po rozłączeniu może przeskoczyć kilka wersji i pobrać aktualny stan jednym żądaniem.
+
+Okno szczegółów przechowuje poprawnie wczytane dane osobno dla każdej sekcji meczu. Powrót do zakładki w ciągu minuty od pobrania wykorzystuje zapamiętane dane. Późniejszy powrót uruchamia odświeżenie w tle. Opuszczenie zakładki anuluje jej trwające żądanie, a zamknięcie okna usuwa zapamiętane dane.
 
 Niepoprawna wiadomość, nieznany sezon lub brak subskrypcji w wyznaczonym czasie zamyka połączenie kodem `1008`. Po osiągnięciu limitu 128 połączeń serwer zwraca kod zamknięcia `1013`. Ping/pong pozwala wykryć zerwane połączenie. Po wznowieniu klient dostaje aktualną wersję, więc może nadrobić zmianę jednym odczytem REST. [ADR 0013](../decisions/0013-season-result-websocket.md).
 
@@ -224,6 +228,7 @@ Oba odczyty używają [reguły punktacji](../decisions/0007-prediction-score-and
 | `competition` | `id`, `code`, `name`, nullable `logoUrl` |
 | `matches` | Lista wszystkich meczów tego sezonu |
 | `fixturesCapturedAt` | Moment UTC w ISO 8601, kiedy pobrano ostatnią zapisaną próbkę meczów tego sezonu, lub `null` przed pierwszym importem próbki. |
+| `fixturesRevision` | Licznik zapisów w obrębie sezonu od migracji V49. Początkowa wartość to 0, również dla wcześniej zaimportowanych danych. |
 | `standings` | `null` przed importem tabeli lub `{ capturedAt, rows }`. Wiersz zawiera pozycję dostawcy, drużynę, punkty, liczbę meczów, zwycięstw, remisów, porażek, gole, ich różnicę i opcjonalną formę `W/D/L`. |
 | `matches[].id` | UUID aplikacji |
 | `tournamentRound` | Nullable opis rundy turnieju, odrębnej od kolejki typowania |
@@ -253,7 +258,7 @@ Pary są zachowanymi polami dostawcy, bez sumowania i odejmowania: `total` pocho
 
 Zwycięzca jest zachowaną informacją, nie porównaniem `total` — szczególnie przy karnych. Odczyt nie oblicza punktów ani wyjątków dla walkowerów i przerwanych spotkań.
 
-Lista jest pełna, bez filtrów, paginacji i ukrytego limitu. Porządek: `kickoffAt` rosnąco, nieznane terminy na końcu, przy tym samym terminie UUID rosnąco. Frontend formatuje datę w jawnej strefie użytkownika. `logoUrl` jest adresem obrazu, bez pobierania lub kopiowania pliku przez endpoint.
+Lista jest pełna, bez filtrów, paginacji i ukrytego limitu. Porządek: `kickoffAt` rosnąco, nieznane terminy na końcu, przy tym samym terminie UUID rosnąco. Frontend formatuje datę w jawnej strefie użytkownika. Opcjonalne `logoUrl` w katalogu i opublikowanych rundach zawiera adres HTTP(S) albo `null`. Serwer pomija nieprawidłowe adresy również w starszych rekordach. Nie pobiera ani nie kopiuje obrazu.
 
 ## Status prezentacyjny
 
@@ -289,6 +294,6 @@ Przepływ: `SeasonMatchesController` → `SeasonMatchesQuery` → `SeasonMatches
 
 Rola runtime ma SELECT tabel katalogu, `season_standings` z migracji V6 i `fixture_snapshot_times` z migracji V13. Widok zawiera klucz ligi, rok sezonu oraz czas pobrania. Surowe snapshoty są dostępne dla importera. Odpowiedź nie zawiera surowej koperty, identyfikatorów dostawcy, coverage, sekretów ani uprawnień do typowania. Klasy odczytu mają [warunek aplikacji webowej](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/autoconfigure/condition/ConditionalOnWebApplication.html), więc nie powstają w jednorazowych profilach migracji, próbek i importu.
 
-`fixturesCapturedAt` i `standings.capturedAt` odpowiadają za momenty pobrania dwóch osobnych próbek. Import z pliku zachowuje czas pierwotnego pobrania. Rozgrywki pokazują czas pobrania meczów w strefie Europe/Warsaw. Wskazanie dotyczy pobrania całego zestawu meczów od dostawcy. Poszczególne wyniki mogą pozostać bez zmian między pobraniami.
+`fixturesCapturedAt` i `standings.capturedAt` odpowiadają za momenty pobrania dwóch osobnych próbek. Import z pliku zachowuje czas pierwotnego pobrania. Rozgrywki pokazują czas najnowszej obserwacji meczów w strefie Europe/Warsaw. Może ona dotyczyć tylko części spotkań.
 
 `SeasonMatchesIT` sprawdza HTTP z prawdziwym PostgreSQL: zakres sezonu, UUID i logo, zmianę czasu, sortowanie, pusty sezon, walidację, nullable pola, 0:0, dogrywkę/karne, ograniczenia roli oraz awarię i odzyskanie bazy. `MatchStatusTest` sprawdza kody i nieznane wartości.

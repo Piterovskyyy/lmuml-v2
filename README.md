@@ -25,6 +25,14 @@ A full-stack football prediction app for playing through a season with friends. 
 - **During play**, follow the match timeline and see how a goal could change your points. The in-play ranking shows projected positions alongside official places.
 - **After the round**, see how you did, compare several players in a duel, or compare revealed picks with the stored pre-match forecast where both are available.
 
+### A round on a phone
+
+These short walkthroughs use fictional fixtures in the running app. Guests can try the editor without registering. In a signed-in round, the first eight kickoffs close seven unpicked games and one saved score. The other eight games stay open.
+
+| Try a prediction | See what is still open | Follow a match |
+| --- | --- | --- |
+| <img src="docs/demo/changes/guest-tour.webp" width="230" alt="Home, practice picks and the active season ranking"> | <img src="docs/demo/changes/round-progress-mobile.webp" width="230" alt="The editor separates saved predictions, missed games and remaining picks at kickoff"> | <img src="docs/demo/changes/match-tabs-mobile.webp" width="230" alt="A player checks team statistics and returns to the match timeline"> |
+
 <table>
   <thead><tr><th>Player duel</th><th>In-play ranking</th></tr></thead>
   <tbody>
@@ -444,9 +452,9 @@ Manage the active season, check import health, and publish rounds from a dedicat
 
 ## Run the demo
 
-The [portfolio deployment](deploy/demo/) runs a fictional season with a read-only public API and an in-browser practice editor. Use the local rehearsal below to try account creation and save predictions to PostgreSQL.
+**Explore without an account.** In the [read-only portfolio demo](deploy/demo/README.md), choose **Wypróbuj typowanie** (Try predictions) on Home. Practice picks stay in the current tab until reload and never affect the ranking.
 
-With Docker and Compose running, use these commands from the repository root:
+**Save a prediction.** To register and persist picks in PostgreSQL, start the local rehearsal with Docker Compose from the repository root.
 
 ```sh
 docker compose -f deploy/rehearsal/compose.yaml build
@@ -462,10 +470,17 @@ Open [localhost:8443](https://localhost:8443). The demo has an isolated database
 | [`frontend/`](frontend/) | React, TypeScript, shadcn/ui, Zod contracts, and Chart.js |
 | [`backend/`](backend/) | Java 25 and Spring Boot, JDBC queries, Flyway migrations, and the game rules |
 | [`scripts/`](scripts/) | Local database setup, diagnostics, and scheduled API-Football import modes |
+| [`e2e/`](e2e/) | Chrome journeys and concurrent prediction saves across kickoff |
 | [`deploy/rehearsal/`](deploy/rehearsal/) | Flyway, demo data, and the application behind Caddy |
 
 The API-Football worker batches requests and stores results in PostgreSQL under a separate database role. Spring publishes a revision over WebSocket after an import, and React fetches the updated data through REST. Redis caches the public fixture catalogue. Page visits read the stored football data without using the provider's request quota. [Architecture guide](docs/architecture.md) · [Architecture decisions](docs/decisions/README.md) · [Provider import plan](docs/planning/api-football-pro.md)
 
 ## Quality checks
 
-[CI](.github/workflows/ci.yml) checks the frontend, Node scripts, and backend with PostgreSQL and Redis in Testcontainers. It then builds both images and verifies signup, prediction persistence, and WSS over HTTPS. The application is available as a local demo. [Documentation index](docs/README.md).
+[CI](.github/workflows/ci.yml) checks the frontend, Node scripts and backend with PostgreSQL and Redis in Testcontainers. It builds both release images and exercises them through Caddy over HTTPS and WSS.
+
+- **Kickoff under load.** In the [matchday test](docs/operations/rehearsal.md#matchday-test), 50 players submit 16 picks each. After eight games start, the API must reject 400 late edits and accept the other 400. The test compares every saved score and revision with PostgreSQL.
+- **Live corrections.** A delayed batch can update one match without advancing the season’s latest observation time. A separate [fixture revision](docs/development/season-matches-api.md#aktualizacje-wyników) tells Redis and the browser when the catalogue has changed.
+- **First visit.** [Local performance measurements](docs/development/home-performance.md) cover the guest home page, navigation requests and the cost of splitting the JavaScript bundle.
+
+[Documentation index](docs/README.md)
