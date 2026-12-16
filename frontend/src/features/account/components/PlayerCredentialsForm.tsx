@@ -2,6 +2,7 @@ import type { FormEventHandler, RefObject } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { loginLimitMessage } from "@/lib/use-login-cooldown";
 import { AccountField, fieldAria, type AccountFormFeedback } from "../account-field";
 import {
   AccountMode,
@@ -17,6 +18,7 @@ import { PlayerPrivacyNotice } from "./PlayerPrivacyNotice";
 type PlayerCredentialsFormProps = AccountFormFeedback & {
   mode: AccountMode;
   working: AccountAction | null;
+  cooldownLabel: string | null;
   email: string;
   onEmailChange: (email: string) => void;
   emailField: RefObject<HTMLInputElement | null>;
@@ -30,6 +32,7 @@ type PlayerCredentialsFormProps = AccountFormFeedback & {
 export function PlayerCredentialsForm({
   mode,
   working,
+  cooldownLabel,
   email,
   onEmailChange,
   emailField,
@@ -126,9 +129,19 @@ export function PlayerCredentialsForm({
       )}
       {registering && <PlayerPrivacyNotice disabled={disabled} issue={issue} />}
       <div className="player-account-form-actions">
-        <Button type="submit" disabled={disabled}>
-          {working === accountForm.action ? accountForm.pending : accountForm.submit}
-          <ArrowRight aria-hidden="true" />
+        {cooldownLabel && (
+          <p className="player-account-feedback" data-kind="error" role="alert">
+            {loginLimitMessage}
+          </p>
+        )}
+        <Button
+          type="submit"
+          className={cooldownLabel ? "disabled:opacity-80" : undefined}
+          disabled={disabled || !!cooldownLabel}
+        >
+          {cooldownLabel ??
+            (working === accountForm.action ? accountForm.pending : accountForm.submit)}
+          {!cooldownLabel && <ArrowRight aria-hidden="true" />}
         </Button>
         {requestingReset && (
           <Button

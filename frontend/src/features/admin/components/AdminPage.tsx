@@ -4,6 +4,8 @@ import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { HttpStatus } from "@/lib/http-status";
+import { LoginLimitError } from "@/lib/login-limit";
+import { loginLimitMessage, useLoginCooldown } from "@/lib/use-login-cooldown";
 import { ADMIN_USERNAME, AdminApiError, adminApi, type AdminSession } from "../api/admin-rounds";
 import { RoundsWorkspace } from "./RoundsWorkspace";
 import "../admin.css";
@@ -25,6 +27,7 @@ export default function AdminPage() {
   const [state, setState] = useState<AdminSessionState>({ status: AdminSessionStatus.Loading });
   const [operationError, setOperationError] = useState("");
   const [working, setWorking] = useState(false);
+  const cooldown = useLoginCooldown(ADMIN_USERNAME);
   const sessionRead = useRef<AbortController | null>(null);
   const pendingAction = useRef(false);
   const session = state.status === AdminSessionStatus.Ready ? state.session : null;
@@ -72,7 +75,9 @@ export default function AdminPage() {
       if (!sessionRead.current?.signal.aborted) await loadSession();
     } catch (error) {
       if (sessionRead.current?.signal.aborted) return;
-      if (error instanceof AdminApiError && error.status === HttpStatus.Forbidden) {
+      if (error instanceof LoginLimitError) {
+        cooldown.start(error.seconds);
+      } else if (error instanceof AdminApiError && error.status === HttpStatus.Forbidden) {
         if (await loadSession()) setOperationError("Sesja wygasła. Spróbuj ponownie.");
       } else {
         setOperationError(failureMessage);
@@ -85,7 +90,7 @@ export default function AdminPage() {
 
   function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!session || working) return;
+    if (!session || working || cooldown.label) return;
     const form = event.currentTarget;
     const password = new FormData(form).get("password");
     if (typeof password !== "string" || !password) return;
@@ -143,8 +148,17 @@ export default function AdminPage() {
             Hasło administratora
             <Input name="password" type="password" autoComplete="current-password" required />
           </label>
-          <Button type="submit" disabled={working}>
-            {working ? "Logowanie…" : "Zaloguj się"}
+          {cooldown.label && (
+            <p className="admin-error" role="alert">
+              {loginLimitMessage}
+            </p>
+          )}
+          <Button
+            type="submit"
+            className={cooldown.label ? "disabled:opacity-80" : undefined}
+            disabled={working || !!cooldown.label}
+          >
+            {cooldown.label ?? (working ? "Logowanie…" : "Zaloguj się")}
           </Button>
         </form>
       ) : (

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkLoginLimit } from "@/lib/login-limit";
 
 const csrfToken = z.string().min(1);
 const playerSchema = z.object({
@@ -48,6 +49,7 @@ async function request(
     ...options,
     signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
   });
+  if (path === "login") checkLoginLimit(response);
   if (!response.ok) throw new PlayerAccountError(response.status);
   return response;
 }

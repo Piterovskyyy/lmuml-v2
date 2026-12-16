@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HttpStatus, isAccessDeniedStatus } from "@/lib/http-status";
+import { checkLoginLimit } from "@/lib/login-limit";
 import { activeSeasonSchema } from "@/features/matches/api/active-season";
 import {
   matchesRankingScope,
@@ -129,6 +130,7 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
     signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
   });
   if (!response.ok) {
+    if (path === "login") checkLoginLimit(response);
     if (response.status === HttpStatus.Conflict) {
       const conflict = roundConflictSchema.safeParse(await response.json().catch(() => null));
       if (conflict.success) throw new AdminApiError(response.status, conflict.data.code);
