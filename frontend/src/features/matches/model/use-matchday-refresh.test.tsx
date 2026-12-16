@@ -52,6 +52,17 @@ it("waits a minute before the first automatic refresh and cancels on unmount", (
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
+it("resumes a cached panel without restarting its full refresh interval", () => {
+  const refresh = vi.fn();
+  renderHook(() =>
+    useMatchdayRefresh(kickoffTimes, refresh, { initialRefreshAt: Date.now() - 59_000 }),
+  );
+  advanceTime(999);
+  expect(refresh).not.toHaveBeenCalled();
+  advanceTime(1);
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
 it("starts refreshing when the earliest upcoming window begins", () => {
   const refresh = vi.fn();
   vi.setSystemTime(kickoffTime - 16 * minute);

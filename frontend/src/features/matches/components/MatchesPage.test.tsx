@@ -91,7 +91,7 @@ it("opens a shared match outside the visible page and closes onto the match list
   );
 
   const modal = await screen.findByRole("dialog", { name: "FC Północ 28 — Goście 28" });
-  fireEvent.click(within(modal).getByRole("button", { name: "Kopiuj link do meczu" }));
+  fireEvent.click(await within(modal).findByRole("button", { name: "Kopiuj link do meczu" }));
   expect(await within(modal).findByRole("textbox", { name: "Skopiuj link ręcznie" })).toHaveValue(
     new URL(href, window.location.origin).href,
   );

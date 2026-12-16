@@ -28,10 +28,17 @@ export function useMatchdayRefresh(
     active = true,
     before = beforeKickoff,
     after = afterKickoff,
-  }: { enabled?: boolean; active?: boolean; before?: number; after?: number } = {},
+    initialRefreshAt,
+  }: {
+    enabled?: boolean;
+    active?: boolean;
+    before?: number;
+    after?: number;
+    initialRefreshAt?: number;
+  } = {},
 ) {
   const refreshLatest = useEffectEvent(refresh);
-  const lastRefreshAt = useRef<number | null>(null);
+  const lastRefreshAt = useRef<number | null>(initialRefreshAt ?? null);
 
   useEffect(() => {
     if (!enabled) {
