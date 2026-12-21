@@ -1,3 +1,4 @@
+import { hitDistribution } from "../model/prediction-insights";
 import { useId } from "react";
 import type { PlayerStatistics } from "../api/prediction-statistics";
 import "./personal-prediction-insights.css";
@@ -15,14 +16,6 @@ const percentFormat = new Intl.NumberFormat("pl-PL", {
 });
 const roundNames = new Intl.ListFormat("pl-PL");
 
-function outcomes({ exactScores, correctOutcomes, settledPredictions }: SettledCounts) {
-  return [
-    { kind: "exact", label: "Dokładne wyniki", count: exactScores },
-    { kind: "outcome", label: "Tylko 1/X/2", count: correctOutcomes - exactScores },
-    { kind: "miss", label: "Nietrafione", count: settledPredictions - correctOutcomes },
-  ];
-}
-
 function PredictionDistribution({
   totals,
   showPercentages = false,
@@ -30,7 +23,7 @@ function PredictionDistribution({
   totals: SettledCounts;
   showPercentages?: boolean;
 }) {
-  const segments = outcomes(totals);
+  const segments = hitDistribution(totals);
   return (
     <div className="insights-distribution">
       <div className="insights-distribution-bar" aria-hidden="true">
@@ -88,22 +81,25 @@ export function PersonalPredictionInsights({ data }: { data: PlayerStatistics })
         </div>
       </dl>
 
-      <h4>Trafienia w sezonie</h4>
-      <PredictionDistribution totals={totals} showPercentages />
+      <details className="personal-breakdown">
+        <summary>Szczegóły trafień w sezonie i rundach</summary>
+        <h4>Trafienia w sezonie</h4>
+        <PredictionDistribution totals={totals} showPercentages />
 
-      {settledRounds.length > 0 && (
-        <>
-          <h4>Trafienia w rundach</h4>
-          <ol className="insights-round-list">
-            {settledRounds.map((round) => (
-              <li key={round.id}>
-                <span>{round.name}</span>
-                <PredictionDistribution totals={round} />
-              </li>
-            ))}
-          </ol>
-        </>
-      )}
+        {settledRounds.length > 0 && (
+          <>
+            <h4>Trafienia w rundach</h4>
+            <ol className="insights-round-list">
+              {settledRounds.map((round) => (
+                <li key={round.id}>
+                  <span>{round.name}</span>
+                  <PredictionDistribution totals={round} />
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+      </details>
     </section>
   );
 }

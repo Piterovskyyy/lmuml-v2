@@ -1,144 +1,72 @@
-import { useId, useState } from "react";
-import { Button } from "@/components/ui/button";
-import type { GameStatistics } from "../api/prediction-statistics";
-import { statisticsLabels } from "../model/statistics-labels";
+import { useState } from "react";
+import { ArrowRight, Trophy } from "lucide-react";
+import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
+import type { GameStatistics, PlayerStatistics } from "../api/prediction-statistics";
+import { ChoiceGrid, HitRing, ScoreDistance } from "./PredictionBreakdown";
+import { PredictionTrend } from "./PredictionTrend";
 import "./game-statistics-detail.css";
 
-enum Metric {
-  Outcome = "outcome",
-  Exact = "exact",
-  Settled = "settled",
-}
+type Props = { data: GameStatistics; personal?: PlayerStatistics; reduceMotion: boolean };
 
-const metricLabels: Record<Metric, string> = {
-  [Metric.Outcome]: statisticsLabels.outcomeAccuracy,
-  [Metric.Exact]: statisticsLabels.exactScores,
-  [Metric.Settled]: statisticsLabels.settledPredictions,
-};
-
-const metrics = Object.values(Metric);
-type Round = NonNullable<GameStatistics["rounds"]>[number];
-type ChartRow = { round: Round; value: number; hits: number };
-
-const number = new Intl.NumberFormat("pl-PL");
-const percent = new Intl.NumberFormat("pl-PL", { style: "percent", maximumFractionDigits: 1 });
-
-function roundValue(round: Round, metric: Metric): ChartRow {
-  const settled = round.settledPredictions;
-  const hits = metric === Metric.Exact ? round.exactScores : round.correctOutcomes;
-  return { round, value: metric === Metric.Settled ? settled : hits / settled, hits };
-}
-
-function RoundHighlight({
-  rows,
-  isCount,
-  format,
-}: {
-  rows: readonly ChartRow[];
-  isCount: boolean;
-  format: Intl.NumberFormat;
-}) {
-  if (rows.length < 2) return null;
-
-  const values = rows.map(({ value }) => value);
-  const extreme = isCount ? Math.max(...values) : Math.min(...values);
-  const withExtreme = rows.filter(({ value }) => value === extreme);
-  const result = format.format(extreme);
-
-  if (withExtreme.length === rows.length) {
-    return (
-      <figcaption className="game-detail-highlight" aria-live="polite">
-        {isCount ? "Tyle samo typów w każdej rundzie" : "Taka sama skuteczność w każdej rundzie"}
-        {" · "}
-        <strong>{result}</strong>
-      </figcaption>
-    );
-  }
-
+function LeadingPlayers({ leaders }: { leaders: NonNullable<GameStatistics["leaders"]> }) {
   return (
-    <figcaption className="game-detail-highlight" aria-live="polite">
-      {isCount ? "Najwięcej typów" : "Najniższa skuteczność"}
-      {" · "}
-      <strong>
-        {withExtreme.length === 1 ? withExtreme[0].round.name : `w ${withExtreme.length} rundach`}
-      </strong>
-      {" · "}
-      {result}
-    </figcaption>
+    <section className="prediction-tile">
+      <h4>
+        <Trophy aria-hidden="true" />
+        Czołówka sezonu
+      </h4>
+      <ol className="prediction-leaders">
+        {leaders.map(({ position, displayName, points }) => (
+          <li key={displayName} data-first={position === 1}>
+            <span>{position}</span>
+            <strong>{displayName}</strong>
+            <b>{points} pkt</b>
+          </li>
+        ))}
+      </ol>
+      <a href={PLAYER_PAGES[AppPage.Ranking].href}>
+        Pełny ranking <ArrowRight size={16} aria-hidden="true" />
+      </a>
+    </section>
   );
 }
 
-export function GameStatisticsDetail({ data }: { data: GameStatistics }) {
-  const [metric, setMetric] = useState(Metric.Outcome);
-  const chartId = useId();
-  const headingId = useId();
-  const rounds = data.rounds?.filter((round) => round.settledPredictions > 0) ?? [];
-
-  if (rounds.length === 0) {
-    return (
-      <p className="game-detail-empty">
-        {data.settledPredictions > 0
-          ? "Brak danych do porównania rund."
-          : "Wykres pojawi się po rozliczeniu pierwszych typów."}
-      </p>
-    );
-  }
-
-  const rows = rounds.map((round) => roundValue(round, metric));
-  const isCount = metric === Metric.Settled;
-  const format = isCount ? number : percent;
-  const maximum = isCount ? Math.max(...rows.map(({ value }) => value)) : 1;
-
+export function GameStatisticsDetail({ data, personal, reduceMotion }: Props) {
+  const [mine, setMine] = useState(false);
+  if (!data.settledPredictions)
+    return <p className="game-detail-empty">Wykres pojawi się po rozliczeniu pierwszych typów.</p>;
+  const player = personal?.totals.settledPredictions ? personal : undefined;
+  const selected = mine ? player : undefined;
+  const counts = selected?.totals ?? data;
+  const analysis = selected ? selected.analysis : data.analysis;
   return (
-    <section className="game-statistics-detail" aria-labelledby={headingId}>
-      <div className="game-detail-header">
-        <h3 id={headingId}>Typowanie w rundach</h3>
-        <div className="game-detail-switch" role="group" aria-label="Miara wykresu">
-          {metrics.map((id) => (
-            <Button
-              key={id}
-              type="button"
-              size="sm"
-              variant={metric === id ? "secondary" : "ghost"}
-              aria-pressed={metric === id}
-              aria-controls={chartId}
-              onClick={() => setMetric(id)}
-            >
-              {metricLabels[id]}
-            </Button>
-          ))}
-        </div>
+    <div className="game-statistics-detail">
+      <div className="prediction-heading">
+        <h3>Analiza typów</h3>
+        {player && (
+          <div className="prediction-mode" role="group" aria-label="Zakres analizy">
+            <button type="button" aria-pressed={!selected} onClick={() => setMine(false)}>
+              Wszyscy
+            </button>
+            <button type="button" aria-pressed={!!selected} onClick={() => setMine(true)}>
+              Moje typy
+            </button>
+          </div>
+        )}
       </div>
-      <figure
-        id={chartId}
-        className="game-detail-chart"
-        data-metric={metric}
-        aria-label={`${metricLabels[metric]} według rund`}
-      >
-        <div className="game-detail-scale" aria-hidden="true">
-          <span>{format.format(0)}</span>
-          <span>{format.format(maximum)}</span>
-        </div>
-        <ol className="game-detail-bars" role="list">
-          {rows.map(({ round, value, hits }) => (
-            <li key={round.number}>
-              <span className="game-detail-round">{round.name}</span>
-              <span className="game-detail-track" aria-hidden="true">
-                <span style={{ width: `${(value / maximum) * 100}%` }} />
-              </span>
-              <strong className="game-detail-value">
-                {format.format(value)}
-                {!isCount && (
-                  <span className="sr-only">
-                    {`, trafione ${number.format(hits)}, rozliczone ${number.format(round.settledPredictions)}`}
-                  </span>
-                )}
-              </strong>
-            </li>
-          ))}
-        </ol>
-        <RoundHighlight rows={rows} isCount={isCount} format={format} />
-      </figure>
-    </section>
+      <div className="prediction-insight-grid">
+        <HitRing counts={counts} />
+        {analysis && (
+          <>
+            <ChoiceGrid analysis={analysis} />
+            <ScoreDistance counts={counts} analysis={analysis} />
+          </>
+        )}
+      </div>
+      <div className="prediction-season-grid">
+        <PredictionTrend data={data} personal={player} reduceMotion={reduceMotion} />
+        {!!data.leaders?.length && <LeadingPlayers leaders={data.leaders} />}
+      </div>
+    </div>
   );
 }

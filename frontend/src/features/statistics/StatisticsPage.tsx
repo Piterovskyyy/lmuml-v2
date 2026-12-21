@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { GameStatisticsDetail } from "./components/GameStatisticsDetail";
+import { PersonalDashboard } from "./components/PersonalDashboard";
 import { PersonalPredictionInsights } from "./components/PersonalPredictionInsights";
 import {
   SeasonPlayerLeaderboards,
@@ -149,7 +150,7 @@ function RoundPoints({ rounds }: { rounds: PlayerStatistics["rounds"] }) {
   );
 }
 
-function PersonalResults({ data }: { data: PlayerStatistics }) {
+function PersonalResults({ data, children }: { data: PlayerStatistics; children: ReactNode }) {
   const { totals } = data;
   if (totals.settledPredictions === 0) {
     return (
@@ -174,7 +175,15 @@ function PersonalResults({ data }: { data: PlayerStatistics }) {
           },
         ]}
       />
-      {data.rounds.length > 0 && <RoundPoints rounds={data.rounds} />}
+      {children}
+      {data.rounds.length > 4 ? (
+        <details className="personal-breakdown">
+          <summary>Punkty w rundach ({data.rounds.length})</summary>
+          <RoundPoints rounds={data.rounds} />
+        </details>
+      ) : (
+        data.rounds.length > 0 && <RoundPoints rounds={data.rounds} />
+      )}
     </>
   );
 }
@@ -282,7 +291,18 @@ export function StatisticsPage({
       )}
       {personalData && (
         <>
-          <PersonalResults data={personalData} />
+          <PersonalResults data={personalData}>
+            {personalData.history?.picks.length ? (
+              <PersonalDashboard
+                key={player?.player.id}
+                personal={personalData}
+                history={personalData.history}
+                game={gameData}
+                matches={catalog.data?.matches}
+                reduceMotion={reduceMotion}
+              />
+            ) : null}
+          </PersonalResults>
           <PersonalPredictionInsights data={personalData} />
         </>
       )}
@@ -402,7 +422,12 @@ export function StatisticsPage({
                       },
                     ]}
                   />
-                  <GameStatisticsDetail data={gameData} />
+                  <GameStatisticsDetail
+                    key={seasonCode}
+                    data={gameData}
+                    personal={personalData}
+                    reduceMotion={reduceMotion}
+                  />
                 </>
               )}
             </section>
