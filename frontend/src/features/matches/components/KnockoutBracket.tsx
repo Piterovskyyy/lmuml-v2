@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
+import { FieldSelect } from "@/components/ui/field-select";
 import type { KnockoutRound, KnockoutTie } from "../model/knockout-bracket";
 import { isResolvedMatch, TournamentStage } from "../model/competition-stage";
 import { DISPLAY_TIME_ZONE, formatScore, primaryScore } from "../model/match-presentation";
@@ -142,16 +142,12 @@ export function KnockoutBracket({
         </div>
         <label className="knockout-round-picker">
           <span className="sr-only">Runda drabinki</span>
-          <NativeSelect
-            value={selectedRound?.id}
-            onChange={(event) => setChosenRound(event.target.value)}
-          >
-            {rounds.map((round) => (
-              <option key={round.id} value={round.id}>
-                {round.name}
-              </option>
-            ))}
-          </NativeSelect>
+          <FieldSelect
+            label="Runda drabinki"
+            value={selectedRound?.id ?? ""}
+            onChange={setChosenRound}
+            options={rounds.map((round) => ({ value: round.id, label: round.name }))}
+          />
         </label>
       </header>
       <div className="knockout-scroll">

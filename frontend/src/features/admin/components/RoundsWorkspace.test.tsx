@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/choose-option";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -102,8 +103,7 @@ it("copies the selected cumulative ranking and offers manual copying if needed",
   fireEvent.click(panel.getByRole("button", { name: "Pokaż podgląd" }));
   expect(await panel.findByText("20 pkt")).toBeInTheDocument();
   const scope = panel.getByRole("combobox", { name: "Zakres rankingu" });
-  const option = within(scope).getByRole<HTMLOptionElement>("option", { name: "Do rundy 1" });
-  fireEvent.change(scope, { target: { value: option.value } });
+  chooseOption(scope, "Do rundy 1");
   expect(panel.getByRole("button", { name: "Kopiuj ranking" })).toBeDisabled();
   expect(await panel.findByText("10 pkt")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenLastCalledWith(
@@ -218,7 +218,7 @@ it("saves full blocks selected across phase filters and publishes only after con
   await screen.findByRole("checkbox", { name: /pierwsze mecze/ });
   const phase = screen.getByRole("combobox", { name: "Etap rozgrywek" });
   expect(phase).toHaveValue("");
-  fireEvent.change(phase, { target: { value: "Round of 16" } });
+  chooseOption(phase, "1/8 finału");
   expect(screen.getByText("Daty etapu w kalendarzu API-Football")).toBeInTheDocument();
   expect(screen.getByText("4 mar 2025", { selector: "time" })).toHaveAttribute(
     "datetime",
@@ -226,13 +226,13 @@ it("saves full blocks selected across phase filters and publishes only after con
   );
   fireEvent.click(screen.getByRole("checkbox", { name: /pierwsze mecze/ }));
   fireEvent.click(screen.getByRole("checkbox", { name: /rewanże/ }));
-  fireEvent.change(phase, { target: { value: "Quarter-finals" } });
+  chooseOption(phase, "Ćwierćfinały");
   expect(screen.getByText("Brak gotowych bloków dla tego etapu.")).toBeInTheDocument();
   expect(screen.getByText("8 kwi 2025", { selector: "time" })).toHaveAttribute(
     "datetime",
     "2025-04-08",
   );
-  fireEvent.change(phase, { target: { value: "Final" } });
+  chooseOption(phase, "Finał");
   expect(screen.queryByRole("checkbox", { name: /pierwsze mecze/ })).not.toBeInTheDocument();
   expect(screen.getByText("Wybrane w innych etapach (2)")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "Finał" }));
@@ -382,9 +382,7 @@ it("changes the active season with confirmation and preserves the last verified 
   await waitFor(() => expect(activeLabel).toHaveTextContent(previous.name));
   expect(trigger).toBeDisabled();
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Sezon" }), {
-    target: { value: next.code },
-  });
+  chooseOption(screen.getByRole("combobox", { name: "Sezon" }), next.name);
   fireEvent.click(trigger);
   let dialog = await screen.findByRole("dialog", { name: "Zmienić aktywny sezon?" });
   expect(
@@ -455,9 +453,7 @@ it("loads synchronization for the selected season and refreshes it independently
   expect(await panel().findByText("Nieudana")).toBeInTheDocument();
   expect(panel().getAllByRole("time")[0]).toHaveAttribute("datetime", capturedAt);
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Sezon" }), {
-    target: { value: second.code },
-  });
+  chooseOption(screen.getByRole("combobox", { name: "Sezon" }), second.name);
   expect(await panel().findByRole("alert")).toHaveTextContent("Nie udało się wczytać statusu");
   expect(panel().queryByText("Nieudana")).not.toBeInTheDocument();
 

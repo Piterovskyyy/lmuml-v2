@@ -1,7 +1,8 @@
 import { Bot, UserRound, UsersRound } from "lucide-react";
 import { useId, useState } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SearchSelect } from "@/components/ui/search-select";
+import { commonCopy } from "@/lib/common-copy";
 import type { PredictionOutcomeCounts } from "@/components/football/PredictionOutcomeBar";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { MatchDaySelect } from "@/features/matches/components/MatchDaySelect";
@@ -230,19 +231,19 @@ export function ModelComparison({
           {data.players.length > 0 && (
             <div className="model-comparison-selector">
               <label htmlFor={playerSelectId}>{copy.choosePlayer}</label>
-              <NativeSelect
+              <SearchSelect
                 id={playerSelectId}
                 value={player?.id ?? ""}
-                onChange={(event) => setSelectedPlayerId(event.target.value)}
-              >
-                <option value="">{copy.allPlayers}</option>
-                {data.players.map(({ id, displayName, isCurrentPlayer }) => (
-                  <option value={id} key={id}>
-                    {displayName}
-                    {isCurrentPlayer ? ` (${copy.you})` : ""}
-                  </option>
-                ))}
-              </NativeSelect>
+                onChange={setSelectedPlayerId}
+                searchLabel={commonCopy.playerSearchLabel}
+                options={[
+                  { value: "", label: copy.allPlayers },
+                  ...data.players.map(({ id, displayName, isCurrentPlayer }) => ({
+                    value: id,
+                    label: isCurrentPlayer ? `${displayName} (${copy.you})` : displayName,
+                  })),
+                ]}
+              />
             </div>
           )}
           <section className="model-comparison-summary" aria-labelledby={headingId}>

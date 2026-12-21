@@ -1,0 +1,99 @@
+.search-select,
+.field-select[data-slot="select-trigger"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.875rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.7rem;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-tint);
+  color: var(--foreground);
+  font-size: 1rem;
+  text-align: left;
+  font-weight: 500;
+}
+.search-select > span,
+.field-select [data-slot="select-value"] {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-select svg,
+.search-select-panel svg {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.search-select:is(:hover, :focus-visible, [aria-expanded="true"]):enabled {
+  border-color: var(--primary);
+}
+.search-select:disabled {
+  opacity: 0.65;
+}
+.search-select-panel {
+  position: relative;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  width: min(
+    max(17rem, var(--radix-popover-trigger-width)),
+    var(--radix-popover-content-available-width)
+  );
+  max-height: min(23rem, var(--radix-popover-content-available-height));
+  background: var(--popover);
+  color: var(--foreground);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.9rem;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 35%);
+  padding: 0.45rem;
+}
+.search-select-query {
+  position: relative;
+  margin: 0.15rem 0.15rem 0.45rem;
+}
+.search-select-query svg {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.search-select-query [data-slot="input"] {
+  padding-left: 2.4rem;
+  font-size: 1rem;
+  background: var(--background);
+  border-radius: 0.6rem;
+}
+.search-select-panel ul {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.search-select-panel li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  min-height: 2.875rem;
+  border-radius: 0.55rem;
+  padding: 0.55rem 0.75rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.search-select-panel [data-active="true"] {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  outline: 1px solid var(--border-strong);
+  outline-offset: -1px;
+}
+.search-select-panel [aria-selected="true"] {
+  color: var(--primary);
+  font-weight: 650;
+}
+.search-select-empty {
+  padding: 0.75rem;
+  color: var(--muted-foreground);
+}

@@ -1,3 +1,5 @@
+import { Checkbox } from "@/components/ui/checkbox";
+import { FieldSelect } from "@/components/ui/field-select";
 import { useId, useState, type FormEvent } from "react";
 import { CalendarDays, CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -44,8 +46,7 @@ function GroupChoice({
   return (
     <div className="admin-group" data-selected={selected}>
       <label className="admin-group-choice">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={selected}
           disabled={busy || !!group.assignedRoundId}
           aria-labelledby={`${choiceId}-title`}
@@ -174,18 +175,19 @@ export function RoundBuilder({
           <div className="admin-round-calendar">
             <label className="admin-field">
               Etap rozgrywek
-              <select
+              <FieldSelect
+                label="Etap rozgrywek"
                 value={phase?.tournamentRound ?? ""}
                 disabled={busy}
-                onChange={(event) => setPhaseFilter(event.target.value)}
-              >
-                <option value="">Wszystkie etapy</option>
-                {workspace.calendar.map((item) => (
-                  <option key={item.tournamentRound} value={item.tournamentRound}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setPhaseFilter}
+                options={[
+                  { value: "", label: "Wszystkie etapy" },
+                  ...workspace.calendar.map((item) => ({
+                    value: item.tournamentRound,
+                    label: item.label,
+                  })),
+                ]}
+              />
             </label>
             {phase && phase.dates.length > 0 && (
               <dl className="admin-calendar-dates">

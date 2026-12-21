@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/choose-option";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { CareerSeasonPerformance } from "../api/player-career";
@@ -47,7 +48,9 @@ it("compares seasons without merging transfers or replacing missing numbers with
 
   const picker = region.getByRole("combobox", { name: "Pokaż na wykresie" });
   expect(picker).toHaveValue("goals");
-  expect(within(picker).queryByRole("option", { name: "Asysty" })).toBeNull();
+  fireEvent.keyDown(picker, { key: "ArrowDown" });
+  expect(screen.queryByRole("option", { name: "Asysty" })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
   await waitFor(() => {
     expect(chart.create).toHaveBeenLastCalledWith(
       expect.any(HTMLCanvasElement),
@@ -59,7 +62,7 @@ it("compares seasons without merging transfers or replacing missing numbers with
       }),
     );
   });
-  fireEvent.change(picker, { target: { value: "minutes" } });
+  chooseOption(picker, /minut/i);
   await waitFor(() => {
     expect(chart.destroy).toHaveBeenCalledOnce();
     expect(chart.create).toHaveBeenLastCalledWith(

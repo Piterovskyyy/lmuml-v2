@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/choose-option";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { writePlayerHash } from "@/lib/player-location";
@@ -191,7 +192,7 @@ it("shows the latest round contribution beside season points and hides it in a s
     .querySelector(".ranking-player-detail");
   expect(playerDetail).toHaveTextContent("Punkty: 60 (+20)");
 
-  fireEvent.change(screen.getByLabelText("Zakres rankingu"), { target: { value: roundId } });
+  chooseOption(screen.getByLabelText("Zakres rankingu"), "Tylko runda 3");
   const roundTable = await screen.findByRole("table", { name: "Runda 3" });
   expect(roundTable.querySelector(".ranking-round-points")).not.toBeInTheDocument();
   expect(screen.queryByText(/W nawiasie punkty/)).not.toBeInTheDocument();
@@ -223,8 +224,7 @@ it("shows the signed-in player's shared place and reads a selected round from th
   expect(rows[0]).toHaveAttribute("data-current-player", "true");
 
   const scope = screen.getByRole("combobox", { name: "Zakres rankingu" });
-  expect(within(scope).getByRole("option", { name: "Tylko runda 3" })).toHaveValue(roundId);
-  fireEvent.change(scope, { target: { value: roundId } });
+  chooseOption(scope, "Tylko runda 3");
 
   expect(await screen.findByRole("heading", { name: "Runda 3" })).toBeInTheDocument();
   expect(
@@ -284,17 +284,16 @@ it("shows cumulative results through the chosen round and discards a stale respo
   fireEvent.click(screen.getByRole("button", { name: "Dokładne wyniki" }));
   await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
   const scope = screen.getByRole("combobox", { name: "Zakres rankingu" });
-  const through = within(scope).getByRole<HTMLOptionElement>("option", { name: "Do rundy 3" });
-  fireEvent.change(scope, { target: { value: through.value } });
+  chooseOption(scope, "Do rundy 3");
   expect(fetchRanking).toHaveBeenLastCalledWith(throughEndpoint, expect.anything());
 
-  fireEvent.change(scope, { target: { value: roundId } });
+  chooseOption(scope, "Tylko runda 3");
   await screen.findByRole("table", { name: "Runda 3" });
   await act(async () => completeStale(Response.json(cumulative)));
   expect(screen.queryByText("Klasyfikacja do rundy 3")).not.toBeInTheDocument();
   expect(screen.getByRole("table", { name: "Runda 3" })).toBeInTheDocument();
 
-  fireEvent.change(scope, { target: { value: through.value } });
+  chooseOption(scope, "Do rundy 3");
   const table = await screen.findByRole("table", { name: "Klasyfikacja do rundy 3" });
   expect(screen.getByText(/Suma punktów od początku sezonu do tej rundy/)).toBeInTheDocument();
   expect(within(table).getByRole("cell", { name: "25 (+8)" })).toBeInTheDocument();
@@ -324,7 +323,7 @@ it("keeps the selected scope and classification and ignores a superseded respons
   render(<RankingPage seasonCode={seasonCode} />);
   await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
   const scope = screen.getByLabelText("Zakres rankingu");
-  fireEvent.change(scope, { target: { value: roundId } });
+  chooseOption(scope, "Tylko runda 3");
   await screen.findByRole("table", { name: "Runda 3" });
 
   fireEvent.click(screen.getByRole("button", { name: "Dokładne wyniki" }));
@@ -341,7 +340,7 @@ it("keeps the selected scope and classification and ignores a superseded respons
   });
   expect(screen.getByRole("table", { name: "Runda 3" })).toBeInTheDocument();
 
-  fireEvent.change(scope, { target: { value: "" } });
+  chooseOption(scope, "Cały sezon");
   await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
   expect(screen.getByRole("button", { name: "1/X/2", pressed: true })).toBeInTheDocument();
   expect(fetchRanking).toHaveBeenLastCalledWith(seasonOutcomesEndpoint, expect.anything());
@@ -395,7 +394,7 @@ it("refreshes the selected ranking in place and stops after an access error", as
 
   render(<RankingPage seasonCode={seasonCode} />);
   await advance();
-  fireEvent.change(screen.getByLabelText("Zakres rankingu"), { target: { value: roundId } });
+  chooseOption(screen.getByLabelText("Zakres rankingu"), "Tylko runda 3");
   await advance();
   fireEvent.click(screen.getByRole("button", { name: "1/X/2" }));
   await advance();
@@ -487,7 +486,7 @@ it("reconciles the ranking after reconnecting during a round request", async () 
   act(() => sockets[0].open());
   act(() => sockets[0].fixtures(capture));
   expect(fetchRanking).toHaveBeenCalledTimes(1);
-  fireEvent.change(screen.getByLabelText("Zakres rankingu"), { target: { value: roundId } });
+  chooseOption(screen.getByLabelText("Zakres rankingu"), "Tylko runda 3");
   expect(fetchRanking).toHaveBeenCalledTimes(2);
   expect(sockets).toHaveLength(1);
 
@@ -522,7 +521,7 @@ it("does not show the previous season or request its round when the season chang
   vi.stubGlobal("fetch", fetchRanking);
   const { rerender } = render(<RankingPage seasonCode={seasonCode} />);
   await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
-  fireEvent.change(screen.getByLabelText("Zakres rankingu"), { target: { value: roundId } });
+  chooseOption(screen.getByLabelText("Zakres rankingu"), "Tylko runda 3");
   await screen.findByRole("table", { name: "Runda 3" });
 
   window.history.replaceState(null, "", `/?season=${nextSeasonCode}#ranking`);

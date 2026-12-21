@@ -18,7 +18,7 @@
   color: var(--muted-foreground);
 }
 
-.career-season-picker select {
+.career-season-picker .field-select {
   width: auto;
   min-inline-size: 5rem;
   max-inline-size: 100%;

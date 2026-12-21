@@ -2,7 +2,8 @@ import { Scale, TrendingUp, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SearchSelect } from "@/components/ui/search-select";
+import { commonCopy } from "@/lib/common-copy";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import {
   formatScore,
@@ -55,6 +56,10 @@ function formatPoints(points: number) {
 
 function playerName(player: DuelPlayerIdentity) {
   return player.isCurrentPlayer ? `${player.displayName} (Ty)` : player.displayName;
+}
+
+function playerOption(player: DuelPlayerIdentity) {
+  return { value: player.id, label: playerName(player) };
 }
 
 function resolvePlayerSelection(players: readonly DuelPlayer[], requestedIds: readonly string[]) {
@@ -127,54 +132,41 @@ function DuelPlayerControls({
             <label htmlFor={`${id}-${index}`}>
               {index === 0 ? duelCopy.firstPlayer : duelCopy.secondPlayer}
             </label>
-            <NativeSelect
+            <SearchSelect
               id={`${id}-${index}`}
               ref={(element) => focusPlayerControl(element, index)}
               value={player.id}
-              onChange={(event) => {
-                const newId = event.target.value;
+              searchLabel={commonCopy.playerSearchLabel}
+              options={players
+                .filter((option) => option.id === player.id || !selectedIdSet.has(option.id))
+                .map(playerOption)}
+              onChange={(newId) => {
                 if (selectedIdSet.has(newId)) return;
                 const next = [...selectedIds];
                 next[index] = newId;
                 onChange(next);
               }}
-            >
-              {players.map((option) => (
-                <option
-                  key={option.id}
-                  value={option.id}
-                  disabled={option.id !== player.id && selectedIdSet.has(option.id)}
-                >
-                  {playerName(option)}
-                </option>
-              ))}
-            </NativeSelect>
+            />
           </div>
         ))
       )}
       {(availablePlayers.length > 0 || canRemove) && (
         <div className="duel-select duel-add-player">
           <label htmlFor={`${id}-add`}>{duelCopy.addPlayer}</label>
-          <NativeSelect
+          <SearchSelect
             id={`${id}-add`}
             value=""
             disabled={availablePlayers.length === 0}
-            onChange={(event) => {
-              const addedId = event.target.value;
-              if (!availablePlayers.some((player) => player.id === addedId)) return;
+            searchLabel={commonCopy.playerSearchLabel}
+            options={availablePlayers.map(playerOption)}
+            placeholder={
+              availablePlayers.length ? duelCopy.selectPlayer : duelCopy.everyoneSelected
+            }
+            onChange={(addedId) => {
               if (availablePlayers.length === 1) slotToFocus.current = selectedIds.length;
               onChange([...selectedIds, addedId]);
             }}
-          >
-            <option value="" disabled>
-              {availablePlayers.length ? duelCopy.selectPlayer : duelCopy.everyoneSelected}
-            </option>
-            {availablePlayers.map((player) => (
-              <option key={player.id} value={player.id}>
-                {playerName(player)}
-              </option>
-            ))}
-          </NativeSelect>
+          />
         </div>
       )}
     </div>
