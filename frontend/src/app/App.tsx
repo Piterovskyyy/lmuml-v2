@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { UserRound } from "lucide-react";
 import { domAnimation, LazyMotion, MotionConfig, useReducedMotion } from "motion/react";
 import { HomePage } from "@/features/home/HomePage";
+import { subscribeToSessionChanges } from "@/features/account/api/session-changes";
 import {
   SeasonCatalogCache,
   SeasonCatalogContext,
@@ -51,6 +52,8 @@ const loadingPage = (
 
 export function App() {
   const [catalogCache] = useState(() => new SeasonCatalogCache());
+  const [sessionVersion, setSessionVersion] = useState(0);
+  useEffect(() => subscribeToSessionChanges(() => setSessionVersion((value) => value + 1)), []);
   const page = useAppPage();
   const previousPage = useRef(page);
   const [hasVisitedPredictions, setHasVisitedPredictions] = useState(page === AppPage.Predictions);
@@ -148,6 +151,7 @@ export function App() {
             {page === AppPage.Home && (
               <div data-page={page} id={MAIN_CONTENT_ID}>
                 <HomePage
+                  key={sessionVersion}
                   seasonCode={seasonCode}
                   seasonFallback={seasonFallback}
                   reduceMotion={reduceMotion}
@@ -167,6 +171,7 @@ export function App() {
                     ) : (
                       seasonCode && (
                         <PublishedPredictionsPage
+                          key={sessionVersion}
                           seasonCode={seasonCode}
                           active={page === AppPage.Predictions}
                         />
@@ -192,7 +197,7 @@ export function App() {
             )}
             {rankingNavigation && seasonCode && (
               <div data-page={page} id={MAIN_CONTENT_ID}>
-                <DeferredContent key={page} fallback={loadingPage}>
+                <DeferredContent key={`${page}-${sessionVersion}`} fallback={loadingPage}>
                   {page === AppPage.Ranking ? (
                     <RankingPage seasonCode={seasonCode} navigation={rankingNavigation} />
                   ) : page === AppPage.PlayerPredictions || page === AppPage.PlayerDuel ? (
@@ -215,7 +220,7 @@ export function App() {
             {page === AppPage.Account && (
               <div data-page={page} id={MAIN_CONTENT_ID}>
                 <DeferredContent fallback={loadingPage}>
-                  <PlayerAccountPage />
+                  <PlayerAccountPage key={sessionVersion} />
                 </DeferredContent>
               </div>
             )}

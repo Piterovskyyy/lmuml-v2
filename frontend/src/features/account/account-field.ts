@@ -4,6 +4,7 @@ export enum AccountField {
   Email = "email",
   DisplayName = "displayName",
   Password = "password",
+  RememberMe = "rememberMe",
   PrivacyNotice = "privacyNoticeRead",
   CurrentPassword = "currentPassword",
   NewPassword = "newPassword",

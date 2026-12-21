@@ -46,10 +46,6 @@ public final class PlayerAccounts {
         }
     }
 
-    public boolean isCurrentSession(UUID playerId, long credentialVersion) {
-        return store.hasCredentialVersion(playerId, credentialVersion);
-    }
-
     PasswordChangeResult changePassword(UUID playerId, long credentialVersion, String currentPassword,
             String newPassword) {
         if (!validNewPassword(newPassword)) {

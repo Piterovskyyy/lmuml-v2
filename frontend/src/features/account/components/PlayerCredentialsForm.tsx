@@ -1,6 +1,7 @@
 import type { FormEventHandler, RefObject } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { loginLimitMessage } from "@/lib/use-login-cooldown";
 import { AccountField, fieldAria, type AccountFormFeedback } from "../account-field";
@@ -128,6 +129,15 @@ export function PlayerCredentialsForm({
         </div>
       )}
       {registering && <PlayerPrivacyNotice disabled={disabled} issue={issue} />}
+      {mode === AccountMode.Login && (
+        <label className="player-remember">
+          <Checkbox name={AccountField.RememberMe} disabled={disabled} autoComplete="off" />
+          <span>
+            Zapamiętaj mnie na 30 dni
+            <small>Tylko na prywatnym urządzeniu.</small>
+          </span>
+        </label>
+      )}
       <div className="player-account-form-actions">
         {cooldownLabel && (
           <p className="player-account-feedback" data-kind="error" role="alert">

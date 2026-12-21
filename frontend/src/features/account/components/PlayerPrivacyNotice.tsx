@@ -1,3 +1,4 @@
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,8 +20,7 @@ export function PlayerPrivacyNotice({
   return (
     <div className="player-privacy-notice">
       <label>
-        <input
-          type="checkbox"
+        <Checkbox
           name={AccountField.PrivacyNotice}
           required
           disabled={disabled}
@@ -43,7 +43,9 @@ export function PlayerPrivacyNotice({
               <h3>Konto i logowanie</h3>
               <p>
                 Adres e-mail służy do logowania i odzyskiwania hasła. Hasło przechowujemy w postaci
-                skrótu. Ciasteczko sesji pozwala pozostać zalogowanym.
+                skrótu. Zwykła sesja wygasa po 30 minutach bezczynności. Jeśli wybierzesz
+                „Zapamiętaj mnie”, zapiszemy w tej przeglądarce ciasteczko logowania na 30 dni. W
+                zakładce Konto możesz wylogować się tutaj lub na wszystkich urządzeniach.
               </p>
             </section>
             <section>

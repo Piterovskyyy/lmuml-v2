@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PlayerSession } from "../api/player-account";
 import { PlayerAccountPage } from "./PlayerAccountPage";
@@ -30,6 +30,38 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
+});
+
+it("rechecks the profile on resume and leaves a valid password form intact", async () => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  let session: PlayerSession = signedIn;
+  const fetchMock = vi.fn(async () => Response.json(session));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PlayerAccountPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Zmień hasło" }));
+  fireEvent.change(screen.getByLabelText("Obecne hasło"), { target: { value: testPassword } });
+  async function visibility(value: boolean) {
+    hidden.mockReturnValue(value);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  }
+  await visibility(true);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await visibility(false);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText("Obecne hasło")).toHaveValue(testPassword);
+
+  await visibility(true);
+  session = signedOut;
+  await visibility(false);
+  expect(screen.queryByText(signedIn.player.email)).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("Sesja zakończona");
+  expect(screen.getByLabelText("Hasło")).toHaveValue("");
+  expect(screen.getByLabelText("Adres e-mail")).toHaveValue("");
+  await visibility(true);
+  await visibility(false);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
 });
 
 it("keeps the login cooldown scoped to the email and leaves recovery available", async () => {
@@ -141,6 +173,39 @@ it.each([6, 100])("registers a password with %i emoji and returns to login", asy
     privacyNoticeRead: true,
   });
   expect(fetchMock.mock.calls.some(([url]) => url === `${accountPath}/login`)).toBe(false);
+});
+
+it("remembers a device only by choice and asks for confirmation before ending all sessions", async () => {
+  let session: PlayerSession = signedOut;
+  const requests = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === accountPath + "/session") return Response.json(session);
+    if (init?.method !== "POST") return new Response(null, { status: 405 });
+    session = url === accountPath + "/login" ? signedIn : signedOut;
+    return new Response(null, { status: 204 });
+  });
+  vi.stubGlobal("fetch", requests);
+  render(<PlayerAccountPage />);
+  const remember = await screen.findByRole("checkbox", { name: /Zapamiętaj mnie/ });
+  expect(remember).not.toBeChecked();
+  fireEvent.click(remember);
+  fireEvent.change(screen.getByLabelText("Adres e-mail"), {
+    target: { value: signedIn.player.email },
+  });
+  fireEvent.change(screen.getByLabelText("Hasło"), { target: { value: testPassword } });
+  fireEvent.click(screen.getByRole("button", { name: "Zaloguj się" }));
+  const name = "Wyloguj ze wszystkich urządzeń";
+  const logoutAll = await screen.findByRole("button", { name });
+  const login = requests.mock.calls.find(([url]) => url.endsWith("/login"))!;
+  expect((login[1]?.body as URLSearchParams).get("rememberMe")).toBe("true");
+  fireEvent.click(logoutAll);
+  fireEvent.click(screen.getByRole("button", { name: "Anuluj" }));
+  expect(requests.mock.calls.some(([url]) => url.endsWith("/logout-all"))).toBe(false);
+  fireEvent.click(logoutAll);
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name }));
+  expect(await screen.findByText("Wylogowano Cię ze wszystkich urządzeń.")).toBeInTheDocument();
+  const logout = requests.mock.calls.find(([url]) => url.endsWith("/logout-all"))!;
+  expect(submittedCsrf(logout[1])).toBe(signedIn.csrfToken);
+  expect(screen.getByRole("checkbox", { name: /Zapamiętaj mnie/ })).not.toBeChecked();
 });
 
 it("keeps a wrong password generic, then uses the refreshed CSRF token to sign out", async () => {
