@@ -853,7 +853,26 @@ class SeasonMatchesIT {
                 .param("username", "admin").param("password", TEST_ADMIN_PASSWORD)).andExpect(status().isNoContent());
         mvc.perform(MockMvcRequestBuilders.get(path).session(browser)).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.monitor.manualCap").value(4))
+                .andExpect(jsonPath("$.monitor.proCap").value(1538))
                 .andExpect(content().json("{\"lastSuccessfulAt\":null,\"lastAttempt\":null}"));
+
+        owner.update("""
+                INSERT INTO lmuml.football_request_log
+                    (source, endpoint, outcome, http_status, retry, daily_limit, daily_remaining)
+                VALUES ('PRO','fixtures','HTTP_ERROR',429,false,7500,7010),
+                       ('PRO','fixtures','OK',200,true,7500,7009)
+                """);
+        mvc.perform(MockMvcRequestBuilders.get(path).session(browser)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.monitor.account.remaining").value(7009))
+                .andExpect(jsonPath("$.monitor.batchSize").value(20))
+                .andExpect(jsonPath("$.monitor.endpoints[0].calls").value(2))
+                .andExpect(jsonPath("$.monitor.endpoints[0].retries").value(1))
+                .andExpect(jsonPath("$.monitor.incidents[0].retry").value(true))
+                .andExpect(jsonPath("$.monitor.incidents[1].httpStatus").value(429));
+        assertThatThrownBy(() -> runtime.update("DELETE FROM lmuml.football_request_log"))
+                .isInstanceOf(DataAccessException.class);
+        owner.update("DELETE FROM lmuml.football_request_log");
 
         owner.update("""
                 INSERT INTO lmuml.api_football_snapshots (endpoint, league_id, season, captured_at, payload)

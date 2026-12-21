@@ -60,9 +60,15 @@ public final class ApiFootballClient {
     private static final TypeReference<List<ApiFootballStanding>> STANDINGS = new TypeReference<>() {};
 
     private final RestClient http;
+    private final FootballRequestJournal journal;
     private final JsonMapper json;
 
     ApiFootballClient(RestClient http, JsonMapper json) {
+        this(http, json, null);
+    }
+
+    ApiFootballClient(RestClient http, JsonMapper json, FootballRequestJournal journal) {
+        this.journal = journal;
         this.http = http;
         this.json = json.rebuild()
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -310,6 +316,15 @@ public final class ApiFootballClient {
     }
 
     private ApiFootballPayload get(String endpoint, UnaryOperator<UriBuilder> parameters) {
+        return journal == null ? exchange(endpoint, parameters)
+                : journal.track(endpoint, parameters, () -> exchange(endpoint, parameters));
+    }
+
+    void recordImportError(String operation) {
+        if (journal != null) journal.importError(operation);
+    }
+
+    private ApiFootballPayload exchange(String endpoint, UnaryOperator<UriBuilder> parameters) {
         try {
             return http.get()
                     .uri(uri -> parameters.apply(uri.path("/" + endpoint)).build())

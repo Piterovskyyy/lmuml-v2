@@ -75,6 +75,25 @@ class ApiFootballCatalogImporterIT {
     private ApiFootballPlayerCareerImporter careers;
     private ApiFootballProPlayerCareerSchedule careerSchedule;
 
+    @Test
+    void archiveOnlySelectsMissingDetailsFromTheRequestedStageOfAnEndedSeason() {
+        run(2024, 7001, EARLY, "Catalog");
+        var jdbc = org.springframework.jdbc.core.simple.JdbcClient.create(importerSql);
+        owner.update("""
+                UPDATE lmuml.seasons SET ends_on = current_date + 1,
+                    coverage = '{"fixtures":{"events":true}}'
+                """);
+        owner.update("""
+                UPDATE lmuml.matches SET kickoff_at = now() - interval '1 day',
+                    api_round = 'League Stage - 1', provider_status = 'FT'
+                """);
+        assertThat(ApiFootballArchiveConfiguration.missing(jdbc, 2, 2024, "all")).isEmpty();
+        owner.update("UPDATE lmuml.seasons SET ends_on = current_date - 1");
+        assertThat(ApiFootballArchiveConfiguration.missing(jdbc, 2, 2024, "knockout")).isEmpty();
+        assertThat(ApiFootballArchiveConfiguration.missing(jdbc, 2, 2024, "league")).hasSize(1);
+        assertThat(ApiFootballArchiveConfiguration.missing(jdbc, 2, 2024, "all")).hasSize(1);
+    }
+
     @BeforeEach
     void preparePrivateDatabase() {
         var migration = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "lmuml_migrator_test", "test-only-migrator-password");
@@ -1922,16 +1941,64 @@ class ApiFootballCatalogImporterIT {
         return importer.importSnapshots(leagues(year, time, label), fixtures(year, match, time, label));
     }
 
+    @Test
+    void fillsMissingEventsWithoutChangingScoresAndSkipsRecentlyAttemptedFixtures() {
+        assertThatThrownBy(() -> new Event(-5, null, 201L, GOAL, "Scorer", null, 7L, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        run(2024, 7001, EARLY, "Catalog");
+        owner.update("UPDATE lmuml.matches SET kickoff_at = now() - interval '1 day'");
+        owner.update("UPDATE lmuml.seasons SET coverage = '{\"fixtures\":{\"events\":true,\"lineups\":true}}'");
+        var source = importerSql.getDataSource();
+        var client = org.mockito.Mockito.mock(ApiFootballClient.class);
+        var body = JSON.readTree(proResult(7001).json()).toString()
+                .replace("\"goals\":", """
+                        "events":[{"time":{"elapsed":-5,"extra":null},"team":{"id":202},
+                         "player":{"id":8,"name":"Defender"},"type":"Card","detail":"Yellow Card"},
+                         {"time":{"elapsed":27,"extra":null},"team":{"id":201},
+                         "player":{"id":7,"name":"Scorer"},"type":"Goal","detail":"Normal Goal"}],"goals":
+                        """);
+        org.mockito.Mockito.when(client.fetchFixtureDetails(7001L)).thenReturn(providerPayload(body));
+        var job = claimManual("DETAILS");
+        new FixtureBackfill(source, new JdbcTransactionManager(source)).run(job, manualSync, client, JSON);
+        org.mockito.Mockito.verify(client).fetchFixtureDetails(7001L);
+        assertThat(owner.queryForList("SELECT minute FROM lmuml.match_events ORDER BY position", Integer.class))
+                .containsExactly(-5, 27);
+        assertThat(owner.queryForObject("SELECT home_goals FROM lmuml.matches", Integer.class)).isOne();
+        assertThat(owner.queryForObject("SELECT count(*) FROM lmuml.fixture_backfill_candidates", Integer.class)).isZero();
+        owner.update("UPDATE lmuml.fixture_backfill_attempts SET attempted_at = now() - interval '25 hours'");
+        assertThat(owner.queryForObject("SELECT count(*) FROM lmuml.fixture_backfill_candidates", Integer.class)).isOne();
+    }
+
+    @Test
+    void recordsProRetriesAndAccountQuotaWithoutTheRequestParameters() {
+        var journal = new FootballRequestJournal(importerSql.getDataSource(), true);
+        var quota = new ApiFootballResponse.Quota(7500, 7499, null, null);
+        assertThatThrownBy(() -> journal.track("fixtures", uri -> uri.queryParam("id", 7001),
+                () -> { throw new ApiFootballException(ApiFootballException.Kind.HTTP_ERROR, 503, quota); }))
+                .isInstanceOf(ApiFootballException.class);
+        journal.track("fixtures", uri -> uri.queryParam("id", 7002), () -> proResult(7002));
+        journal.track("fixtures", uri -> uri.queryParam("id", 7001), () -> proResult(7001));
+        assertThat(owner.queryForList("SELECT retry FROM lmuml.football_request_log ORDER BY id", Boolean.class))
+                .containsExactly(false, false, true);
+        assertThat(FootballMonitor.batchSize(org.springframework.jdbc.core.simple.JdbcClient.create(importerSql)))
+                .isEqualTo(20);
+        owner.update("DELETE FROM lmuml.football_request_log");
+    }
+
     private ManualSeasonSyncStore.Job claimManualResults() {
+        return claimManual("RESULTS");
+    }
+
+    private ManualSeasonSyncStore.Job claimManual(String kind) {
         owner.update("""
                 UPDATE lmuml.manual_season_sync_budget
                 SET last_started_at = NULL, utc_day = NULL, requests_used = 0
                 """);
         owner.update("""
                 INSERT INTO lmuml.manual_season_sync_requests (season_id, kind, request_id, requested_at, state)
-                SELECT id, 'RESULTS', gen_random_uuid(), statement_timestamp(), 'QUEUED'
+                SELECT id, ?, gen_random_uuid(), statement_timestamp(), 'QUEUED'
                 FROM lmuml.seasons WHERE code = 'api-football-2-2024'
-                """);
+                """, kind);
         return manualSync.claim().orElseThrow();
     }
 

@@ -30,11 +30,12 @@ class ApiFootballManualSyncConfiguration {
             ApiFootballClient client, JsonMapper json) {
         return new Worker(new ManualSeasonSyncStore(dataSource, transactions), client, json,
                 new ApiFootballCatalogImporter(dataSource, transactions, json),
-                new ApiFootballStandingsImporter(dataSource, transactions, json));
+                new ApiFootballStandingsImporter(dataSource, transactions, json),
+                new FixtureBackfill(dataSource, transactions));
     }
 
     record Worker(ManualSeasonSyncStore queue, ApiFootballClient client, JsonMapper json,
-            ApiFootballCatalogImporter catalog, ApiFootballStandingsImporter standings) {
+            ApiFootballCatalogImporter catalog, ApiFootballStandingsImporter standings, FixtureBackfill backfill) {
 
         private static final Logger LOG = LoggerFactory.getLogger(Worker.class);
 
@@ -48,6 +49,7 @@ class ApiFootballManualSyncConfiguration {
                             ? State.LIMITED : State.FAILED;
                     queue.completeWithoutImport(job, outcome);
                 } catch (RuntimeException failure) {
+                    client.recordImportError(job.kind().name().toLowerCase(java.util.Locale.ROOT));
                     LOG.warn("Could not import manual API-Football request {} ({})", job.id(),
                             failure.getClass().getSimpleName());
                     queue.completeWithoutImport(job, State.FAILED);
@@ -56,7 +58,9 @@ class ApiFootballManualSyncConfiguration {
         }
 
         private void synchronize(Job job) {
-            if (job.kind() == Kind.STANDINGS) {
+            if (job.kind() == Kind.DETAILS) {
+                backfill.run(job, queue, client, json);
+            } else if (job.kind() == Kind.STANDINGS) {
                 var payload = client.fetchStandings(job.leagueId(), job.season());
                 var prepared = standings.prepare(snapshot(job, Endpoint.STANDINGS, payload));
                 queue.completeImport(job, () -> standings.importPrepared(prepared));
