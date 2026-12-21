@@ -12,3 +12,7 @@ A local test inbox was used for the password reset flow. The [local rehearsal](.
 | [Mobile predictions](gallery/mobile/player-predictions.webp) | Round drafts, deadlines, and batch save confirmation |
 | [Desktop rankings](gallery/desktop/player-rankings.webp) | Official positions and points from completed matches |
 | [Player walkthrough](przebieg-gracza.webp) | Opening a round, saving a changed prediction, and viewing the rankings |
+| [League race](gallery/league-race.webp) | Follow the selected clubs across all eight matchdays of the league phase |
+| [Personal form](gallery/desktop/player-stats-personal.webp) | Follow one simulated player through a 60-player season |
+| [Session recovery](gallery/mobile/player-recovery.webp) | Review a pending score after the server refreshes the session |
+| [Import coverage](gallery/desktop/admin-coverage.webp) | Check missing reports and provider request volume |
