@@ -97,7 +97,9 @@ record ApiFootballFixtureEventsSample(long fixtureId, Instant capturedAt, List<E
     record Event(int minute, Integer addedTime, Long providerTeamId, MatchEventKind kind,
                  String playerName, String relatedPlayerName, Long providerPlayerId, Long relatedProviderPlayerId) {
         Event {
-            if (minute < 0 || (addedTime != null && addedTime < 0) || (providerTeamId != null && providerTeamId <= 0)) {
+            boolean card = kind == YELLOW_CARD || kind == SECOND_YELLOW_CARD || kind == RED_CARD;
+            if ((minute < 0 && (!card || addedTime != null)) || (addedTime != null && addedTime < 0)
+                    || (providerTeamId != null && providerTeamId <= 0)) {
                 throw new IllegalArgumentException("Fixture event contains an invalid time or team ID.");
             }
             Objects.requireNonNull(kind);

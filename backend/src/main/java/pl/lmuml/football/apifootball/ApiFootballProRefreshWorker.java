@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 final class ApiFootballProRefreshWorker {
     private static final Logger LOG = LoggerFactory.getLogger(ApiFootballProRefreshWorker.class);
-    private static final int MINIMUM_PLAN_QUOTA = 7500;
+    static final int MINIMUM_PLAN_QUOTA = 7500;
     private static final int RESERVED_PROVIDER_QUOTA = 30;
     private final ApiFootballProRefreshStore store;
     private final ApiFootballClient client;
@@ -204,6 +204,7 @@ final class ApiFootballProRefreshWorker {
             LOG.warn("API-Football Pro cycle for league {} season {} will retry ({})",
                     season.leagueId(), season.year(), failure.kind());
         } catch (RuntimeException failure) {
+            client.recordImportError("sync");
             LOG.warn("API-Football Pro cycle for league {} season {} could not be imported ({})",
                     season.leagueId(), season.year(), failure.getClass().getSimpleName());
         }
@@ -378,6 +379,7 @@ final class ApiFootballProRefreshWorker {
             var sample = snapshot(endpoint, season, capturedAt, payload.orElseThrow());
             var outcome = players.importSample(ApiFootballPlayerLeaderboardSample.decode(sample, json));
             if (outcome == ApiFootballPlayerLeaderboardImporter.Outcome.INCONSISTENT) {
+                client.recordImportError(endpoint.path());
                 LOG.warn("API-Football {} conflicts with the catalog for league {} season {}",
                         endpoint.path(), season.leagueId(), season.year());
             }

@@ -23,7 +23,7 @@ public final class ManualSeasonSyncStore {
     private static final String CLAIM_STILL_ACTIVE =
             "started_at >= statement_timestamp() - interval '10 minutes'";
     private static final String UTC_DAY = "(statement_timestamp() AT TIME ZONE 'UTC')::date";
-    private static final int DAILY_REQUEST_LIMIT = 4;
+    public static final int DAILY_REQUEST_LIMIT = 4;
 
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
@@ -59,6 +59,8 @@ public final class ManualSeasonSyncStore {
                 FROM lmuml.seasons s JOIN lmuml.competitions c ON c.id = s.competition_id
                 CROSS JOIN lmuml.manual_season_sync_budget b
                 WHERE s.code = :code AND b.singleton AND %s AND %s
+                  AND (:kind <> 'DETAILS' OR EXISTS (
+                      SELECT 1 FROM lmuml.fixture_backfill_candidates f WHERE f.season_id = s.id))
                 ON CONFLICT (season_id, kind) DO UPDATE SET request_id = EXCLUDED.request_id,
                     requested_at = EXCLUDED.requested_at, started_at = NULL, finished_at = NULL, state = 'QUEUED'
                 WHERE q.state NOT IN ('QUEUED', 'RUNNING')
@@ -158,7 +160,7 @@ public final class ManualSeasonSyncStore {
     }
 
     public enum Kind {
-        RESULTS(2), STANDINGS(1);
+        RESULTS(2), STANDINGS(1), DETAILS(1);
 
         private final int requestCount;
 

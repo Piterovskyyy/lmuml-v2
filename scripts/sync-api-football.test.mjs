@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseImportArguments } from "./import-api-football.mjs";
 import { parseFixtureDetailsList, parseProbeArguments } from "./probe-api-football.mjs";
 import {
+  archiveOptions,
   recordMatchdayAttempt,
   syncApiFootball,
   syncFixtureDetails,
@@ -15,6 +16,21 @@ import {
 } from "./sync-api-football.mjs";
 
 const scope = { leagueId: "2", season: "2024" };
+
+test("archive mode requires an explicit scope and a bounded request budget", () => {
+  const command = ["--archive-details", "2", "2024"];
+  assert.equal(archiveOptions(["--watch-pro"]), null);
+  for (const stage of ["league", "knockout", "all"]) {
+    assert.deepEqual(archiveOptions([...command, stage, "100"]), [
+      "--lmuml.archive.league=2", "--lmuml.archive.year=2024",
+      `--lmuml.archive.scope=${stage}`, "--lmuml.archive.limit=100",
+    ]);
+  }
+  for (const invalid of [[], ["unknown", "5"], ["all", "0"], ["all", "101"], ["league", "1.5"],
+    ["league", "3", "--watch"], ["league", "--spring.profiles.active=migration"]]) {
+    assert.throws(() => archiveOptions([...command, ...invalid]), /archive-details/);
+  }
+});
 const localEnvironment = {
   LMUML_API_FOOTBALL_ENABLED: "false",
   LMUML_API_FOOTBALL_API_KEY: "fake-provider-key",

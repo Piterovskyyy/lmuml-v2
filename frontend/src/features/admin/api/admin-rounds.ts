@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { footballMonitorSchema } from "./football-monitor";
 import { HttpStatus, isAccessDeniedStatus } from "@/lib/http-status";
 import { checkLoginLimit } from "@/lib/login-limit";
 import { activeSeasonSchema } from "@/features/matches/api/active-season";
@@ -26,6 +27,7 @@ export enum SyncAttemptOutcome {
 }
 
 export enum ManualSyncKind {
+  Details = "DETAILS",
   Results = "RESULTS",
   Standings = "STANDINGS",
 }
@@ -43,6 +45,7 @@ const roundConflictSchema = z.object({ code: z.enum(RoundConflictCode) });
 const sessionSchema = z.object({ authenticated: z.boolean(), csrfToken: z.string().min(1) });
 const instant = z.iso.datetime({ offset: true });
 const seasonSyncStatusSchema = z.object({
+  monitor: footballMonitorSchema.optional(),
   lastSuccessfulAt: instant.nullable(),
   lastAttempt: z
     .object({ startedAt: instant, finishedAt: instant, outcome: z.enum(SyncAttemptOutcome) })

@@ -2,6 +2,18 @@
 
 LMuML imports football data into PostgreSQL. Players browse results, match context, and statistics through the application API, so browsing uses no provider requests. Coverage and response validation determine what the app can display.
 
+## Filling an archived season
+
+After building the current backend JAR and applying migrations, run one foreground import at a time. This command uses the importer role and the configured API key. It works independently of the active game season.
+
+```powershell
+mise exec java node -- node scripts/sync-api-football.mjs --archive-details 2 2024 league 10
+```
+
+The last argument caps fixture requests per invocation (1–100). A separate status request checks the subscription when candidates exist. The importer reserves 20 daily requests, allows for the status call and stops on a missing or low daily balance. Provider counters can lag. Account for other jobs and concurrent traffic before choosing a cap. Free plans use one fixture per request with seven seconds between calls. Plans with a daily allowance of at least 7,500 use batches of up to 20.
+
+Only seasons whose end date has passed qualify. Use `league` for league rounds starting with the earliest, `knockout` for the final stages starting with the final, or `all` for the whole season including qualifiers. Untouched fixtures take priority. Each batch fills missing sections in one transaction, preserves scores and existing details, and records the attempt. A fixture with missing coverage can be retried after 24 hours. Rerun with a fresh budget to continue.
+
 ## Running the worker
 
 Build the backend, apply the Flyway migrations, import a provider season, and make it active in the admin workspace. The worker reads that selection from PostgreSQL and authenticates with the importer database role.
@@ -79,6 +91,18 @@ An operator can also refresh the four leaderboard categories for a season that i
 ```powershell
 mise exec -- node scripts/sync-api-football.mjs --league 2 --season 2024 --leaderboards
 ```
+
+## Admin monitoring and missing match details
+
+Open `/admin`, select a season and expand **Centrum API-Football**. The authenticated sync status endpoint reads PostgreSQL only. Opening or refreshing the panel never contacts the provider.
+
+- **Account** shows the last observed provider balance from this UTC day. A missing reading is unknown. Other applications and command-line imports can change the balance between observations.
+- **Reservations** show the Pro worker and manual queue separately. Each reserves capacity before making a request. Manual synchronization has a shared cap of four requests per UTC day. The Pro budget is the sum of the individual request caps.
+- **Traffic** counts observed calls from the two worker profiles, including failed attempts. The seven-day chart excludes status checks. The endpoint breakdown includes status checks. The incident list shows up to 15 recent failures and automatic retry attempts. A Pro retry matches a previously failed HTTP request in the same running process, with up to 500 pending request identifiers in memory. Restarting clears those identifiers. The journal stores endpoint names, counts, status codes and timestamps. It excludes query strings, response bodies and credentials. Workers prune rows older than 30 days when recording traffic.
+- **Coverage** counts finished fixtures with matching participants. Both sides must be present for player stats, team statistics and lineups. An event snapshot can contain no events. Coverage measures stored sections and does not guarantee every individual metric is available.
+- **Forecast** estimates live scores for the next scheduled Warsaw matchday. Kickoffs share batches of up to 20 fixtures over a modelled 120-minute window. This excludes optional enrichment, pre-match and post-match traffic, pauses, extra time and provider throttling.
+
+Run the manual worker with `mise exec java node -- node scripts/run-backend.mjs --manual-sync-worker`. The **Uzupełnij braki** action queues one CSRF-protected `POST /api/admin/seasons/{seasonCode}/sync-status/DETAILS`. It selects finished provider fixtures with missing supported sections, newest untried fixtures first. A single call covers one match unless a daily quota of at least 7,500 has been observed today, in which case the worker can batch up to 20. A validated response writes only missing sections and leaves the score untouched. Each processed match then waits 24 hours before becoming eligible again, including when a section was unavailable. The dashboard shows the resulting coverage. A successful request alone does not guarantee new data.
 
 ## Provider verification
 

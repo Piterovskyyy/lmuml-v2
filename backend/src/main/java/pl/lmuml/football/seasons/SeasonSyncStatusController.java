@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import pl.lmuml.football.apifootball.FootballMonitor;
 
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -25,17 +26,20 @@ final class SeasonSyncStatusController {
 
     private final SeasonSyncStatusStore store;
     private final ManualSeasonSyncStore manual;
+    private final FootballMonitor monitor;
 
     SeasonSyncStatusController(DataSource dataSource, PlatformTransactionManager transactions) {
         store = new SeasonSyncStatusStore(dataSource);
         manual = new ManualSeasonSyncStore(dataSource, transactions);
+        monitor = new FootballMonitor(dataSource);
     }
 
     @GetMapping("/api/admin/seasons/{seasonCode}/sync-status")
     ResponseEntity<SyncStatus> status(@PathVariable String seasonCode) {
         var status = seasonStatus(seasonCode);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new SyncStatus(status.lastSuccessfulAt(), status.lastAttempt(), manual.status(seasonCode)));
+                .body(new SyncStatus(status.lastSuccessfulAt(), status.lastAttempt(), manual.status(seasonCode),
+                        monitor.read(seasonCode)));
     }
 
     @PostMapping("/api/admin/seasons/{seasonCode}/sync-status/{kind}")
@@ -68,5 +72,5 @@ final class SeasonSyncStatusController {
     }
 
     record SyncStatus(Instant lastSuccessfulAt, SeasonSyncStatusStore.Attempt lastAttempt,
-            ManualSeasonSyncStore.Status manual) {}
+            ManualSeasonSyncStore.Status manual, FootballMonitor.Report monitor) {}
 }

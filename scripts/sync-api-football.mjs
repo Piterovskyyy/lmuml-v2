@@ -18,6 +18,7 @@ import { isProviderId, parseFixtureDetailsList, parseProbeArguments, probeJavaAr
 import { watchMatchdaySync } from "./watch-matchday-sync.mjs";
 
 const usage = "Użycie: node scripts/sync-api-football.mjs --watch-pro, (--watch | --matchday) [--with-details], --league <ID> --season <RRRR> [--standings | --leaderboards | --matchday | --watch], --fixture-details <ID_MECZU> [<ID_MECZU> …] [--sequential] lub (--fixture-statistics | --fixture-events | --fixture-lineups | --fixture-players) <ID_MECZU>";
+const archiveUsage = "Użycie: node scripts/sync-api-football.mjs --archive-details ID_LIGI ROK league|knockout|all LIMIT_1_100";
 const maxFixturesPerRequest = 20;
 const fixtureRequestIntervalMs = 7_000;
 const matchdayMessages = {
@@ -219,6 +220,17 @@ export async function syncMatchdayCatalog(scope, {
   }
 }
 
+export function archiveOptions(args) {
+  const [mode, league, year, scope, limit] = args;
+  if (mode !== "--archive-details") return null;
+  if (args.length !== 5 || !isProviderId(league) || !/^[1-9]\d{3}$/.test(year)
+      || !["league", "knockout", "all"].includes(scope) || !/^(?:[1-9]\d?|100)$/.test(limit)) {
+    throw new Error(archiveUsage);
+  }
+  return [`--lmuml.archive.league=${league}`, `--lmuml.archive.year=${year}`,
+    `--lmuml.archive.scope=${scope}`, `--lmuml.archive.limit=${limit}`];
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const watchPro = args.length === 1 && args[0] === "--watch-pro";
@@ -228,17 +240,19 @@ async function main() {
   const watch = mode === "--watch";
   const matchday = watch || mode === "--matchday";
   let parameters;
+  let archive;
   try {
+    archive = archiveOptions(args);
     if (withDetails && (!matchday || argumentsList.length !== 1)) throw new Error(usage);
     const scope = matchday ? argumentsList.slice(0, -1) : argumentsList;
-    parameters = watchPro || (matchday && argumentsList.length === 1)
+    parameters = watchPro || archive || (matchday && argumentsList.length === 1)
       ? null
       : parseFixtureDetailsList(scope) ?? parseProbeArguments(scope);
     if (matchday && (parameters?.standings || parameters?.leaderboards || parameters?.fixtureDetail || parameters?.fixtureIds)) {
       throw new Error(usage);
     }
   } catch {
-    console.error(usage);
+    console.error(args[0] === "--archive-details" ? archiveUsage : usage);
     process.exitCode = 2;
     return;
   }
@@ -251,14 +265,14 @@ async function main() {
     });
   }
   try {
-    if (watchPro) {
+    if (watchPro || archive) {
       const local = await readLocalEnvironment();
       await access(backendJarPath, constants.R_OK);
-      await launchJava(["-jar", backendJarPath], {
+      await launchJava(["-jar", backendJarPath, ...(archive ?? [])], {
         ...importBackendEnvironment(process.env, importDatabase(local)),
         ...apiFootballEnvironment({ ...local, LMUML_API_FOOTBALL_ENABLED: "true" }),
-        SPRING_PROFILES_ACTIVE: "api-football-pro-sync",
-        SPRING_MAIN_KEEP_ALIVE: "true",
+        SPRING_PROFILES_ACTIVE: archive ? "api-football-archive" : "api-football-pro-sync",
+        SPRING_MAIN_KEEP_ALIVE: archive ? "false" : "true",
       }, controller.signal);
     } else if (matchday) {
       const synchronize = (scope, options) => {
