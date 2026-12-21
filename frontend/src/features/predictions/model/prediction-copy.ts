@@ -6,6 +6,11 @@ export const predictionCopy = {
   selectRound: "Wybierz rundę",
   loadingRounds: "Wczytuję rundy…",
   closed: "Typowanie zamknięte",
+  postponed: "Czekamy na nowy termin meczu.",
+  postponedDraft: "Nie zapisano zmian. Szkic wróci po ponownym otwarciu typowania.",
+  cancelled: "Za odwołany mecz nie przyznajemy punktów.",
+  cancelledDraft: "Nie zapisano zmian. Za odwołany mecz nie przyznajemy punktów.",
+  lockedDraft: "Mecz został zamknięty przed zapisaniem zmian.",
   matchDetails: "Szczegóły meczu",
   noPick: "Brak typu",
   matchUnavailable: "Mecz nie należy już do tej rundy.",
@@ -33,7 +38,6 @@ export function formatPredictionMatchCount(count: number): string {
 }
 
 const unconfirmedWriteCopy = {
-  save: "Nie udało się potwierdzić zapisu. Sprawdź, które zmiany nadal czekają na zapis.",
   withdraw: "Nie udało się potwierdzić wycofania. Sprawdź, czy typ jest nadal zapisany.",
   "batch-withdraw": "Nie udało się potwierdzić wycofania. Sprawdź, które typy są nadal zapisane.",
 } satisfies Record<Extract<PredictionFeedback, { kind: "write-unconfirmed" }>["operation"], string>;
@@ -42,6 +46,13 @@ export function formatPredictionFeedback(feedback: PredictionFeedback): string {
   switch (feedback.kind) {
     case "drafts-reset":
       return "Cofnięto niezapisane zmiany.";
+    case "save-checked":
+      if (feedback.total === 1) {
+        return feedback.matching === 1
+          ? "Twój typ jest zapisany."
+          : "Tej zmiany nie ma w zapisanych typach. Sprawdź kartę meczu.";
+      }
+      return `Potwierdzono ${feedback.matching} z ${feedback.total} wysłanych typów.`;
     case "saved":
       return [
         feedback.saved > 0 ? `Zapisane typy: ${feedback.saved}.` : "",
@@ -61,7 +72,7 @@ export function formatPredictionFeedback(feedback: PredictionFeedback): string {
     case "withdrawal-rejected":
       switch (feedback.reason) {
         case PredictionWriteStatus.Locked:
-          return "Typowanie jest już zamknięte. Zapisany typ obowiązuje.";
+          return "Typowanie jest już zamknięte. Nie wycofano typu.";
         case PredictionWriteStatus.NotInRound:
           return predictionCopy.matchUnavailable;
         case PredictionWriteStatus.PredictionChanged:

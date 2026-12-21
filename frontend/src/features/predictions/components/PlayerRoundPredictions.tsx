@@ -33,6 +33,15 @@ function completeScore({ home, away }: ScorePair) {
   return home === null || away === null ? null : { home, away };
 }
 
+function closedMatchHint(state: MatchState, hasDraft: boolean) {
+  if (state === MatchState.Postponed) {
+    return hasDraft ? predictionCopy.postponedDraft : predictionCopy.postponed;
+  }
+  if (state === MatchState.Cancelled) {
+    return hasDraft ? predictionCopy.cancelledDraft : predictionCopy.cancelled;
+  }
+}
+
 export function PlayerRoundPredictions({
   playerId,
   round,
@@ -295,6 +304,8 @@ export function PlayerRoundPredictions({
             const nextGoal = live && !editor.loadError ? saved?.nextGoal : undefined;
             const editable = editableMatch(editor, match, now);
             const reason = currentRejection(editor, match);
+            const hasDraft = draftChanged(draft, saved);
+            const closedHint = closedMatchHint(match.status.state, hasDraft);
             let rejection;
             if (reason === PredictionWriteStatus.NotInRound) {
               rejection = predictionCopy.matchUnavailable;
@@ -305,11 +316,8 @@ export function PlayerRoundPredictions({
                 ? predictionCopy.reviewSavedScore(saved.home, saved.away)
                 : predictionCopy.reviewNoSavedScore;
               rejection = `${latest} ${predictionCopy.reviewDraft}`;
-            } else if (
-              reason === PredictionWriteStatus.Locked ||
-              (!editable && draftChanged(draft, saved))
-            ) {
-              rejection = "Mecz został zamknięty przed zapisaniem zmian.";
+            } else if (!editable && hasDraft) {
+              rejection = closedHint ?? predictionCopy.lockedDraft;
             } else if (previous) {
               const notice = editable
                 ? predictionCopy.participantsChanged
@@ -352,6 +360,7 @@ export function PlayerRoundPredictions({
                     : undefined
                 }
                 rejection={rejection}
+                closedHint={closedHint}
                 onChange={(draft) => {
                   onEdit?.();
                   updateDraft(match, draft);

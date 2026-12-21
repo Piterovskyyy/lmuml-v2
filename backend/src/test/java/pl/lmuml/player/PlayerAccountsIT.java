@@ -302,6 +302,14 @@ class PlayerAccountsIT {
         String firstCsrf = createPlayerSession(mvc, firstBrowser, "predictions-first@example.test");
         String otherCsrf = createPlayerSession(mvc, otherBrowser, "predictions-other@example.test");
 
+        String firstPlayer = session(mvc, firstBrowser).at("/player/id").asString();
+        mvc.perform(get(predictionPath(PUBLISHED_ROUND)).session(firstBrowser)
+                        .header("X-Expected-Player", firstPlayer))
+                .andExpect(status().isOk());
+        mvc.perform(get(predictionPath(PUBLISHED_ROUND)).session(otherBrowser)
+                        .header("X-Expected-Player", firstPlayer))
+                .andExpect(status().isConflict());
+
         mvc.perform(get(predictionPath(DRAFT_ROUND)).session(firstBrowser)).andExpect(status().isNotFound());
         mvc.perform(get(predictionPath(UUID.randomUUID().toString())).session(firstBrowser)).andExpect(status().isNotFound());
         mvc.perform(writePredictions(firstBrowser, DRAFT_ROUND, draftScore).header("X-CSRF-TOKEN", firstCsrf))

@@ -9,7 +9,8 @@ import pl.lmuml.football.matches.SeasonMatchesResponse.Competition;
 import pl.lmuml.football.matches.SeasonMatchesResponse.MatchItem;
 import pl.lmuml.football.matches.SeasonMatchesResponse.Season;
 
-record SeasonBettingRoundsResponse(Season season, Competition competition, List<BettingRound> rounds) {
+record SeasonBettingRoundsResponse(Season season, Competition competition, List<BettingRound> rounds,
+        Instant fixturesCapturedAt, long fixturesRevision) {
     SeasonBettingRoundsResponse {
         rounds = List.copyOf(rounds);
     }

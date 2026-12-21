@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,7 +47,12 @@ final class PlayerPredictionsController {
     }
 
     @GetMapping
-    ReadResult find(@AuthenticationPrincipal PlayerPrincipal player, @PathVariable UUID roundId) {
+    ReadResult find(@AuthenticationPrincipal PlayerPrincipal player, @PathVariable UUID roundId,
+            @RequestHeader(name = "X-Expected-Player", required = false) UUID expectedPlayer) {
+        // A tab can still hold the previous player's drafts after the session cookie changes.
+        if (expectedPlayer != null && !player.id().equals(expectedPlayer)) {
+            throw requestError(HttpStatus.CONFLICT, "Zmieniono konto gracza. Odśwież sesję.");
+        }
         return store.find(player.id(), roundId).orElseThrow(PlayerPredictionsController::roundNotFound);
     }
 

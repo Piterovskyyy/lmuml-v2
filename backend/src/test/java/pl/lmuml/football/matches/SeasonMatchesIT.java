@@ -1538,6 +1538,9 @@ class SeasonMatchesIT {
             var delayed = readUpdate(updates);
             assertThat(delayed.path("fixturesCapturedAt")).isEqualTo(fixtureRevision.path("fixturesCapturedAt"));
             assertThat(delayed.path("fixturesRevision").asLong()).isOne();
+            var rounds = json.readTree(get("demo-2026", "betting-rounds").body());
+            assertThat(rounds.path("fixturesCapturedAt")).isEqualTo(delayed.path("fixturesCapturedAt"));
+            assertThat(rounds.path("fixturesRevision")).isEqualTo(delayed.path("fixturesRevision"));
 
             owner.update("""
                     INSERT INTO lmuml.season_standings
