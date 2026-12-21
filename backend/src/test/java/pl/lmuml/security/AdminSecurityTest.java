@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import pl.lmuml.player.PlayerAccounts;
 import pl.lmuml.player.PlayerPrincipal;
 import pl.lmuml.player.PlayerUserDetailsService;
 import tools.jackson.databind.JsonNode;
@@ -300,10 +299,11 @@ class AdminSecurityTest {
         }
 
         @Bean
-        PlayerAccounts playerAccounts() {
-            var accounts = mock(PlayerAccounts.class);
-            when(accounts.isCurrentSession(TEST_PLAYER_ID, 0L)).thenReturn(true);
-            return accounts;
+        PlayerDeviceSessions playerDeviceSessions() {
+            var sessions = mock(PlayerDeviceSessions.class);
+            when(sessions.resolve(any())).thenAnswer(invocation -> java.util.Optional.of(
+                    new PlayerPrincipal(TEST_PLAYER_ID, TEST_EMAIL, "Kibic", "", 0L)));
+            return sessions;
         }
 
         @GetMapping("/api/probe")

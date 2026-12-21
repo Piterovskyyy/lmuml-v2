@@ -170,6 +170,90 @@ class PlayerAccountsIT {
     }
 
     @Test
+    void restoresDeviceLoginsAndRevokesThemIndividuallyOrTogether() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        String email = "devices@example.test";
+        var shared = new MockHttpSession(context.getServletContext());
+        var own = new MockHttpSession(context.getServletContext());
+        String csrf = session(mvc, shared).path("csrfToken").asString();
+        mvc.perform(post(REGISTER).session(shared).header("X-CSRF-TOKEN", csrf)
+                        .contentType(MediaType.APPLICATION_JSON).content(registration(email, "Kibic", PASSWORD)))
+                .andExpect(status().isCreated());
+        var ordinary = mvc.perform(login(shared, csrf, email, PASSWORD)).andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie("LMUML_PLAYER");
+        assertThat(ordinary).isNotNull();
+        assertThat(ordinary.getMaxAge()).isEqualTo(-1);
+        var remembered = mvc.perform(login(own, session(mvc, own).path("csrfToken").asString(), email, PASSWORD)
+                        .param("rememberMe", "true").secure(true))
+                .andExpect(status().isNoContent()).andReturn().getResponse().getCookie("LMUML_PLAYER");
+        assertThat(remembered).isNotNull();
+        assertThat(remembered.isHttpOnly()).isTrue();
+        assertThat(remembered.getSecure()).isTrue();
+        assertThat(remembered.getAttribute("SameSite")).isEqualTo("Lax");
+        assertThat(remembered.getMaxAge()).isEqualTo(30 * 24 * 3600);
+        assertThat(remembered.getValue()).isNotEqualTo(ordinary.getValue());
+
+        var restored = new MockHttpSession(context.getServletContext());
+        var result = mvc.perform(get(PLAYER + "/session").session(restored).cookie(remembered))
+                .andExpect(status().isOk()).andReturn();
+        var current = JSON.readTree(result.getResponse().getContentAsByteArray());
+        assertThat(current.path("player").path("email").asString()).isEqualTo(email);
+        mvc.perform(post(PLAYER + "/logout-all").session(restored)).andExpect(status().isForbidden());
+        mvc.perform(post(PLAYER + "/logout").session(shared)
+                        .header("X-CSRF-TOKEN", session(mvc, shared).path("csrfToken").asString()))
+                .andExpect(status().isNoContent());
+        assertThat(session(mvc, own).path("authenticated").asBoolean()).isTrue();
+        var replay = mvc.perform(get(PLAYER + "/session").cookie(ordinary)).andExpect(status().isOk()).andReturn();
+        assertThat(JSON.readTree(replay.getResponse().getContentAsByteArray())
+                .path("authenticated").asBoolean()).isFalse();
+        var other = new MockHttpSession(context.getServletContext());
+        mvc.perform(login(other, session(mvc, other).path("csrfToken").asString(), email, PASSWORD))
+                .andExpect(status().isNoContent());
+        mvc.perform(post(PLAYER + "/logout-all").session(restored)
+                        .header("X-CSRF-TOKEN", current.path("csrfToken").asString()))
+                .andExpect(status().isNoContent());
+        for (var browser : List.of(own, restored, other)) {
+            assertThat(session(mvc, browser).path("authenticated").asBoolean()).isFalse();
+        }
+        var expired = mvc.perform(get(PLAYER + "/session").cookie(remembered)).andReturn();
+        assertThat(JSON.readTree(expired.getResponse().getContentAsByteArray())
+                .path("authenticated").asBoolean()).isFalse();
+    }
+
+    @Test
+    void expiresActiveAndRememberedLoginsUsingTheDatabaseClock() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        var db = new JdbcTemplate(connection("lmuml_migrator_test", "test-only-migrator-password"));
+        String email = "expiry@example.test";
+        var ordinary = new MockHttpSession(context.getServletContext());
+        var remembered = new MockHttpSession(context.getServletContext());
+        createPlayerSession(mvc, ordinary, email);
+        mvc.perform(login(remembered, session(mvc, remembered).path("csrfToken").asString(), email, PASSWORD)
+                .param("rememberMe", "true")).andExpect(status().isNoContent());
+        String setDeadline = """
+                UPDATE lmuml.player_device_sessions SET expires_at = CURRENT_TIMESTAMP + make_interval(secs => ?)
+                WHERE player_id = (SELECT id FROM lmuml.players WHERE email = ?)
+                """;
+        String readDeadline = """
+                SELECT expires_at FROM lmuml.player_device_sessions
+                WHERE player_id = (SELECT id FROM lmuml.players WHERE email = ?) AND remembered = ?
+                """;
+        assertThat(db.update(setDeadline, 120, email)).isEqualTo(2);
+        var deadline = db.queryForObject(readDeadline, OffsetDateTime.class, email, true);
+        for (var browser : List.of(remembered, ordinary)) {
+            assertThat(session(mvc, browser).path("authenticated").asBoolean()).isTrue();
+        }
+        assertThat(db.queryForObject(readDeadline, OffsetDateTime.class, email, true)).isEqualTo(deadline);
+        assertThat(db.queryForObject(readDeadline, OffsetDateTime.class, email, false)).isAfter(deadline);
+        assertThat(db.update(setDeadline, -1, email)).isEqualTo(2);
+        for (var browser : List.of(remembered, ordinary)) {
+            assertThat(session(mvc, browser).path("authenticated").asBoolean()).isFalse();
+        }
+    }
+
+    @Test
     void requiresCurrentPasswordAndRevokesBothSessionsAfterChangingCredentials() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();

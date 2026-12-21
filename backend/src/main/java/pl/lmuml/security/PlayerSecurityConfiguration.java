@@ -18,15 +18,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
-import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
-import org.springframework.security.web.context.DelegatingSecurityContextRepository;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
-import org.springframework.security.web.csrf.CsrfLogoutHandler;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
-import pl.lmuml.player.PlayerAccounts;
 import pl.lmuml.player.PlayerUserDetailsService;
 
 @Configuration(proxyBeanMethods = false)
@@ -44,7 +40,8 @@ class PlayerSecurityConfiguration {
     @Bean
     SecurityFilterChain playerSecurity(HttpSecurity http,
             @Value("${lmuml.player.enabled:false}") boolean enabled,
-            ObjectProvider<PlayerUserDetailsService> users, ObjectProvider<PlayerAccounts> accounts,
+            ObjectProvider<PlayerUserDetailsService> users, ObjectProvider<PlayerDeviceSessions> devices,
+            @Value("${server.servlet.session.cookie.secure:false}") boolean secure,
             @Qualifier("playerPasswordEncoder") PasswordEncoder playerPasswordEncoder) throws Exception {
         http.securityMatcher(PLAYER_PATH, PLAYER_PATH + "/**", PUBLIC_ROUND_RECAP_PATH)
                 .requestCache(AbstractHttpConfigurer::disable);
@@ -64,21 +61,16 @@ class PlayerSecurityConfiguration {
         var provider = new DaoAuthenticationProvider(users.getObject());
         provider.setPasswordEncoder(playerPasswordEncoder);
 
-        // Login rotates the browser session ID while the two chains retain separate identities and CSRF tokens.
-        var sessionContext = new HttpSessionSecurityContextRepository();
-        sessionContext.setSpringSecurityContextKey("LMUML_PLAYER_SECURITY_CONTEXT");
-        var securityContext = new DelegatingSecurityContextRepository(
-                new RequestAttributeSecurityContextRepository(), sessionContext);
         var csrfTokens = new HttpSessionCsrfTokenRepository();
         csrfTokens.setSessionAttributeName("LMUML_PLAYER_CSRF_TOKEN");
-        var staleSessionLogout = new SecurityContextLogoutHandler();
-        staleSessionLogout.setInvalidateHttpSession(false);
-        staleSessionLogout.setSecurityContextRepository(securityContext);
+        var device = new PlayerDeviceFilter(devices.getObject(), csrfTokens, secure);
+        var paths = PathPatternRequestMatcher.withDefaults();
+        var here = paths.matcher(HttpMethod.POST, PLAYER_PATH + "/logout");
+        var everywhere = paths.matcher(HttpMethod.POST, PLAYER_PATH + "/logout-all");
 
         return http.authenticationManager(new ThrottledLogin(new ProviderManager(provider)))
-                .securityContext(context -> context.securityContextRepository(securityContext))
-                .addFilterAfter(new PlayerSessionVersionFilter(accounts.getObject(), staleSessionLogout,
-                        new CsrfLogoutHandler(csrfTokens)), CsrfFilter.class)
+                .securityContext(context -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
+                .addFilterAfter(device, CsrfFilter.class)
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, PLAYER_PATH + "/session",
                                 PLAYER_PATH + "/seasons/*/ranking",
@@ -93,12 +85,15 @@ class PlayerSecurityConfiguration {
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .formLogin(login -> login.loginPage("/")
                         .loginProcessingUrl(PLAYER_PATH + "/login")
-                        .successHandler((request, response, authentication) ->
-                                response.setStatus(HttpServletResponse.SC_NO_CONTENT))
+                        .successHandler(device::loggedIn)
                         .failureHandler(ThrottledLogin::onFailure))
-                .logout(logout -> logout.logoutUrl(PLAYER_PATH + "/logout")
+                .logout(logout -> logout.logoutRequestMatcher(new OrRequestMatcher(here, everywhere))
+                        .addLogoutHandler((request, response, auth) ->
+                                device.logOut(request, response, auth, everywhere.matches(request)))
                         .invalidateHttpSession(false)
-                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
+                        .logoutSuccessHandler((request, response, auth) -> response.setStatus(
+                                everywhere.matches(request) && auth == null
+                                        ? HttpServletResponse.SC_UNAUTHORIZED : HttpServletResponse.SC_NO_CONTENT)))
                 .build();
     }
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { checkLoginLimit } from "@/lib/login-limit";
+import { notifySessionChange } from "./session-changes";
 
 const csrfToken = z.string().min(1);
 const playerSchema = z.object({
@@ -38,7 +39,8 @@ async function request(
     | "password"
     | "password-reset/request"
     | "password-reset/confirm"
-    | "logout",
+    | "logout"
+    | "logout-all",
   options?: RequestInit,
 ) {
   const timeout = AbortSignal.timeout(12_000);
@@ -51,6 +53,14 @@ async function request(
   });
   if (path === "login") checkLoginLimit(response);
   if (!response.ok) throw new PlayerAccountError(response.status);
+  if (
+    path === "login" ||
+    path === "logout" ||
+    path === "logout-all" ||
+    path === "password" ||
+    path === "password-reset/confirm"
+  )
+    notifySessionChange();
   return response;
 }
 
@@ -59,11 +69,13 @@ export const playerAccountApi = {
     const response = await request("session", { headers: { Accept: "application/json" }, signal });
     return sessionSchema.parse(await response.json());
   },
-  login(token: string, email: string, password: string) {
+  login(token: string, email: string, password: string, rememberMe = false) {
+    const body = new URLSearchParams({ username: email, password });
+    if (rememberMe) body.set("rememberMe", "true");
     return request("login", {
       method: "POST",
       headers: { "X-CSRF-TOKEN": token },
-      body: new URLSearchParams({ username: email, password }),
+      body,
     });
   },
   register(token: string, registration: PlayerRegistration) {
@@ -96,5 +108,8 @@ export const playerAccountApi = {
   },
   logout(token: string) {
     return request("logout", { method: "POST", headers: { "X-CSRF-TOKEN": token } });
+  },
+  logoutAll(token: string) {
+    return request("logout-all", { method: "POST", headers: { "X-CSRF-TOKEN": token } });
   },
 };

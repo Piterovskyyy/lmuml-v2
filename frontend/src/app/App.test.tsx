@@ -113,6 +113,22 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("App navigation", () => {
+  it("discards private view state on a session change but ignores draft storage events", async () => {
+    vi.stubGlobal("BroadcastChannel", undefined);
+    window.history.replaceState(null, "", "/#typy");
+    render(<App />);
+    const first = await screen.findByText("Opublikowane kolejki");
+    act(() =>
+      window.dispatchEvent(new StorageEvent("storage", { key: "lmuml.round-drafts.v1.a" })),
+    );
+    expect(first).toBeInTheDocument();
+    act(() =>
+      window.dispatchEvent(new StorageEvent("storage", { key: "lmuml.player-session.v1" })),
+    );
+    expect(first).not.toBeInTheDocument();
+    expect(await screen.findByText("Opublikowane kolejki")).toBeInTheDocument();
+  });
+
   it("opens public Start with the fallback season and keeps Konto in the header", async () => {
     render(<App />);
 

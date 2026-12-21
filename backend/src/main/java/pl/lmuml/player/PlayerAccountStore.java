@@ -52,15 +52,6 @@ class PlayerAccountStore {
                 .update() == 1;
     }
 
-    boolean hasCredentialVersion(UUID id, long credentialVersion) {
-        return jdbc.sql("""
-                SELECT 1 FROM lmuml.players WHERE id = :id AND credential_version = :version
-                """)
-                .param("id", id)
-                .param("version", credentialVersion)
-                .query(Integer.class).optional().isPresent();
-    }
-
     Optional<String> findPasswordHash(UUID id, long credentialVersion) {
         return jdbc.sql("""
                 SELECT password_hash FROM lmuml.players WHERE id = :id AND credential_version = :version

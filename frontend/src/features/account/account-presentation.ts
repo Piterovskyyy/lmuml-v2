@@ -15,6 +15,7 @@ export enum AccountAction {
   RequestPasswordReset = "reset-request",
   ConfirmPasswordReset = "reset-confirm",
   Logout = "logout",
+  LogoutAll = "logout-all",
 }
 
 export const minimumNameLength = 2;
@@ -105,6 +106,9 @@ const actionMessages: Record<
   },
   [AccountAction.Logout]: {
     fallback: "Nie udało się wylogować. Spróbuj ponownie.",
+  },
+  [AccountAction.LogoutAll]: {
+    fallback: "Nie udało się wylogować ze wszystkich urządzeń. Spróbuj ponownie.",
   },
 };
 

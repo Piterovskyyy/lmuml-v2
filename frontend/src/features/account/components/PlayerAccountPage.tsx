@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LogOut, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmAction } from "@/components/ui/confirm-action";
 import { commonCopy } from "@/lib/common-copy";
 import { HttpStatus } from "@/lib/http-status";
 import { LoginLimitError } from "@/lib/login-limit";
@@ -38,6 +39,7 @@ const playerNameError =
 export function PlayerAccountPage() {
   const returnHash = readPredictionReturnHash(usePlayerHash());
   const [state, setState] = useState<SessionState>({ status: "loading" });
+  const [checkingProfile, setCheckingProfile] = useState(false);
   const [mode, setMode] = useState<AccountMode>(AccountMode.Login);
   const [resetToken, setResetToken] = useState<string | null>(null);
   const [email, setEmail] = useState("");
@@ -194,6 +196,44 @@ export function PlayerAccountPage() {
   const confirmingReset = resetToken !== null;
   const backLabel = session?.authenticated ? "Wróć do konta" : "Wróć do logowania";
 
+  useEffect(() => {
+    if (!session?.authenticated || working || confirmingReset || requestingReset) return;
+    let check: AbortController | undefined;
+    async function verifyProfile() {
+      check?.abort();
+      if (document.hidden || pending.current) return;
+      check = new AbortController();
+      const { signal } = check;
+      setCheckingProfile(true);
+      try {
+        const current = await playerAccountApi.session(signal);
+        if (signal.aborted) return;
+        if (!current.authenticated || current.player.id !== session?.player?.id) {
+          setEmail("");
+          setFieldIssue(null);
+          setFeedback(
+            current.authenticated
+              ? null
+              : {
+                  kind: "error",
+                  text: "Sesja zakończona. Zaloguj się ponownie.",
+                },
+          );
+        }
+        setState({ status: "ready", session: current });
+      } catch {
+        if (!signal.aborted) setState({ status: "error" });
+      } finally {
+        if (!signal.aborted) setCheckingProfile(false);
+      }
+    }
+    document.addEventListener("visibilitychange", verifyProfile);
+    return () => {
+      check?.abort();
+      document.removeEventListener("visibilitychange", verifyProfile);
+    };
+  }, [session, working, confirmingReset, requestingReset]);
+
   const formFeedback: AccountFormFeedback = {
     formRef,
     issue: fieldIssue,
@@ -293,7 +333,13 @@ export function PlayerAccountPage() {
     } else {
       void submit(
         AccountAction.Login,
-        () => playerAccountApi.login(session.csrfToken, normalizedEmail, password),
+        () =>
+          playerAccountApi.login(
+            session.csrfToken,
+            normalizedEmail,
+            password,
+            data.get(AccountField.RememberMe) === "on",
+          ),
         async () => {
           const refreshed = await loadSession();
           if (refreshed && !refreshed.authenticated) {
@@ -374,19 +420,26 @@ export function PlayerAccountPage() {
     );
   }
 
-  function signOut() {
+  function signOut(action: AccountAction.Logout | AccountAction.LogoutAll) {
     if (!session?.authenticated) return;
+    const everywhere = action === AccountAction.LogoutAll;
     void submit(
-      AccountAction.Logout,
-      () => playerAccountApi.logout(session.csrfToken),
+      action,
+      () =>
+        everywhere
+          ? playerAccountApi.logoutAll(session.csrfToken)
+          : playerAccountApi.logout(session.csrfToken),
       async () => {
         const refreshed = await loadSession();
         if (refreshed?.authenticated) {
-          setFeedback({ kind: "error", text: actionError(AccountAction.Logout) });
+          setFeedback({ kind: "error", text: actionError(action) });
         } else if (refreshed) {
           setEmail("");
           setMode(AccountMode.Login);
-          setFeedback({ kind: "success", text: "Wylogowano Cię." });
+          setFeedback({
+            kind: "success",
+            text: everywhere ? "Wylogowano Cię ze wszystkich urządzeń." : "Wylogowano Cię.",
+          });
         }
       },
     );
@@ -441,7 +494,7 @@ export function PlayerAccountPage() {
               {feedback.text}
             </p>
           )}
-          {state.status === "loading" && <p role="status">Sprawdzam sesję…</p>}
+          {(state.status === "loading" || checkingProfile) && <p role="status">Sprawdzam sesję…</p>}
           {state.status === "disabled" && <p>Logowanie graczy jest wyłączone w tym środowisku.</p>}
           {state.status === "error" && (
             <>
@@ -464,7 +517,12 @@ export function PlayerAccountPage() {
             />
           )}
           {session?.authenticated && !confirmingReset && !requestingReset && (
-            <section className="player-account-details" aria-labelledby="player-account-profile">
+            <section
+              key={session.player.id}
+              hidden={checkingProfile}
+              className="player-account-details"
+              aria-labelledby="player-account-profile"
+            >
               <div className="player-account-profile">
                 <span className="player-account-avatar">
                   <UserRound aria-hidden="true" />
@@ -490,10 +548,22 @@ export function PlayerAccountPage() {
                   onSave={changePassword}
                   onClose={() => setFieldIssue(null)}
                 />
-                <Button type="button" variant="ghost" disabled={!!working} onClick={signOut}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={!!working}
+                  onClick={() => signOut(AccountAction.Logout)}
+                >
                   <LogOut aria-hidden="true" />
                   {working === AccountAction.Logout ? "Wylogowywanie…" : "Wyloguj się"}
                 </Button>
+                <ConfirmAction
+                  label="Wyloguj ze wszystkich urządzeń"
+                  title="Wylogować się wszędzie?"
+                  description="Zakończysz wszystkie sesje, także w tej przeglądarce. Przy następnym logowaniu trzeba będzie podać hasło."
+                  busy={!!working}
+                  onConfirm={() => signOut(AccountAction.LogoutAll)}
+                />
               </div>
             </section>
           )}
