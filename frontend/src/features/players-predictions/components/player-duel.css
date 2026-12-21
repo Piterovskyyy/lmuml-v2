@@ -48,7 +48,7 @@
   font-weight: 650;
 }
 
-.duel-add-player select:enabled {
+.duel-add-player .search-select:enabled {
   border-style: dashed;
   color: var(--primary);
 }
@@ -57,12 +57,8 @@
   width: min(100%, 24rem);
 }
 
-.duel-add-player select:disabled {
+.duel-add-player .search-select:disabled {
   color: var(--muted-foreground);
-}
-
-.duel-add-player option {
-  color: var(--foreground);
 }
 
 .duel-section-heading {

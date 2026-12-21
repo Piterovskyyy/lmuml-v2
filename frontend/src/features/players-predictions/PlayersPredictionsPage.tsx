@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import { RefreshCw, Search, Swords, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { FieldSelect } from "@/components/ui/field-select";
 import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
@@ -147,23 +147,18 @@ export function PlayersPredictionsPage({
           <div className="players-predictions-controls">
             <div>
               <label htmlFor={roundSelectId}>{predictionCopy.selectRound}</label>
-              <NativeSelect
+              <FieldSelect
                 id={roundSelectId}
                 value={round.id}
-                onChange={(event) =>
+                onChange={(next) =>
                   writePlayerHash(
                     isDuel
-                      ? roundHash(AppPage.PlayerDuel, event.target.value)
-                      : playerPredictionsHash(event.target.value, view, ownComparison),
+                      ? roundHash(AppPage.PlayerDuel, next)
+                      : playerPredictionsHash(next, view, ownComparison),
                   )
                 }
-              >
-                {rounds.map((item) => (
-                  <option value={item.id} key={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </NativeSelect>
+                options={rounds.map((item) => ({ value: item.id, label: item.name }))}
+              />
             </div>
             <Button variant="outline" aria-disabled={loading} onClick={refresh}>
               <RefreshCw aria-hidden="true" size={17} /> {commonCopy.refresh}

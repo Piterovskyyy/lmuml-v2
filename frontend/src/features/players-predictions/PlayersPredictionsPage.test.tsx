@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/choose-option";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
@@ -301,7 +302,7 @@ it("opens a personal model comparison and changes its common sample when selecti
     within(screen.getByRole("article", { name: "Gospodarze 2 — Goście 2" })).getByText("Brak typu"),
   ).toBeVisible();
 
-  fireEvent.change(selector, { target: { value: picks.players[1].id } });
+  chooseOption(selector, "Bartek");
   expect(summary.getByText("Bartek")).toBeVisible();
   expect(summary.getAllByText("1 / 2")).toHaveLength(2);
   expect(firstMatch.getByText("1 : 1")).toBeVisible();
@@ -319,13 +320,13 @@ it("loads the selected round and ignores a response from a superseded selection"
   render(<PlayersPredictionsPage seasonCode={seasonCode} />);
   await screen.findByRole("button", { name: /Żółw z trybun/ });
   const select = screen.getByRole("combobox", { name: "Wybierz rundę" });
-  fireEvent.change(select, { target: { value: previousRoundId } });
+  chooseOption(select, /Runda 2/);
   expect(screen.queryByRole("button", { name: /Żółw z trybun/ })).not.toBeInTheDocument();
   expect(fetchMock).toHaveBeenLastCalledWith(
     endpoint(previousRoundId),
     expect.objectContaining({ cache: "no-store", credentials: "same-origin" }),
   );
-  fireEvent.change(select, { target: { value: roundId } });
+  chooseOption(select, /Runda 3/);
   await screen.findByRole("button", { name: /Żółw z trybun/ });
   await act(async () => {
     finishPrevious(Response.json({ ...predictions, roundId: previousRoundId, players: [] }));
@@ -360,9 +361,7 @@ it("opens a linked duel round and compares two players using that round's data",
   ]);
   expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Wybierz rundę" }), {
-    target: { value: roundId },
-  });
+  chooseOption(screen.getByRole("combobox", { name: "Wybierz rundę" }), /Runda 3/);
   expect(window.location.hash).toBe(`#pojedynek?round=${roundId}`);
   expect(await screen.findByRole("heading", { name: /Gospodarze 1.*Goście 1/ })).toBeVisible();
   expect(
@@ -394,11 +393,12 @@ it("compares four distinct players, shows tied leaders and returns to a duel aft
   render(<PlayersPredictionsPage seasonCode={seasonCode} page={AppPage.PlayerDuel} />);
 
   const addPlayer = await screen.findByRole("combobox", { name: "Dodaj gracza" });
-  expect(within(addPlayer).queryByRole("option", { name: "Bartek" })).not.toBeInTheDocument();
-  fireEvent.change(addPlayer, { target: { value: thirdId } });
+  fireEvent.click(addPlayer);
+  expect(screen.queryByRole("option", { name: "Bartek" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("option", { name: "Celina" }));
   const players = screen.getByRole("list", { name: "Wybrani gracze" });
   expect(within(players).getAllByRole("listitem")).toHaveLength(3);
-  fireEvent.change(addPlayer, { target: { value: fourthId } });
+  chooseOption(addPlayer, "Daniel");
   expect(within(players).getAllByRole("listitem")).toHaveLength(4);
   expect(within(players).getByRole("button", { name: "Usuń z porównania Daniel" })).toHaveFocus();
   expect(addPlayer).toBeDisabled();
@@ -493,4 +493,30 @@ it("shows the round's no-participants state and allows retry after a failed read
   expect(
     await screen.findByText("W tej rundzie nie ma jeszcze ujawnionych typów."),
   ).toBeInTheDocument();
+});
+
+it("searches a large duel roster locally and keeps selected players distinct", async () => {
+  const players = [
+    ...predictions.players,
+    ...Array.from({ length: 55 }, (_, index) => ({
+      ...predictions.players[1],
+      id: "70000000-0000-4000-8000-" + String(index + 3).padStart(12, "0"),
+      displayName: index === 54 ? "Łukasz Śląsk" : "Kibic " + index,
+    })),
+  ];
+  const requests = installFetch(async () => Response.json({ ...predictions, players }));
+  render(<PlayersPredictionsPage seasonCode={seasonCode} page={AppPage.PlayerDuel} />);
+  const left = await screen.findByRole("combobox", { name: "Pierwszy gracz" });
+  fireEvent.click(left);
+  const search = screen.getByRole("searchbox");
+  expect(screen.getAllByRole("option")).toHaveLength(56);
+  fireEvent.change(search, { target: { value: "zzzz" } });
+  expect(screen.queryByRole("option")).toBeNull();
+  fireEvent.change(search, { target: { value: "lukasz slask" } });
+  expect(screen.getByRole("option")).toHaveTextContent("Łukasz Śląsk");
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(left).toHaveTextContent("Łukasz Śląsk");
+  fireEvent.click(screen.getByRole("combobox", { name: "Drugi gracz" }));
+  expect(screen.queryByRole("option", { name: "Łukasz Śląsk" })).toBeNull();
+  expect(requests).toHaveBeenCalledTimes(2);
 });

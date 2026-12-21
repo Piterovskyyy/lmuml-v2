@@ -77,16 +77,6 @@
   font-weight: 600;
 }
 
-.admin-field select {
-  min-height: 2.75rem;
-  width: 100%;
-  padding: 0.45rem 0.65rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 0.625rem;
-  background: var(--card);
-  color: var(--foreground);
-}
-
 .admin-season-controls {
   align-items: end;
   margin-block: 1rem;
@@ -301,13 +291,6 @@
 
 .admin-group-choice:has(input:disabled) {
   cursor: default;
-}
-
-.admin-group-choice input {
-  width: 1.15rem;
-  height: 1.15rem;
-  margin-top: 0.15rem;
-  accent-color: var(--primary);
 }
 
 .admin-group-meta {

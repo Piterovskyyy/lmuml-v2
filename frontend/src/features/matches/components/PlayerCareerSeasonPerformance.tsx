@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Chart } from "chart.js";
 import { TeamCrest } from "@/components/football/TeamCrest";
-import { NativeSelect } from "@/components/ui/native-select";
+import { FieldSelect } from "@/components/ui/field-select";
 import type { CareerSeasonPerformance } from "../api/player-career";
 import { MatchStatValue } from "./MatchDetailFeedback";
 import "./player-career-season-performance.css";
@@ -127,19 +127,15 @@ export function PlayerCareerSeasonPerformance({ data }: { data: CareerSeasonPerf
         <div className="career-season-chart">
           <label className="career-season-picker">
             <span>Pokaż na wykresie</span>
-            <NativeSelect
+            <FieldSelect
+              label="Pokaż na wykresie"
               value={selected}
-              onChange={(event) => {
-                const next = choices.find((choice) => choice === event.currentTarget.value);
+              onChange={(value) => {
+                const next = choices.find((choice) => choice === value);
                 if (next) setMetric(next);
               }}
-            >
-              {choices.map((key) => (
-                <option key={key} value={key}>
-                  {metricLabels[key]}
-                </option>
-              ))}
-            </NativeSelect>
+              options={choices.map((key) => ({ value: key, label: metricLabels[key] }))}
+            />
           </label>
           <SeasonPerformanceChart items={data.items} metric={selected} />
         </div>

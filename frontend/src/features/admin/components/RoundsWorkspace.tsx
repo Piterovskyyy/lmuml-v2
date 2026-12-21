@@ -1,3 +1,4 @@
+import { FieldSelect } from "@/components/ui/field-select";
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -166,23 +167,19 @@ export function RoundsWorkspace({
       <div className="admin-season-controls">
         <label className="admin-field">
           Sezon
-          <select
+          <FieldSelect
+            label="Sezon"
             value={seasonCode}
             disabled={busy}
-            onChange={(event) => {
+            onChange={(next) => {
               setData(null);
               setError("");
               setMessage("");
               setRefreshRequired(false);
-              setSeasonCode(event.target.value);
+              setSeasonCode(next);
             }}
-          >
-            {seasons.map((season) => (
-              <option key={season.code} value={season.code}>
-                {season.name}
-              </option>
-            ))}
-          </select>
+            options={seasons.map((season) => ({ value: season.code, label: season.name }))}
+          />
         </label>
         <Button type="button" variant="outline" disabled={busy} onClick={reloadWorkspace}>
           <RefreshCw aria-hidden="true" /> Odśwież dane
