@@ -2,7 +2,7 @@ import { useId, useMemo } from "react";
 import { ChartNoAxesColumn, Clock, ListOrdered, RefreshCw, UserRound } from "lucide-react";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
+import { FieldSelect } from "@/components/ui/field-select";
 import { commonCopy } from "@/lib/common-copy";
 import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
 import {
@@ -22,6 +22,7 @@ import {
   useOpenPredictionRound,
 } from "../model/use-open-prediction-round";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
+import { useSeasonUpdates } from "@/features/matches/model/use-season-updates";
 import { usePredictionSession } from "../api/use-prediction-session";
 import { usePublishedRounds } from "../api/use-published-rounds";
 import { PlayerRoundPredictions } from "./PlayerRoundPredictions";
@@ -52,6 +53,12 @@ export function PublishedPredictionsPage({
     () => round?.matches.flatMap(({ kickoffAt }) => (kickoffAt ? [kickoffAt] : [])),
     [round],
   );
+  useSeasonUpdates(seasonCode, reload, {
+    enabled: active && Boolean(round),
+    fixturesCapturedAt: data?.fixturesCapturedAt,
+    fixturesRevision: data?.fixturesRevision,
+  });
+  // Availability and forecasts can change independently of the fixture revision.
   useMatchdayRefresh(kickoffs, reload, { active, enabled: Boolean(round) });
 
   return (
@@ -106,22 +113,19 @@ export function PublishedPredictionsPage({
             {round && (
               <div>
                 <label htmlFor={roundSelectId}>{predictionCopy.selectRound}</label>
-                <NativeSelect
+                <FieldSelect
                   id={roundSelectId}
                   value={round.id}
-                  onChange={(event) =>
-                    writePlayerHash(roundHash(AppPage.Predictions, event.target.value))
-                  }
-                >
-                  {rounds.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                      {item.matches.some((match) => canEditPrediction(match, now))
+                  onChange={(next) => writePlayerHash(roundHash(AppPage.Predictions, next))}
+                  options={rounds.map((item) => ({
+                    value: item.id,
+                    label:
+                      item.name +
+                      (item.matches.some((match) => canEditPrediction(match, now))
                         ? " · Typowanie otwarte"
-                        : ""}
-                    </option>
-                  ))}
-                </NativeSelect>
+                        : ""),
+                  }))}
+                />
               </div>
             )}
             {round && (
@@ -164,7 +168,11 @@ export function PublishedPredictionsPage({
                 <>
                   {sessionState.status === "ready" && (
                     <div className="published-sign-in">
-                      <p>Zaloguj się, aby zapisywać i zmieniać swoje typy.</p>
+                      <p>
+                        {sessionState.sessionEnded
+                          ? "Sesja zakończona. Zaloguj się ponownie, aby wrócić do swoich typów."
+                          : "Zaloguj się, aby zapisywać i zmieniać swoje typy."}
+                      </p>
                       <Button asChild>
                         <a href={predictionSignInHref(round.id)}>
                           <UserRound aria-hidden="true" /> {predictionCopy.signIn}

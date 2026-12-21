@@ -52,6 +52,7 @@ export function PredictionCard({
   provisionalPoints,
   nextGoal,
   rejection,
+  closedHint,
   actions,
 }: {
   match: PredictionCardMatch;
@@ -65,6 +66,7 @@ export function PredictionCard({
   provisionalPoints?: number;
   nextGoal?: NextGoalScenario;
   rejection?: string;
+  closedHint?: string;
   actions?: ReactNode;
 }) {
   const dirty = draftChanged(entry.draft, entry.saved);
@@ -205,7 +207,7 @@ export function PredictionCard({
                 {incomplete ? "Uzupełnij oba pola wyniku." : `Możesz zmienić typ do ${time}.`}
               </span>
             ) : (
-              !match.score && <span>Wynik jeszcze niedostępny</span>
+              !match.score && <span>{closedHint ?? "Wynik jeszcze niedostępny"}</span>
             )}
           </div>
           {!editable && match.score && (

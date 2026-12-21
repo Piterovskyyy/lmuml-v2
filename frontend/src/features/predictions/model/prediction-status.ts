@@ -14,8 +14,9 @@ type PredictionWithdrawalRejection =
 export type PredictionFeedback =
   | { kind: "drafts-reset" }
   | { kind: "saved"; saved: number; rejected: number; conflicts: number }
+  | { kind: "save-checked"; matching: number; total: number }
   | { kind: "withdrawn" }
   | { kind: "batch-withdrawn"; withdrawn: number; missed: number; conflicts: number }
   | { kind: "withdrawal-rejected"; reason: PredictionWithdrawalRejection }
   | { kind: "session-refresh" }
-  | { kind: "write-unconfirmed"; operation: "save" | "withdraw" | "batch-withdraw" };
+  | { kind: "write-unconfirmed"; operation: "withdraw" | "batch-withdraw" };

@@ -161,6 +161,50 @@ it("waits for REST metadata and increases reconnect delays after failed subscrip
   expect(result.current).toBe(true);
 });
 
+it("reconnects on network recovery without waiting for backoff or retrying twice", () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const sockets = mockWebSocket();
+  const refresh = vi.fn();
+  const { unmount } = renderHook(() =>
+    useSeasonUpdates("demo-2026", refresh, { enabled: true, fixturesCapturedAt: baseline }),
+  );
+  act(() => sockets[0].fixtures(baseline));
+  act(() => sockets[0].disconnect());
+  act(() => vi.advanceTimersByTime(1_000));
+  act(() => sockets[1].disconnect());
+  act(() => window.dispatchEvent(new Event("online")));
+  expect(sockets).toHaveLength(3);
+  act(() => sockets[2].fixtures(second));
+  expect(refresh).toHaveBeenCalledOnce();
+  act(() => vi.advanceTimersByTime(3_000));
+  expect(sockets).toHaveLength(3);
+  unmount();
+  act(() => window.dispatchEvent(new Event("online")));
+  expect(sockets).toHaveLength(3);
+});
+
+it("replaces a stale connection after going online and ignores its late frames", () => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const sockets = mockWebSocket();
+  const refresh = vi.fn();
+  const { result } = renderHook(() =>
+    useSeasonUpdates("demo-2026", refresh, { enabled: true, fixturesCapturedAt: baseline }),
+  );
+  act(() => sockets[0].fixtures(baseline));
+  act(() => window.dispatchEvent(new Event("online")));
+  expect(sockets[0].close).toHaveBeenCalledOnce();
+  expect(result.current).toBe(false);
+  act(() => sockets[0].fixtures(second));
+  act(() => sockets[1].fixtures(third));
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(result.current).toBe(true);
+  hidden.mockReturnValue(true);
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  act(() => window.dispatchEvent(new Event("online")));
+  expect(sockets).toHaveLength(2);
+});
+
 it("keeps polling after a policy close until the tab is active again", () => {
   vi.useFakeTimers();
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
@@ -169,6 +213,7 @@ it("keeps polling after a policy close until the tab is active again", () => {
     useSeasonUpdates("demo-2026", () => {}, { enabled: true, fixturesCapturedAt: baseline }),
   );
   act(() => sockets[0].disconnect(1008));
+  act(() => window.dispatchEvent(new Event("online")));
   act(() => vi.advanceTimersByTime(60_000));
   expect(result.current).toBe(false);
   expect(sockets).toHaveLength(1);

@@ -74,7 +74,8 @@ final class SeasonMatchesQuery {
             """.formatted(UPCOMING_PREVIEW);
 
     private static final String SELECT_PUBLISHED_ROUNDS = """
-            SELECT %s, br.id AS round_id, br.number AS round_number, br.name AS round_name, br.published_at,
+            SELECT %s, snapshot.captured_at AS fixtures_captured_at, snapshot.fixtures_revision,
+                br.id AS round_id, br.number AS round_number, br.name AS round_name, br.published_at,
                 (g.group_key = 'final' AND rm.match_id IS NULL) AS pending_final_group, %s,
                 home_form.recent_form AS home_form, away_form.recent_form AS away_form,
                 CAST(home_recent.items AS text) AS home_recent_matches,
@@ -85,6 +86,8 @@ final class SeasonMatchesQuery {
                 forecast.home_percent, forecast.draw_percent, forecast.away_percent
             FROM lmuml.seasons s
             JOIN lmuml.competitions c ON c.id = s.competition_id
+            LEFT JOIN lmuml.fixture_snapshot_times snapshot
+                ON snapshot.league_id = c.api_football_id AND snapshot.season = s.start_year
             LEFT JOIN lmuml.betting_rounds br ON br.season_id = s.id AND br.published_at IS NOT NULL
             LEFT JOIN lmuml.betting_round_groups g ON g.season_id = s.id AND g.betting_round_id = br.id
             LEFT JOIN lmuml.betting_round_matches rm ON rm.season_id = g.season_id AND rm.group_key = g.group_key
@@ -210,6 +213,8 @@ final class SeasonMatchesQuery {
         }
         var season = readSeason(rows);
         var competition = readCompetition(rows);
+        Instant capturedAt = optionalInstant(rows, "fixtures_captured_at");
+        long revision = rows.getLong("fixtures_revision");
         var rounds = new ArrayList<BettingRound>();
         boolean hasRow = true;
         while (hasRow) {
@@ -238,7 +243,7 @@ final class SeasonMatchesQuery {
             rounds.add(new BettingRound(id, number, name, publishedAt, awaitingFinal, matches, previewSummaries,
                     modelForecasts));
         }
-        return Optional.of(new SeasonBettingRoundsResponse(season, competition, rounds));
+        return Optional.of(new SeasonBettingRoundsResponse(season, competition, rounds, capturedAt, revision));
     }
 
     private static Optional<ModelForecast> readModelForecast(ResultSet row, MatchItem match) throws SQLException {

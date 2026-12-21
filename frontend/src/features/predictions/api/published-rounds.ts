@@ -5,7 +5,8 @@ import {
   seasonMatchesResponseSchema,
 } from "@/features/matches/api/season-matches";
 
-const { season, competition, matches } = seasonMatchesResponseSchema.shape;
+const { season, competition, matches, fixturesCapturedAt, fixturesRevision } =
+  seasonMatchesResponseSchema.shape;
 const total = z.number().int().nonnegative();
 const teamPreviewSummarySchema = z.object({
   recentMatches: recentTeamMatchesSchema.catch([]).optional(),
@@ -41,6 +42,8 @@ const publishedRoundSchema = z.object({
 const publishedRoundsSchema = z.object({
   season,
   competition,
+  fixturesCapturedAt,
+  fixturesRevision,
   rounds: z.array(publishedRoundSchema),
 });
 

@@ -159,9 +159,20 @@ export function useSeasonUpdates(
       }
     }
 
+    function resumeOnline() {
+      // The old socket can still appear open after a network change.
+      // No socket or pending retry means the subscription was deliberately stopped.
+      if (document.hidden || (!socket && retryTimer === undefined)) return;
+      stop();
+      setConnectedSeason(null);
+      connect();
+    }
+
     updateVisibility();
     document.addEventListener("visibilitychange", updateVisibility);
+    window.addEventListener("online", resumeOnline);
     return () => {
+      window.removeEventListener("online", resumeOnline);
       document.removeEventListener("visibilitychange", updateVisibility);
       stop();
     };

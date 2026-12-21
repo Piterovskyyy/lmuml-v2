@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { HttpStatus } from "@/lib/http-status";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { MatchState } from "@/features/matches/model/match-status";
@@ -45,6 +46,7 @@ type RoundEditor = {
   loadError: boolean;
   saving: boolean;
   withdrawing: string | null;
+  pendingSave?: readonly SubmittedPrediction[];
   feedback?: PredictionFeedback;
 };
 
@@ -64,12 +66,29 @@ function sessionRejected(error: unknown) {
   return error instanceof PlayerAccountError && (error.status === 401 || error.status === 403);
 }
 
+function requiresFixtureRefresh(status: PredictionWriteStatus) {
+  return (
+    status === PredictionWriteStatus.Locked ||
+    status === PredictionWriteStatus.ParticipantsChanged ||
+    status === PredictionWriteStatus.NotInRound
+  );
+}
+
 function serverClock(time: string): ServerClock {
   return { time: Date.parse(time), receivedAt: performance.now() };
 }
 
-function serverTimeNow(clock: ServerClock) {
-  return clock.time + performance.now() - clock.receivedAt;
+function serverTimeAt(clock: ServerClock, at = performance.now()) {
+  return clock.time + (at - clock.receivedAt);
+}
+
+// A response delayed in transit must not move the editor back across kickoff.
+function advanceClock(current: ServerClock | null, sample: ServerClock): ServerClock {
+  if (!current) return sample;
+  return {
+    time: Math.max(sample.time, serverTimeAt(current, sample.receivedAt)),
+    receivedAt: sample.receivedAt,
+  };
 }
 
 export function predictionParticipants(match: FootballMatch): PredictionParticipants {
@@ -108,6 +127,21 @@ export function editableMatch(editor: RoundEditor, match: FootballMatch, serverT
   return canEditPrediction(match, serverTime) && !currentRejection(editor, match);
 }
 
+function checkPendingSave(
+  submitted: readonly SubmittedPrediction[],
+  saved: RoundEditor["saved"],
+  matches: readonly FootballMatch[],
+): PredictionFeedback {
+  const byId = new Map(matches.map((match) => [match.id, match]));
+  const matching = submitted.filter((pick) => {
+    const match = byId.get(pick.matchId);
+    if (!match || !matchesParticipants(pick, match)) return false;
+    const stored = currentSaved(saved[pick.matchId], match);
+    return stored?.home === pick.homeGoals && stored.away === pick.awayGoals;
+  });
+  return { kind: "save-checked", matching: matching.length, total: submitted.length };
+}
+
 export function useRoundPredictions(
   playerId: string,
   roundId: string,
@@ -122,6 +156,7 @@ export function useRoundPredictions(
   const pendingWrites = useRef(new Set<string>());
   const savedVersions = useRef(new Map<string, number>());
   const checkedFixtures = useRef(new Map<string, readonly FootballMatch[]>());
+  const sessionRetry = useRef<string | null>(null);
   const draftStore = useRoundDrafts(playerId, roundId);
   const { drafts, read: readDrafts, update: updateDrafts } = draftStore;
   const otherEditorWriting = draftStore.writing && !pendingWrites.current.has(roundId);
@@ -129,6 +164,12 @@ export function useRoundPredictions(
   const editor = otherEditorWriting ? { ...currentEditor, saving: true } : currentEditor;
   const { clock, outcomesCheckedAt, loading, loadError, saving } = editor;
   const now = useRoundServerTime(clock, matches, active);
+
+  useEffect(() => {
+    if (!active || !loadError) return;
+    window.addEventListener("online", refreshSession);
+    return () => window.removeEventListener("online", refreshSession);
+  }, [active, loadError, refreshSession]);
 
   useEffect(() => {
     if (!active || otherEditorWriting) return;
@@ -141,9 +182,10 @@ export function useRoundPredictions(
       ...previous,
       [roundId]: { ...(previous[roundId] ?? emptyEditor), loading: true, loadError: false },
     }));
-    fetchPlayerPredictions(roundId, controller.signal)
+    fetchPlayerPredictions(roundId, playerId, controller.signal)
       .then((result) => {
         if (!canApply()) return;
+        sessionRetry.current = null;
         const clock = serverClock(result.serverNow);
         const saved = savedScores(result.predictions);
         const outcomeCounts = Object.fromEntries(
@@ -156,9 +198,14 @@ export function useRoundPredictions(
           [roundId]: {
             ...previous[roundId],
             saved,
+            feedback: previous[roundId].pendingSave
+              ? checkPendingSave(previous[roundId].pendingSave, saved, matches)
+              : previous[roundId].feedback,
+            pendingSave: undefined,
             outcomeCounts,
+            // Only the actual read timestamp tells us which picks the server revealed.
             outcomesCheckedAt: clock.time,
-            clock,
+            clock: advanceClock(previous[roundId].clock, clock),
             rejected: refreshedFixtures ? {} : previous[roundId].rejected,
             loading: false,
             loadError: false,
@@ -183,19 +230,39 @@ export function useRoundPredictions(
       })
       .catch((error: unknown) => {
         if (!canApply()) return;
+        const sessionChanged =
+          error instanceof PlayerAccountError &&
+          (error.status === HttpStatus.Conflict || error.status === HttpStatus.Unauthorized);
+        if (sessionChanged && sessionRetry.current !== roundId) {
+          sessionRetry.current = roundId;
+          refreshSession();
+          return;
+        }
+        const hideScores =
+          sessionChanged || sessionRejected(error) || sessionRetry.current === roundId;
         setEditors((previous) => ({
           ...previous,
           [roundId]: {
             ...previous[roundId],
-            clock: sessionRejected(error) ? null : previous[roundId].clock,
-            outcomeCounts: sessionRejected(error) ? {} : previous[roundId].outcomeCounts,
+            clock: hideScores ? null : previous[roundId].clock,
+            outcomeCounts: hideScores ? {} : previous[roundId].outcomeCounts,
             loading: false,
             loadError: true,
           },
         }));
       });
     return () => controller.abort();
-  }, [active, readRequest, matches, otherEditorWriting, readDrafts, roundId, updateDrafts]);
+  }, [
+    active,
+    readRequest,
+    matches,
+    otherEditorWriting,
+    playerId,
+    readDrafts,
+    refreshSession,
+    roundId,
+    updateDrafts,
+  ]);
 
   useEffect(() => {
     if (!active || outcomesCheckedAt === null || loading || loadError || saving) return;
@@ -275,7 +342,7 @@ export function useRoundPredictions(
     if (!active || !editor.clock || draftStore.isWriting() || editor.loading || editor.loadError) {
       return;
     }
-    const currentTime = serverTimeNow(editor.clock);
+    const currentTime = serverTimeAt(editor.clock);
     updateDrafts((current) => {
       const next = { ...current };
       for (const match of matches) {
@@ -291,8 +358,11 @@ export function useRoundPredictions(
 
   function refreshAfterUnknownWrite(
     error: unknown,
-    operation: Extract<PredictionFeedback, { kind: "write-unconfirmed" }>["operation"],
+    action:
+      | { kind: "check-save"; predictions: readonly SubmittedPrediction[] }
+      | Extract<PredictionFeedback, { kind: "write-unconfirmed" }>,
   ) {
+    const recovery = sessionRejected(error) ? { kind: "session-refresh" as const } : action;
     savedVersions.current.set(roundId, (savedVersions.current.get(roundId) ?? 0) + 1);
     setEditors((previous) => ({
       ...previous,
@@ -301,9 +371,10 @@ export function useRoundPredictions(
         saving: false,
         withdrawing: null,
         loading: true,
-        feedback: sessionRejected(error)
-          ? { kind: "session-refresh" }
-          : { kind: "write-unconfirmed", operation },
+        // Hide the previous score until a fresh read confirms what counted at kickoff.
+        clock: null,
+        pendingSave: recovery.kind === "check-save" ? recovery.predictions : undefined,
+        feedback: recovery.kind === "check-save" ? undefined : recovery,
       },
     }));
     // Read the stored scores again, since the request may have committed before the response was lost.
@@ -350,7 +421,7 @@ export function useRoundPredictions(
             ...current,
             saved: { ...current.saved, ...saved },
             rejected,
-            clock,
+            clock: advanceClock(current.clock, clock),
             loading: conflicts > 0,
             loadError: false,
             saving: false,
@@ -379,14 +450,13 @@ export function useRoundPredictions(
         }
         return next;
       });
-      if (
-        result.rejected.some(({ reason }) => reason === PredictionWriteStatus.ParticipantsChanged)
-      ) {
+      // The write can reveal a schedule change before the live update reaches this tab.
+      if (result.rejected.some(({ reason }) => requiresFixtureRefresh(reason))) {
         refreshFixtures();
       }
       if (conflicts > 0) setReadRequest((previous) => previous + 1);
     } catch (error) {
-      refreshAfterUnknownWrite(error, "save");
+      refreshAfterUnknownWrite(error, { kind: "check-save", predictions });
     } finally {
       pendingWrites.current.delete(roundId);
       draftStore.finishWrite();
@@ -447,7 +517,7 @@ export function useRoundPredictions(
             ...current,
             saved,
             rejected,
-            clock,
+            clock: advanceClock(current.clock, clock),
             loading: conflicts > 0,
             loadError: false,
             saving: false,
@@ -479,9 +549,13 @@ export function useRoundPredictions(
         }
         return next;
       });
+      if (results.some(({ status }) => requiresFixtureRefresh(status))) refreshFixtures();
       if (conflicts > 0) setReadRequest((previous) => previous + 1);
     } catch (error) {
-      refreshAfterUnknownWrite(error, batch ? "batch-withdraw" : "withdraw");
+      refreshAfterUnknownWrite(error, {
+        kind: "write-unconfirmed",
+        operation: batch ? "batch-withdraw" : "withdraw",
+      });
     } finally {
       pendingWrites.current.delete(roundId);
       draftStore.finishWrite();
@@ -526,7 +600,7 @@ function useRoundServerTime(
     const currentClock = clock;
     let timer: number | undefined;
     function update() {
-      const time = serverTimeNow(currentClock);
+      const time = serverTimeAt(currentClock);
       setReading({ clock: currentClock, time });
       const nextKickoff = matches.reduce((next, match) => {
         if (!match.kickoffAt || match.status.state !== MatchState.Scheduled) return next;

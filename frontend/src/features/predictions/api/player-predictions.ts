@@ -76,8 +76,15 @@ async function request(roundId: string, options: RequestInit, endpoint?: string,
   return response.json();
 }
 
-export async function fetchPlayerPredictions(roundId: string, signal: AbortSignal) {
-  const payload = await request(roundId, { headers: { Accept: "application/json" }, signal });
+export async function fetchPlayerPredictions(
+  roundId: string,
+  playerId: string,
+  signal: AbortSignal,
+) {
+  const payload = await request(roundId, {
+    headers: { Accept: "application/json", "X-Expected-Player": playerId },
+    signal,
+  });
   return roundPredictionsSchema.parse(payload);
 }
 
