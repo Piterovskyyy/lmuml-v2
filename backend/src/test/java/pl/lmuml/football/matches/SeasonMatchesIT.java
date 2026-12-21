@@ -652,10 +652,57 @@ class SeasonMatchesIT {
     }
 
     @Test
+    void ranksPlayersWithTiesOnlyWhenAllClubsHaveReportsForTheRound() throws Exception {
+        owner.update("INSERT INTO lmuml.competitions VALUES (gen_random_uuid(), 'ucl', 'UCL', 2)");
+        owner.update("""
+                INSERT INTO lmuml.seasons (id, competition_id, code, name, start_year)
+                SELECT gen_random_uuid(), id, 'api-football-2-2024', 'UCL 2024', 2024
+                FROM lmuml.competitions WHERE api_football_id = 2
+                """);
+        owner.update("""
+                INSERT INTO lmuml.teams (id, name, api_football_id)
+                SELECT gen_random_uuid(), concat('Club ', n), n FROM generate_series(5001, 5036) n
+                """);
+        owner.update("""
+                INSERT INTO lmuml.matches (id, season_id, api_football_id, api_round, provider_status,
+                    home_team_id, away_team_id, kickoff_at)
+                SELECT gen_random_uuid(), s.id, h.api_football_id, 'League Stage - 1', 'FT', h.id, a.id, '2024-09-10'
+                FROM lmuml.teams h JOIN lmuml.teams a ON a.api_football_id = h.api_football_id + 18
+                CROSS JOIN lmuml.seasons s WHERE s.code = 'api-football-2-2024' AND h.api_football_id BETWEEN 5001 AND 5018
+                """);
+        owner.update("""
+                INSERT INTO lmuml.match_player_stat_snapshots
+                SELECT id, '2024-09-11', home_team_id, away_team_id FROM lmuml.matches WHERE api_football_id BETWEEN 5001 AND 5018
+                """);
+        owner.update("INSERT INTO lmuml.match_event_snapshots SELECT * FROM lmuml.match_player_stat_snapshots");
+        owner.update("""
+                INSERT INTO lmuml.football_players (api_football_id, name, photo_url)
+                SELECT api_football_id, concat('Player ', api_football_id),
+                    concat('https://media.api-sports.io/football/players/', api_football_id, '.png')
+                FROM lmuml.teams WHERE api_football_id BETWEEN 5001 AND 5036
+                """);
+        owner.update("""
+                INSERT INTO lmuml.match_player_statistics
+                    (match_id, side, position_index, provider_player_id, name, position, minutes, goals)
+                SELECT p.match_id, CASE WHEN t.id = p.home_team_id THEN 'HOME' ELSE 'AWAY' END,
+                    0, t.api_football_id, t.name, 'FORWARD', 90, CASE WHEN t.api_football_id <= 5002 THEN 2 ELSE 1 END
+                FROM lmuml.match_player_stat_snapshots p JOIN lmuml.teams t ON t.id IN (p.home_team_id, p.away_team_id)
+                """);
+        var report = json.readTree(get("api-football-2-2024", "player-leaderboards").body());
+        assertThat(report.at("/leagueRounds/0").asInt()).isEqualTo(1);
+        assertThat(report.at("/categories/0/rows/1/rank").asInt()).isEqualTo(1);
+        assertThat(report.at("/categories/0/rows/2/rank").asInt()).isEqualTo(3);
+        owner.update("DELETE FROM lmuml.match_event_snapshots WHERE match_id = (SELECT id FROM lmuml.matches WHERE api_football_id = 5001)");
+        var partial = json.readTree(get("api-football-2-2024", "player-leaderboards").body());
+        assertThat(partial.path("categories").size()).isZero();
+    }
+
+    @Test
     void servesPersistedPlayerLeaderboardsWithoutAnUpstreamClient() throws Exception {
         var empty = get("demo-2026", "player-leaderboards");
         assertThat(empty.statusCode()).isEqualTo(200);
         assertThat(json.readTree(empty.body()).path("categories").size()).isZero();
+        assertThat(json.readTree(empty.body()).path("leagueRounds").isArray()).isTrue();
         assertThat(get("missing-season", "player-leaderboards").statusCode()).isEqualTo(404);
         owner.update("""
                 INSERT INTO lmuml.football_players (api_football_id, name, photo_url)
@@ -681,6 +728,7 @@ class SeasonMatchesIT {
         assertThat(response.statusCode()).isEqualTo(200);
         var body = json.readTree(response.body());
         assertThat(body.at("/categories/0/category").asString()).isEqualTo("GOALS");
+        assertThat(body.path("leagueRounds").size()).isZero();
         assertThat(body.at("/categories/0/capturedAt").asString()).isEqualTo("2026-11-02T10:00:00Z");
         assertThat(body.at("/categories/0/rows/0/playerId").asLong()).isEqualTo(17);
         assertThat(body.at("/categories/0/rows/0/playerName").asString()).isEqualTo("Adam Nowak");
@@ -998,6 +1046,8 @@ class SeasonMatchesIT {
 
     @Test
     void readsOnlyPairedStatisticsAndPreservesNullValues() throws Exception {
+        String resource = "match-statistics";
+        assertProblem(get("unknown-2026", resource), 404, "Season not found");
         UUID matchId = UUID.fromString(FIRST_MATCH);
         var importer = new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),
                 "lmuml_importer_test", "test-only-importer-password"));
@@ -1024,6 +1074,12 @@ class SeasonMatchesIT {
                 """, matchId);
 
         var response = getStatistics(FIRST_MATCH);
+        var seasonStatistics = get("demo-2026", resource);
+        assertThat(seasonStatistics.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(seasonStatistics.body())).isEqualTo(json.readTree("[" + response.body() + "]"));
+        owner.update("UPDATE lmuml.matches SET provider_status = 'AET' WHERE id = ?", matchId);
+        assertThat(get("demo-2026", resource).body()).isEqualTo("[]");
+        owner.update("UPDATE lmuml.matches SET provider_status = 'FT' WHERE id = ?", matchId);
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("cache-control")).contains("no-store");
         assertThat(json.readTree(response.body())).isEqualTo(json.readTree("""

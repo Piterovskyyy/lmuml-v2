@@ -1,5 +1,6 @@
 package pl.lmuml.football.matches;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -55,6 +56,13 @@ final class SeasonMatchesController {
     SeasonMatchesResponse matches(@PathVariable String seasonCode) {
         validateSeasonCode(seasonCode);
         return catalog.find(seasonCode).orElseThrow(SeasonMatchesController::seasonNotFound);
+    }
+
+    @GetMapping("/api/v1/seasons/{seasonCode}/match-statistics")
+    ResponseEntity<List<MatchStatisticsResponse>> seasonStatistics(@PathVariable String seasonCode) {
+        validateSeasonCode(seasonCode);
+        var matches = statistics.findSeasonTotals(seasonCode).orElseThrow(SeasonMatchesController::seasonNotFound);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(matches);
     }
 
     @GetMapping("/api/v1/seasons/{seasonCode}/betting-rounds")

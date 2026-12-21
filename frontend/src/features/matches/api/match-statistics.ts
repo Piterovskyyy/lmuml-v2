@@ -37,3 +37,18 @@ export function fetchMatchStatistics(
 ): Promise<MatchStatistics | null> {
   return fetchMatchDetails(matchId, MatchDetailResource.Statistics, matchStatisticsSchema, signal);
 }
+
+export async function fetchSeasonMatchStatistics(seasonCode: string, signal: AbortSignal) {
+  const response = await fetch(
+    `/api/v1/seasons/${encodeURIComponent(seasonCode)}/match-statistics`,
+    {
+      cache: "no-store",
+      redirect: "error",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+    },
+  );
+  if (!response.ok) throw new Error(`Season match statistics returned HTTP ${response.status}.`);
+  const entries = z.array(matchStatisticsSchema).parse(await response.json());
+  return new Map(entries.map((item) => [item.matchId, item]));
+}

@@ -22,6 +22,7 @@ const rowSchema = z.object({
   value: count,
 });
 const leaderboardsSchema = z.object({
+  leagueRounds: z.array(z.int().min(1).max(8)).optional(),
   categories: z.array(
     z.object({
       category: z.enum(PlayerLeaderboardCategory),
