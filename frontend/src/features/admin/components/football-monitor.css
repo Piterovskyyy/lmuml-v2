@@ -1,0 +1,150 @@
+.football-monitor {
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 0.55rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.football-monitor summary {
+  cursor: pointer;
+  min-height: 2.85rem;
+  align-content: center;
+  font-weight: 650;
+}
+.football-monitor > summary,
+.football-monitor :is(h3, h4) {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.football-monitor > summary {
+  color: var(--primary);
+  font-size: 1.04rem;
+}
+.football-monitor > summary::-webkit-details-marker {
+  display: none;
+}
+.football-monitor svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.football-monitor > summary svg:last-child {
+  margin-left: auto;
+}
+.football-monitor[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+.monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1rem;
+  margin: 0.6rem 0 1rem;
+}
+.monitor-grid section {
+  display: grid;
+  align-content: start;
+  gap: 0.875rem;
+  padding: clamp(0.85rem, 2vw, 1.3rem);
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: linear-gradient(145deg, var(--glass-start), transparent 80%), var(--surface-locked);
+}
+.monitor-grid h3 {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.monitor-grid h4 {
+  border-top: 1px solid var(--border);
+  padding-top: 0.9rem;
+  font-weight: 650;
+}
+.monitor-grid strong {
+  font-size: 1.8rem;
+  line-height: 1.25;
+  color: var(--primary);
+}
+.monitor-grid small {
+  font-size: 0.92rem;
+  color: var(--foreground);
+  font-weight: 500;
+}
+.football-monitor p,
+.monitor-logs li {
+  font-size: 0.88rem;
+  color: var(--muted-foreground);
+  line-height: 1.55;
+}
+.monitor-meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.94rem;
+}
+.monitor-meter > div {
+  flex: 0 0 100%;
+  height: 0.4rem;
+  background: var(--border-strong);
+  border-radius: 1rem;
+}
+.monitor-meter i,
+.monitor-days i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary), var(--sheen-end));
+}
+.monitor-days {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.monitor-days li {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  text-align: center;
+  flex: 1 0 2.6rem;
+  max-width: 4rem;
+}
+.monitor-days i {
+  background: linear-gradient(var(--primary), var(--sheen-end));
+  border-radius: 0.3rem;
+  min-height: 0.15rem;
+}
+.monitor-action {
+  display: grid;
+  gap: 0.45rem;
+  justify-items: start;
+}
+.monitor-logs details {
+  border-top: 1px solid var(--border);
+}
+.monitor-logs details[open] {
+  padding-bottom: 0.8rem;
+}
+.monitor-logs ul {
+  margin-top: 0.7rem;
+}
+.monitor-logs li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 0.8rem;
+  padding: 0.65rem 0.5rem;
+}
+.monitor-logs li:nth-child(odd) {
+  background: var(--surface-locked);
+  border-radius: 0.5rem;
+}
+.monitor-logs li b {
+  color: var(--foreground);
+}
+.monitor-logs li .admin-error {
+  margin: 0;
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { FootballMonitorPanel } from "./FootballMonitorPanel";
 import { Button } from "@/components/ui/button";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
 import { HttpStatus } from "@/lib/http-status";
@@ -103,6 +104,8 @@ export function SeasonSyncStatusPanel({
   const pendingWrite = useRef(false);
   const awaitingQueueStatus = useRef(false);
   const manual = state.data?.manual;
+  const monitor = state.data?.monitor;
+  const details = manual?.requests.find((row) => row.kind === ManualSyncKind.Details);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -154,7 +157,7 @@ export function SeasonSyncStatusPanel({
       }
       setMessage(
         error instanceof AdminApiError && error.status === HttpStatus.Conflict
-          ? "To pobranie jest już w kolejce lub trwa."
+          ? "To pobranie jest już w kolejce lub brak nowych danych do uzupełnienia."
           : "Nie udało się zlecić pobrania. Odśwież status i spróbuj ponownie.",
       );
       refresh();
@@ -219,6 +222,41 @@ export function SeasonSyncStatusPanel({
         </div>
       )}
       {message && <p role="status">{message}</p>}
+      {monitor && (
+        <FootballMonitorPanel
+          data={monitor}
+          action={
+            <div className="monitor-action">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={
+                  state.status !== LoadStatus.Ready ||
+                  !manual?.available ||
+                  sending !== null ||
+                  isSyncPending(details?.state) ||
+                  !monitor.coverage.eligible ||
+                  monitor.manualReserved >= monitor.manualCap
+                }
+                onClick={() => void queue(ManualSyncKind.Details)}
+              >
+                {sending === ManualSyncKind.Details ? "Zlecam pobranie…" : "Uzupełnij braki"}
+              </Button>
+              {details && (
+                <p role="status">
+                  {manualStates[details.state]} · <SyncTime instant={details.changedAt} />
+                </p>
+              )}
+              {!manual?.available && monitor.coverage.eligible > 0 && (
+                <p>Uruchom proces ręcznej synchronizacji, aby pobrać dane.</p>
+              )}
+              {monitor.manualReserved >= monitor.manualCap && (
+                <p>Wyczerpano dzisiejszy limit ręcznych zapytań.</p>
+              )}
+            </div>
+          }
+        />
+      )}
       {state.status === LoadStatus.Error && (
         <p className="admin-error" role="alert">
           {state.data

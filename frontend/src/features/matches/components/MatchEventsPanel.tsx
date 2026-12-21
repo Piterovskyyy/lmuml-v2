@@ -131,7 +131,9 @@ function MatchEventRow({ event, match }: { event: MatchEvent; match: FootballMat
           {addedTime > 0 ? `+${addedTime}` : ""}′
         </span>
         <span className="sr-only">
-          Minuta {event.minute}
+          {event.minute < 0
+            ? `${Math.abs(event.minute)} min przed meczem`
+            : `Minuta ${event.minute}`}
           {addedTime > 0 ? ` plus ${addedTime}` : ""}
         </span>
       </span>
@@ -141,6 +143,7 @@ function MatchEventRow({ event, match }: { event: MatchEvent; match: FootballMat
         </span>
         <div className="match-event-text">
           <strong>{label}</strong>
+          {event.minute < 0 && <p>Przed rozpoczęciem meczu</p>}
           <EventPlayers event={event} />
           {team && (
             <p className="match-event-team" data-side={event.side}>

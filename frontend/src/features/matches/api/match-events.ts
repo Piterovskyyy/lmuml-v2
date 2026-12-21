@@ -25,16 +25,27 @@ export enum MatchEventSide {
 
 const kindSchema = z.enum(MatchEventKind);
 const minuteSchema = z.number().int().nonnegative();
-const eventSchema = z.object({
-  minute: minuteSchema,
-  addedTime: minuteSchema.nullable(),
-  side: z.enum(MatchEventSide).nullable(),
-  kind: z.string().transform((kind) => kindSchema.safeParse(kind).data ?? MatchEventKind.Unknown),
-  playerName: z.string().trim().min(1).nullable(),
-  playerPhotoUrl: matchPlayerPhotoUrlSchema,
-  relatedPlayerName: z.string().trim().min(1).nullable(),
-  relatedPlayerPhotoUrl: matchPlayerPhotoUrlSchema,
-});
+const eventSchema = z
+  .object({
+    minute: z.int(),
+    addedTime: minuteSchema.nullable(),
+    side: z.enum(MatchEventSide).nullable(),
+    kind: z.string().transform((kind) => kindSchema.safeParse(kind).data ?? MatchEventKind.Unknown),
+    playerName: z.string().trim().min(1).nullable(),
+    playerPhotoUrl: matchPlayerPhotoUrlSchema,
+    relatedPlayerName: z.string().trim().min(1).nullable(),
+    relatedPlayerPhotoUrl: matchPlayerPhotoUrlSchema,
+  })
+  .refine(
+    (event) =>
+      event.minute >= 0 ||
+      (event.addedTime === null &&
+        [
+          MatchEventKind.YellowCard,
+          MatchEventKind.SecondYellowCard,
+          MatchEventKind.RedCard,
+        ].includes(event.kind)),
+  );
 const matchEventsSchema = z.object({
   matchId: z.guid(),
   capturedAt: z.iso.datetime({ offset: true }),
