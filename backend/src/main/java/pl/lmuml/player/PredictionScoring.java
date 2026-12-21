@@ -62,8 +62,12 @@ final class PredictionScoring {
                 == Long.compare(actualHome, actualAway);
         boolean exactScore = predictedHome == actualHome && predictedAway == actualAway;
         int base = correctOutcome ? 10 : 5;
-        long goalError = Math.abs(predictedHome - actualHome) + Math.abs(predictedAway - actualAway);
-        return new Settlement(base - goalError, exactScore, correctOutcome);
+        long error = goalError(predictedHome, predictedAway, actualHome, actualAway);
+        return new Settlement(base - error, exactScore, correctOutcome);
+    }
+
+    static long goalError(int predictedHome, int predictedAway, long actualHome, long actualAway) {
+        return Math.abs(predictedHome - actualHome) + Math.abs(predictedAway - actualAway);
     }
 
     record Settlement(long points, boolean exactScore, boolean correctOutcome) {}

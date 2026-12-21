@@ -2,7 +2,7 @@ package pl.lmuml.player;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Types;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,15 +41,15 @@ class PredictionStatisticsQuery {
     Optional<PublicStatistics> findPublic(String seasonCode) {
         return read.execute(transaction -> findSeason(seasonCode).map(season -> {
             ResultSetExtractor<PublicStatistics> totals = rows -> publicTotals(season.name(), rows);
-            return predictions(season.id(), null).query(totals);
+            return predictions(season.id()).query(totals);
         }));
     }
 
     Optional<PersonalStatistics> findPersonal(String seasonCode, UUID playerId) {
         Objects.requireNonNull(playerId);
         return read.execute(transaction -> findSeason(seasonCode).map(season -> {
-            ResultSetExtractor<PersonalStatistics> totals = rows -> personalTotals(season.name(), rows);
-            return predictions(season.id(), playerId).query(totals);
+            ResultSetExtractor<PersonalStatistics> totals = rows -> personalTotals(season.name(), playerId, rows);
+            return predictions(season.id()).query(totals);
         }));
     }
 
@@ -60,29 +60,29 @@ class PredictionStatisticsQuery {
                 .optional();
     }
 
-    private JdbcClient.StatementSpec predictions(UUID seasonId, UUID playerId) {
+    private JdbcClient.StatementSpec predictions(UUID seasonId) {
         return PublishedPredictionMatches.inSeason(jdbc, seasonId, null, """
-                SELECT m.round_id, m.round_number, m.round_name, prediction.player_id,
+                SELECT m.id AS match_id, m.kickoff_at, m.round_id, m.round_number, m.round_name, prediction.player_id,
                        p.display_name, prediction.home_goals, prediction.away_goals,
                        m.provider_status, m.fulltime_home, m.fulltime_away
                 FROM published_matches m
                 JOIN lmuml.current_player_predictions prediction ON prediction.match_id = m.id
                 JOIN lmuml.players p ON p.id = prediction.player_id
-                WHERE m.started
-                  AND (CAST(:playerId AS uuid) IS NULL OR prediction.player_id = :playerId)
+                WHERE m.started AND m.has_regulation_result
                 ORDER BY m.round_number
-                """)
-                .param("playerId", playerId, Types.OTHER);
+                """);
     }
 
     private static PublicStatistics publicTotals(String seasonName, ResultSet rows) throws SQLException {
         var players = new HashMap<UUID, PlayerTotal>();
         var rounds = new LinkedHashMap<Round, Totals>();
         var total = EMPTY_TOTALS;
+        var analysis = new PredictionAnalysis.Accumulator();
         while (rows.next()) {
             var settled = settle(rows);
             if (settled.isPresent()) {
                 var result = settled.get();
+                analyze(rows, analysis);
                 var playerId = rows.getObject("player_id", UUID.class);
                 players.merge(playerId, PlayerTotal.from(playerId, rows.getString("display_name"), result, 0),
                         PlayerTotal::add);
@@ -100,22 +100,32 @@ class PredictionStatisticsQuery {
             var round = entry.getKey();
             var score = entry.getValue();
             return new PublicRoundStatistics(round.number(), round.name(), score.settledPredictions(),
-                    score.exactScores(), score.correctOutcomes());
+                    score.exactScores(), score.correctOutcomes(), score.points());
         }).toList();
         return new PublicStatistics(seasonName, players.size(), total.settledPredictions(), total.exactScores(),
-                total.correctOutcomes(), leaders, roundStatistics);
+                total.correctOutcomes(), leaders, roundStatistics, analysis.snapshot());
     }
 
-    private static PersonalStatistics personalTotals(String seasonName, ResultSet rows) throws SQLException {
+    private static PersonalStatistics personalTotals(String seasonName, UUID viewer, ResultSet rows)
+            throws SQLException {
+        var history = new PredictionHistory.Accumulator(viewer);
         var rounds = new LinkedHashMap<Round, Totals>();
         var total = EMPTY_TOTALS;
+        var analysis = new PredictionAnalysis.Accumulator();
         while (rows.next()) {
             var settled = settle(rows);
-            if (settled.isPresent()) {
-                var points = Totals.from(settled.get());
-                rounds.merge(readRound(rows), points, Totals::add);
-                total = total.add(points);
-            }
+            if (settled.isEmpty()) continue;
+            var result = settled.get();
+            var player = rows.getObject("player_id", UUID.class);
+            history.add(rows.getInt("round_number"), rows.getObject("match_id", UUID.class),
+                    rows.getObject("kickoff_at", OffsetDateTime.class).toInstant(),
+                    player, rows.getString("display_name"), rows.getInt("home_goals"),
+                    rows.getInt("away_goals"), result);
+            if (!player.equals(viewer)) continue;
+            analyze(rows, analysis);
+            var points = Totals.from(result);
+            rounds.merge(readRound(rows), points, Totals::add);
+            total = total.add(points);
         }
         var roundStatistics = rounds.entrySet().stream().map(entry -> {
             var round = entry.getKey();
@@ -123,7 +133,7 @@ class PredictionStatisticsQuery {
             return new RoundStatistics(round.id(), round.number(), round.name(), score.points(),
                     score.settledPredictions(), score.exactScores(), score.correctOutcomes());
         }).toList();
-        return new PersonalStatistics(seasonName, total, roundStatistics);
+        return new PersonalStatistics(seasonName, total, roundStatistics, analysis.snapshot(), history.finish());
     }
 
     private static Round readRound(ResultSet rows) throws SQLException {
@@ -135,6 +145,11 @@ class PredictionStatisticsQuery {
         return PredictionScoring.settle(rows.getInt("home_goals"), rows.getInt("away_goals"),
                 rows.getString("provider_status"), rows.getObject("fulltime_home", Integer.class),
                 rows.getObject("fulltime_away", Integer.class));
+    }
+
+    private static void analyze(ResultSet rows, PredictionAnalysis.Accumulator analysis) throws SQLException {
+        analysis.accept(rows.getInt("home_goals"), rows.getInt("away_goals"),
+                rows.getInt("fulltime_home"), rows.getInt("fulltime_away"));
     }
 
     private record Season(UUID id, String name) {}
@@ -153,13 +168,16 @@ class PredictionStatisticsQuery {
     }
 
     record PublicStatistics(String seasonName, int playersWithSettledPredictions, int settledPredictions,
-            int exactScores, int correctOutcomes, List<Leader> leaders, List<PublicRoundStatistics> rounds) {}
+            int exactScores, int correctOutcomes, List<Leader> leaders, List<PublicRoundStatistics> rounds,
+            PredictionAnalysis analysis) {}
 
     record Leader(int position, String displayName, long points) {}
 
-    record PublicRoundStatistics(int number, String name, int settledPredictions, int exactScores, int correctOutcomes) {}
+    record PublicRoundStatistics(int number, String name, int settledPredictions, int exactScores,
+            int correctOutcomes, long points) {}
 
-    record PersonalStatistics(String seasonName, Totals totals, List<RoundStatistics> rounds) {}
+    record PersonalStatistics(String seasonName, Totals totals, List<RoundStatistics> rounds,
+            PredictionAnalysis analysis, PredictionHistory history) {}
 
     record RoundStatistics(UUID id, int number, String name, long points, int settledPredictions,
             int exactScores, int correctOutcomes) {}

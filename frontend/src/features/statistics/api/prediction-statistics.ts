@@ -7,8 +7,39 @@ const resultCounts = z.object({
   correctOutcomes: z.number().int().nonnegative(),
 });
 
+export enum PredictedOutcome {
+  Home = "HOME",
+  Draw = "DRAW",
+  Away = "AWAY",
+}
+
+const count = z.int().nonnegative();
+const analysisSchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        outcome: z.enum(PredictedOutcome),
+        homeWins: count,
+        draws: count,
+        awayWins: count,
+      }),
+    )
+    .length(3)
+    .refine((rows) => new Set(rows.map((row) => row.outcome)).size === 3),
+  oneGoalOff: count,
+  twoGoalsOff: count,
+  predictedGoals: count,
+  actualGoals: count,
+  correctHomeGoals: count.optional(),
+  correctAwayGoals: count.optional(),
+});
+
+export type PredictionAnalysis = z.infer<typeof analysisSchema>;
+export type PredictionCounts = z.infer<typeof resultCounts>;
+
 const gameStatisticsSchema = resultCounts.extend({
   seasonName: z.string().min(1),
+  analysis: analysisSchema.optional(),
   playersWithSettledPredictions: z.number().int().nonnegative(),
   leaders: z
     .array(
@@ -20,13 +51,52 @@ const gameStatisticsSchema = resultCounts.extend({
     )
     .optional(),
   rounds: z
-    .array(resultCounts.extend({ number: z.number().int().positive(), name: z.string().min(1) }))
+    .array(
+      resultCounts.extend({
+        points: z.int().optional(),
+        number: z.number().int().positive(),
+        name: z.string().min(1),
+      }),
+    )
     .optional(),
 });
 
 const playerTotals = resultCounts.extend({ points: z.number().int() });
+export enum Consensus {
+  With = "WITH_MAJORITY",
+  Against = "AGAINST_MAJORITY",
+  Split = "SPLIT",
+  TooFew = "TOO_FEW",
+}
+const predictionHistorySchema = z.object({
+  standings: z.array(
+    z.object({
+      round: z.int().positive(),
+      position: z.int().positive(),
+      players: z.int().positive(),
+      points: z.int(),
+    }),
+  ),
+  picks: z.array(
+    z.object({
+      matchId: z.guid(),
+      round: z.int().positive(),
+      home: count,
+      away: count,
+      points: z.int(),
+      correctOutcome: z.boolean(),
+      exactScore: z.boolean(),
+      consensus: z.enum(Consensus),
+    }),
+  ),
+});
+export type PredictionHistory = z.infer<typeof predictionHistorySchema>;
+export type SettledPick = PredictionHistory["picks"][number];
+
 const playerStatisticsSchema = z.object({
+  history: predictionHistorySchema.optional(),
   seasonName: z.string().min(1),
+  analysis: analysisSchema.optional(),
   totals: playerTotals,
   rounds: z.array(
     playerTotals.extend({

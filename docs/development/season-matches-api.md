@@ -34,6 +34,10 @@ W Statystykach „Oficjalne miejsce” pokazuje pozycję z momentu pobrania tabe
 
 ## Klasyfikacje piłkarzy
 
+Pole `leagueRounds` opisuje zakres klasyfikacji. Jeśli istnieją zaakceptowane tabele dostawcy, mają pierwszeństwo i lista kolejek jest pusta. Przy ich braku dla Ligi Mistrzów serwer wylicza cztery klasyfikacje z pełnych kolejek fazy ligowej. Każda wymaga 18 zakończonych spotkań, 36 różnych klubów oraz raportów zdarzeń i statystyk piłkarzy z obu stron. Lista zawiera numery faktycznie uwzględnionych kolejek, również gdy nie są kolejne.
+
+Do zestawienia wchodzą występy z podanym czasem gry. Bramki i asysty pochodzą ze statystyk zawodników, kartki ze zdarzeń przypisanych do zawodnika i strony meczu. Druga żółta kartka zwiększa oba liczniki. Przy zmianie klubu widoczny jest ostatni klub w próbie. Wartości dodatnie zajmują miejsca do 20. włącznie z remisami. `capturedAt` oznacza czas najnowszego raportu w próbie.
+
 `GET /api/v1/seasons/{seasonCode}/player-leaderboards` zwraca `categories` z PostgreSQL. Każda kategoria zawiera `category`, `capturedAt` i uporządkowane `rows`. Typ kategorii to `GOALS`, `ASSISTS`, `YELLOW_CARDS` albo `RED_CARDS`. Wiersz zawiera pozycję, tożsamość piłkarza i klubu, liczbę występów i minut, jeśli dostawca je podał, oraz wartość `value` dla danej kategorii. Dla znanego sezonu bez przyjętych danych lista jest pusta. Nieznany sezon zwraca 404.
 
 V28 przechowuje najnowszą poprawną odpowiedź i relacyjną klasyfikację dla każdej kategorii. Sprawdzenie zgodności z katalogiem odbywa się przed zastąpieniem zapisanej wersji. Statystyki wyświetlają źródło i czas pobrania. [Import i harmonogram](../planning/api-football-pro.md)
@@ -208,9 +212,21 @@ Odpowiedź `200` obejmuje jedną próbkę z danymi obu aktualnych uczestników. 
 
 ## Statystyki typowania
 
-Publiczny `GET /api/v1/seasons/{seasonCode}/prediction-statistics` zwraca `seasonName`, `playersWithSettledPredictions`, `settledPredictions`, `exactScores` i `correctOutcomes`. Liczba graczy obejmuje osoby z co najmniej jednym rozliczonym typem w opublikowanych rundach sezonu. `leaders` zawiera do pięciu pozycji z `position`, `displayName` i `points`. Kolejność rozstrzygają punkty, a potem dokładne wyniki. Każdy element `rounds` ma `number`, `name` i zbiorcze `settledPredictions`, `exactScores` oraz `correctOutcomes`. Ten odczyt udostępnia nazwy graczy z czołówki. Pełny ranking i ujawnione typy mają własne publiczne odczyty.
+Publiczny `GET /api/v1/seasons/{seasonCode}/prediction-statistics` zwraca `seasonName`, `playersWithSettledPredictions`, `settledPredictions`, `exactScores` i `correctOutcomes`. Liczba graczy obejmuje osoby z co najmniej jednym rozliczonym typem w opublikowanych rundach sezonu. `leaders` zawiera do pięciu pozycji z `position`, `displayName` i `points`. Kolejność rozstrzygają punkty, a potem dokładne wyniki. Każdy element `rounds` ma `number`, `name` i zbiorcze `points`, `settledPredictions`, `exactScores` oraz `correctOutcomes`. Ten odczyt udostępnia nazwy graczy z czołówki. Pełny ranking i ujawnione typy mają własne publiczne odczyty.
 
-`GET /api/v1/player/seasons/{seasonCode}/statistics` wymaga sesji i odczytuje tylko jej gracza. Zwraca `seasonName`, `totals` z `points`, `settledPredictions`, `exactScores` i `correctOutcomes`, oraz `rounds`. Każda rozliczona runda ma `id`, `number`, `name` i te same cztery miary. Rundy są uporządkowane według numeru, a sezon bez rozliczonych typów gracza ma zerowe sumy i pustą listę.
+`GET /api/v1/player/seasons/{seasonCode}/statistics` wymaga sesji i zwraca statystyki zalogowanego gracza. Zawiera `seasonName`, `totals` z `points`, `settledPredictions`, `exactScores` i `correctOutcomes`, a także `rounds` i `history`. Każda rozliczona runda gracza ma `id`, `number`, `name` i te same cztery miary. Rundy są uporządkowane według numeru. Sezon bez rozliczonych typów gracza ma zerowe sumy i puste listy.
+
+Tylko prywatna odpowiedź zawiera historię. Serwer wylicza ją z rozliczonych typów w PostgreSQL bez zapytań do API-Football.
+
+- `history.standings` podaje numer rundy, miejsce gracza, liczbę sklasyfikowanych graczy i sumę punktów do tej rundy włącznie. Od pierwszego rozliczonego typu gracza uwzględniamy także rundy, w których punktowali tylko inni. Ranking stosuje te same reguły remisów co tabela sezonu. Po korekcie wyniku historia może się zmienić.
+- `history.picks` zawiera wyłącznie rozliczone typy gracza, uporządkowane według terminu meczu, a przy tym samym terminie według identyfikatora meczu. Serię tworzą kolejne oddane typy. Klient łączy je z katalogiem meczów przez `matchId`, żeby pokazać wyniki obu drużyn i statystyki klubów.
+- `consensus` porównuje wybór 1/X/2 z głosami pozostałych graczy. Przy mniej niż trzech innych typach zwracamy `TOO_FEW`. Bez ponad połowy głosów na jeden wariant zwracamy `SPLIT`. W pozostałych przypadkach gracz wybrał tak jak większość (`WITH_MAJORITY`) albo inaczej (`AGAINST_MAJORITY`).
+
+W obu odpowiedziach `analysis.correctHomeGoals` oraz `analysis.correctAwayGoals` zliczają trafienia liczby bramek odpowiednio gospodarzy i gości. Dokładny wynik zwiększa oba liczniki. Wykres porównuje odsetki wśród wszystkich rozliczonych typów w danym zakresie.
+
+Obie odpowiedzi zawierają też `analysis` obliczone dla rozliczonych typów z danego zakresu. W `choices` każdy wiersz opisuje wybrany wynik `outcome` (`HOME`, `DRAW`, `AWAY`). Pola `homeWins`, `draws` i `awayWins` zliczają typy według rzeczywistego rozstrzygnięcia po 90 minutach. Brak typów na dany wariant oznacza brak podstaw do wyliczenia skuteczności.
+
+Pola `oneGoalOff` i `twoGoalsOff` liczą typy, w których suma bezwzględnych błędów dla obu zespołów wynosiła odpowiednio jeden i dwa gole. Typ 2:1 przy wyniku 1:2 daje błąd dwóch goli. Sumy `predictedGoals` oraz `actualGoals` liczą bramki dla tych samych typów, więc wynik spotkania wchodzi do sumy tyle razy, ile osób je wytypowało. Średnie dzielimy przez liczbę rozliczonych typów. Porównanie „Wszyscy” uwzględnia też bieżącego gracza.
 
 Oba odczyty używają [reguły punktacji](../decisions/0007-prediction-score-and-deadline.md) i rozliczają tylko mecze znanego terminu, który już upłynął. Pokazują dane bieżącego importu z `Cache-Control: no-store`. Kod sezonu w nieprawidłowym formacie daje 400, brak sezonu 404. Prywatny odczyt bez sesji daje 401.
 

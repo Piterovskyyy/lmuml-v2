@@ -796,6 +796,17 @@ class PlayerAccountsIT {
         }
     }
 
+    private static Map<String, Object> analysisForHomeWins(int home, int draws, int away,
+            int oneOff, int twoOff, int goals, int correctHome, int correctAway) {
+        return Map.of("choices", List.of(
+                        Map.of("outcome", "HOME", "homeWins", home, "draws", 0, "awayWins", 0),
+                        Map.of("outcome", "DRAW", "homeWins", draws, "draws", 0, "awayWins", 0),
+                        Map.of("outcome", "AWAY", "homeWins", away, "draws", 0, "awayWins", 0)),
+                "oneGoalOff", oneOff, "twoGoalsOff", twoOff, "predictedGoals", goals,
+                "actualGoals", 3 * (home + draws + away),
+                "correctHomeGoals", correctHome, "correctAwayGoals", correctAway);
+    }
+
     private static void assertPredictionStatistics(MockMvc mvc, MockHttpSession browser, JdbcTemplate database,
             String firstRound, String secondRound) throws Exception {
         String publicPath = "/api/v1/seasons/ranking-2026/prediction-statistics";
@@ -810,6 +821,7 @@ class PlayerAccountsIT {
         var aggregateResponse = mvc.perform(get(publicPath)).andExpect(status().isOk()).andReturn().getResponse();
         assertThat(JSON.readTree(aggregateResponse.getContentAsByteArray())).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
                 "seasonName", "Ranking 2026", "playersWithSettledPredictions", 7,
+                "analysis", analysisForHomeWins(9, 1, 1, 2, 2, 53, 5, 5),
                 "settledPredictions", 11, "exactScores", 4, "correctOutcomes", 9,
                 "leaders", List.of(
                         Map.of("position", 1, "displayName", "Ada", "points", 18),
@@ -819,15 +831,27 @@ class PlayerAccountsIT {
                         Map.of("position", 5, "displayName", "Gabriela", "points", 6)),
                 "rounds", List.of(
                         Map.of("number", 1, "name", "Runda 1", "settledPredictions", 7, "exactScores", 4,
-                                "correctOutcomes", 5),
+                                "correctOutcomes", 5, "points", 47),
                         Map.of("number", 2, "name", "Runda 2", "settledPredictions", 4, "exactScores", 0,
-                                "correctOutcomes", 4)))));
+                                "correctOutcomes", 4, "points", 21)))));
 
         var personalResponse = mvc.perform(get(personalPath).session(browser)).andExpect(status().isOk())
                 .andReturn().getResponse();
         assertThat(personalResponse.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(JSON.readTree(personalResponse.getContentAsByteArray())).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
                 "seasonName", "Ranking 2026",
+                "analysis", analysisForHomeWins(2, 0, 0, 0, 1, 4, 1, 1),
+                "history", Map.of(
+                        "standings", List.of(
+                                Map.of("round", 1, "position", 1, "players", 7, "points", 10),
+                                Map.of("round", 2, "position", 1, "players", 7, "points", 18)),
+                        "picks", List.of(
+                                Map.of("matchId", "a3000000-0000-0000-0000-000000000001", "round", 1,
+                                        "home", 2, "away", 1, "points", 10, "correctOutcome", true,
+                                        "exactScore", true, "consensus", "WITH_MAJORITY"),
+                                Map.of("matchId", "a3000000-0000-0000-0000-000000000002", "round", 2,
+                                        "home", 1, "away", 0, "points", 8, "correctOutcome", true,
+                                        "exactScore", false, "consensus", "WITH_MAJORITY"))),
                 "totals", Map.of("points", 18, "settledPredictions", 2, "exactScores", 1, "correctOutcomes", 2),
                 "rounds", List.of(
                         Map.of("id", firstRound, "number", 1, "name", "Runda 1", "points", 10,
@@ -839,6 +863,8 @@ class PlayerAccountsIT {
                 .andExpect(status().isOk()).andReturn().getResponse();
         assertThat(JSON.readTree(emptyResponse.getContentAsByteArray())).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
                 "seasonName", "Ranking 2027",
+                "analysis", analysisForHomeWins(0, 0, 0, 0, 0, 0, 0, 0),
+                "history", Map.of("standings", List.of(), "picks", List.of()),
                 "totals", Map.of("points", 0, "settledPredictions", 0, "exactScores", 0, "correctOutcomes", 0),
                 "rounds", List.of())));
 
@@ -850,7 +876,10 @@ class PlayerAccountsIT {
             for (var unreachedKickoff : new OffsetDateTime[] {kickoff.plusDays(2), null}) {
                 database.update("UPDATE lmuml.matches SET kickoff_at = ? WHERE id = ?", unreachedKickoff, matchId);
 
-                var personal = readRanking(mvc, get(personalPath).session(browser)).path("totals");
+                var privateStats = readRanking(mvc, get(personalPath).session(browser));
+                assertThat(privateStats.path("history").path("picks")).hasSize(1);
+                assertThat(privateStats.path("history").path("standings")).hasSize(1);
+                var personal = privateStats.path("totals");
                 assertThat(personal.path("settledPredictions").asInt()).isEqualTo(1);
                 assertThat(personal.path("points").asInt()).isEqualTo(10);
                 var aggregate = readRanking(mvc, get(publicPath));
