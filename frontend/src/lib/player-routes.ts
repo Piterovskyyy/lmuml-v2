@@ -16,6 +16,12 @@ export enum CompetitionView {
   Bracket = "bracket",
 }
 
+export enum StatisticsView {
+  Teams = "teams",
+  Progress = "progress",
+  Players = "players",
+  Predictions = "predictions",
+}
 export enum PlayersPredictionsView {
   Players = "players",
   Matches = "matches",
@@ -39,6 +45,16 @@ export const PLAYER_PAGES = {
   [AppPage.Statistics]: { href: "#statystyki", label: "Statystyki" },
   [AppPage.Account]: { href: "#konto", label: "Konto" },
 } as const satisfies Record<AppPage, { href: `#${string}`; label: string }>;
+
+export function statisticsHref(view: StatisticsView): `#${string}` {
+  const route = PLAYER_PAGES[AppPage.Statistics].href;
+  return view === StatisticsView.Teams ? route : `${route}?view=${view}`;
+}
+
+export function readStatisticsView(hash: string): StatisticsView {
+  const view = new URLSearchParams(hash.split("?")[1]).get("view");
+  return Object.values(StatisticsView).find((value) => value === view) ?? StatisticsView.Teams;
+}
 
 function hashRoute(hash: string): string {
   return hash.split("?", 1)[0];

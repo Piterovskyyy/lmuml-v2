@@ -29,7 +29,10 @@ const playerSession = {
 const playerTotals = { points: 2, settledPredictions: 6, exactScores: 2, correctOutcomes: 3 };
 const guestSession = { authenticated: false, player: null, csrfToken: "guest-token" };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
 
 it("shows season totals to guests without requesting personal results", async () => {
   const fetchStatistics = vi.fn(async (path: string) => {
@@ -42,6 +45,7 @@ it("shows season totals to guests without requesting personal results", async ()
   vi.stubGlobal("fetch", fetchStatistics);
 
   render(<StatisticsPage seasonCode={seasonCode} />);
+  fireEvent.click(screen.getByRole("button", { name: "Typowanie" }));
 
   expect(await screen.findByRole("link", { name: "Zaloguj się" })).toHaveAttribute(
     "href",
@@ -84,9 +88,11 @@ it("shows provider season leaderboards to guests and switches categories without
   });
 
   render(<StatisticsPage seasonCode={seasonCode} />);
+  fireEvent.click(screen.getByRole("button", { name: "Piłkarze" }));
 
   const panel = within(screen.getByRole("region", { name: "Klasyfikacje piłkarzy" }));
   const goalsTable = within(await panel.findByRole("table", { name: "Strzelcy" }));
+  expect(panel.queryByText(/Pełne kolejki/)).not.toBeInTheDocument();
   expect(goalsTable.getByRole("rowheader")).toHaveTextContent(row.playerName);
   expect(goalsTable.getByRole("rowheader")).toHaveTextContent(row.teamName);
   expect(goalsTable.getByRole("cell", { name: "9" })).toBeVisible();
@@ -105,6 +111,28 @@ it("shows provider season leaderboards to guests and switches categories without
   expect(fetchLeaderboards).toHaveBeenCalledOnce();
 });
 
+it("labels only the specific rounds included in a match-based leaderboard", async () => {
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === gamePath) return Response.json(game);
+    if (path === sessionPath) return Response.json(guestSession);
+    if (path === playerLeaderboardsPath)
+      return Response.json({
+        leagueRounds: [1, 3],
+        categories: [
+          {
+            category: PlayerLeaderboardCategory.Goals,
+            capturedAt: "2026-11-25T13:40:00Z",
+            rows: [],
+          },
+        ],
+      });
+    return new Response(null, { status: 404 });
+  });
+  render(<StatisticsPage seasonCode={seasonCode} />);
+  fireEvent.click(screen.getByRole("button", { name: "Piłkarze" }));
+  expect(await screen.findByText("Faza ligowa · Pełne kolejki 1, 3")).toBeVisible();
+});
+
 it("retries a failed leaderboard read and renders the empty-season state", async () => {
   const fetchLeaderboards = vi
     .fn()
@@ -118,6 +146,7 @@ it("retries a failed leaderboard read and renders the empty-season state", async
   });
 
   render(<StatisticsPage seasonCode={seasonCode} />);
+  fireEvent.click(screen.getByRole("button", { name: "Piłkarze" }));
 
   const panel = within(screen.getByRole("region", { name: "Klasyfikacje piłkarzy" }));
   expect(await panel.findByRole("alert")).toHaveTextContent(
@@ -157,6 +186,7 @@ it("shows signed points by round and accuracy from settled predictions", async (
   vi.stubGlobal("fetch", fetchStatistics);
 
   render(<StatisticsPage seasonCode={seasonCode} />);
+  fireEvent.click(screen.getByRole("button", { name: "Typowanie" }));
 
   const personal = within(screen.getByRole("region", { name: "Moje statystyki" }));
   const rounds = await personal.findAllByRole("listitem");
@@ -225,6 +255,7 @@ it("updates both statistics from one season subscription and preserves data duri
   });
 
   render(<StatisticsPage seasonCode={seasonCode} />);
+  fireEvent.click(screen.getByRole("button", { name: "Typowanie" }));
 
   const publicStats = within(screen.getByRole("region", { name: "Gra w liczbach" }));
   const personal = within(screen.getByRole("region", { name: "Moje statystyki" }));

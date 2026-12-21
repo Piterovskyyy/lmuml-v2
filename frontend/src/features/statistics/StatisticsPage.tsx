@@ -1,8 +1,26 @@
+import { fetchSeasonMatchStatistics } from "@/features/matches/api/match-statistics";
+import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
+import { useSeasonMatches, SeasonMatchesStatus } from "@/features/matches/api/use-season-matches";
+import { TeamRankings } from "./components/TeamRankings";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { BarChart3, LogIn, RefreshCw } from "lucide-react";
+import {
+  Shield,
+  Users,
+  ChartSpline,
+  ClipboardPenLine,
+  BarChart3,
+  LogIn,
+  RefreshCw,
+} from "lucide-react";
 import { commonCopy } from "@/lib/common-copy";
 import { isAccessDeniedStatus } from "@/lib/http-status";
-import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
+import {
+  AppPage,
+  PLAYER_PAGES,
+  statisticsHref,
+  readStatisticsView,
+  StatisticsView,
+} from "@/lib/player-routes";
 import { Button } from "@/components/ui/button";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
@@ -185,6 +203,13 @@ function SignIn() {
   );
 }
 
+const sections = [
+  { view: StatisticsView.Teams, name: "Drużyny", icon: Shield },
+  { view: StatisticsView.Progress, name: "Kolejki", icon: ChartSpline },
+  { view: StatisticsView.Players, name: "Piłkarze", icon: Users },
+  { view: StatisticsView.Predictions, name: "Typowanie", icon: ClipboardPenLine },
+];
+
 export function StatisticsPage({
   seasonCode,
   navigation,
@@ -196,17 +221,38 @@ export function StatisticsPage({
 }) {
   const [resultsRevision, setResultsRevision] = useState(0);
   const refreshResults = useCallback(() => setResultsRevision((revision) => revision + 1), []);
-  const game = useStatistics(seasonCode, fetchGameStatistics, "public", resultsRevision);
-  const session = usePredictionSession(true);
+  const section = readStatisticsView(usePlayerHash());
+  const { state: catalog, reload } = useSeasonMatches(seasonCode, true, {
+    streamUpdates: true,
+    onResultsRefresh: refreshResults,
+  });
+  const game = useStatistics(
+    seasonCode,
+    fetchGameStatistics,
+    section === StatisticsView.Predictions ? "public" : null,
+    resultsRevision,
+  );
+  const session = usePredictionSession(section === StatisticsView.Predictions);
   const player = session.state.status === "ready" ? session.player : undefined;
   const playerScope = player ? JSON.stringify([player.player.id, player.csrfToken]) : null;
   const personal = useStatistics(seasonCode, fetchPlayerStatistics, playerScope, resultsRevision);
-  const leaders = useStatistics(seasonCode, fetchPlayerLeaderboards, "public", 0);
+  const matchStats = useStatistics(
+    seasonCode,
+    fetchSeasonMatchStatistics,
+    section === StatisticsView.Teams ? "public" : null,
+    resultsRevision,
+  );
+  const leaders = useStatistics(
+    seasonCode,
+    fetchPlayerLeaderboards,
+    section === StatisticsView.Players ? "public" : null,
+    0,
+  );
   const gameData = game.result?.data;
   const personalData = personal.result?.data;
   const expiredSession =
     personal.result?.status === "error" && isSessionExpired(personal.result.error);
-  const seasonName = gameData?.seasonName ?? personalData?.seasonName;
+  const seasonName = catalog.data?.season.name ?? gameData?.seasonName ?? personalData?.seasonName;
   const showPersonalFirst = Boolean(player) && !expiredSession;
   const personalPanel = (
     <section
@@ -255,72 +301,140 @@ export function StatisticsPage({
         </div>
       </header>
       {navigation}
+      <div className="statistics-nav" role="group" aria-label="Zakres statystyk">
+        {sections.map(({ view, name, icon: Icon }) => (
+          <button
+            type="button"
+            key={view}
+            aria-pressed={section === view}
+            onClick={() => writePlayerHash(statisticsHref(view))}
+          >
+            <Icon aria-hidden="true" size={18} />
+            {name}
+          </button>
+        ))}
+      </div>
       <div className="statistics-panels">
-        {showPersonalFirst && personalPanel}
-        <TeamLeagueProgress
-          seasonCode={seasonCode}
-          reduceMotion={reduceMotion}
-          onResultsRefresh={refreshResults}
-        />
-        <section className="ranking-panel statistics-panel" aria-labelledby="game-stats-title">
-          <h2 id="game-stats-title">Gra w liczbach</h2>
-          {!game.result && (
-            <p className="statistics-message" role="status">
-              Wczytuję liczby sezonu…
-            </p>
-          )}
-          {game.result?.status === "error" && (
-            <StatisticsError
-              message={
-                gameData
-                  ? "Nie udało się odświeżyć liczb sezonu. Pokazujemy poprzednie dane."
-                  : "Nie udało się wczytać liczb sezonu."
-              }
-              retry={game.retry}
-            />
-          )}
-          {gameData && (
-            <>
-              <StatsGrid
-                stats={[
-                  { label: "Gracze w klasyfikacji", value: gameData.playersWithSettledPredictions },
-                  {
-                    label: statisticsLabels.settledPredictions,
-                    value: gameData.settledPredictions,
-                  },
-                  { label: statisticsLabels.exactScores, value: gameData.exactScores },
-                  { label: statisticsLabels.correctOutcomes, value: gameData.correctOutcomes },
-                ]}
+        {(section === StatisticsView.Teams || section === StatisticsView.Progress) && (
+          <>
+            {catalog.status === SeasonMatchesStatus.Loading && !catalog.data && (
+              <p role="status">Wczytuję mecze…</p>
+            )}
+            {catalog.status === SeasonMatchesStatus.Error && (
+              <StatisticsError
+                message={
+                  catalog.data
+                    ? "Nie udało się odświeżyć meczów. Pokazujemy poprzednie dane."
+                    : "Nie udało się wczytać meczów."
+                }
+                retry={reload}
               />
-              <GameStatisticsDetail data={gameData} />
-            </>
-          )}
-        </section>
-        <section
-          className="ranking-panel statistics-panel"
-          aria-labelledby="season-leaderboards-title"
-        >
-          <h2 id="season-leaderboards-title">{seasonLeaderboardsCopy.title}</h2>
-          {!leaders.result && (
-            <p className="statistics-message" role="status">
-              {seasonLeaderboardsCopy.loading}
-            </p>
-          )}
-          {leaders.result?.status === "error" && (
-            <StatisticsError
-              message={
-                leaders.result.data
-                  ? seasonLeaderboardsCopy.refreshError
-                  : seasonLeaderboardsCopy.loadError
-              }
-              retry={leaders.retry}
-            />
-          )}
-          {leaders.result?.data && (
-            <SeasonPlayerLeaderboards key={seasonCode} data={leaders.result.data} />
-          )}
-        </section>
-        {!showPersonalFirst && personalPanel}
+            )}
+            {catalog.data &&
+              (section === StatisticsView.Teams ? (
+                <>
+                  <TeamRankings
+                    key={seasonCode}
+                    data={catalog.data}
+                    matchStats={matchStats.result?.data}
+                  />
+                  {matchStats.result?.status === "error" && (
+                    <StatisticsError
+                      message={
+                        matchStats.result.data
+                          ? "Nie udało się odświeżyć statystyk meczowych. Pokazujemy poprzednie dane."
+                          : "Nie udało się pobrać dodatkowych statystyk meczowych."
+                      }
+                      retry={matchStats.retry}
+                    />
+                  )}
+                </>
+              ) : (
+                <TeamLeagueProgress
+                  key={seasonCode}
+                  data={catalog.data}
+                  reduceMotion={reduceMotion}
+                />
+              ))}
+          </>
+        )}
+        {section === StatisticsView.Predictions && (
+          <>
+            {showPersonalFirst && personalPanel}
+            <section className="ranking-panel statistics-panel" aria-labelledby="game-stats-title">
+              <h2 id="game-stats-title">Gra w liczbach</h2>
+              {!game.result && (
+                <p className="statistics-message" role="status">
+                  Wczytuję liczby sezonu…
+                </p>
+              )}
+              {game.result?.status === "error" && (
+                <StatisticsError
+                  message={
+                    gameData
+                      ? "Nie udało się odświeżyć liczb sezonu. Pokazujemy poprzednie dane."
+                      : "Nie udało się wczytać liczb sezonu."
+                  }
+                  retry={game.retry}
+                />
+              )}
+              {gameData && (
+                <>
+                  <StatsGrid
+                    stats={[
+                      {
+                        label: "Gracze w klasyfikacji",
+                        value: gameData.playersWithSettledPredictions,
+                      },
+                      {
+                        label: statisticsLabels.settledPredictions,
+                        value: gameData.settledPredictions,
+                      },
+                      {
+                        label: statisticsLabels.exactScores,
+                        value: gameData.exactScores,
+                        detail: accuracy(gameData.exactScores, gameData.settledPredictions),
+                      },
+                      {
+                        label: statisticsLabels.correctOutcomes,
+                        value: gameData.correctOutcomes,
+                        detail: accuracy(gameData.correctOutcomes, gameData.settledPredictions),
+                      },
+                    ]}
+                  />
+                  <GameStatisticsDetail data={gameData} />
+                </>
+              )}
+            </section>
+            {!showPersonalFirst && personalPanel}
+          </>
+        )}
+        {section === StatisticsView.Players && (
+          <section
+            className="ranking-panel statistics-panel"
+            aria-labelledby="season-leaderboards-title"
+          >
+            <h2 id="season-leaderboards-title">{seasonLeaderboardsCopy.title}</h2>
+            {!leaders.result && (
+              <p className="statistics-message" role="status">
+                {seasonLeaderboardsCopy.loading}
+              </p>
+            )}
+            {leaders.result?.status === "error" && (
+              <StatisticsError
+                message={
+                  leaders.result.data
+                    ? seasonLeaderboardsCopy.refreshError
+                    : seasonLeaderboardsCopy.loadError
+                }
+                retry={leaders.retry}
+              />
+            )}
+            {leaders.result?.data && (
+              <SeasonPlayerLeaderboards key={seasonCode} data={leaders.result.data} />
+            )}
+          </section>
+        )}
       </div>
     </main>
   );

@@ -4,11 +4,13 @@ import {
   LEAGUE_GAMES_PER_TEAM,
   LEAGUE_TEAM_COUNT,
 } from "@/features/matches/model/competition-stage";
-import { buildLeagueTable } from "@/features/matches/model/league-table";
+import { buildLeagueTable, type LeagueTableModel } from "@/features/matches/model/league-table";
 import { completedLeagueScore } from "@/features/matches/model/league-score";
 
 export type LeaguePlacement = {
   matchday: number;
+  rows: LeagueTableModel["rows"];
+  fixtures: readonly FootballMatch[];
   positions: ReadonlyMap<string, number>;
   sharedPositions: boolean;
 };
@@ -58,6 +60,8 @@ export function buildLeaguePlacementHistory(matches: readonly FootballMatch[]): 
     const table = buildLeagueTable(played);
     history.push({
       matchday,
+      rows: table.rows,
+      fixtures,
       positions: new Map(table.rows.map(({ team, position }) => [team.id, position])),
       sharedPositions: table.sharedPositions,
     });

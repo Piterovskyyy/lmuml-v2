@@ -1,13 +1,17 @@
+import { LeagueForm } from "./LeagueForm";
+import { LeagueRecords } from "./LeagueRecords";
+import { raceSteps } from "../model/league-race";
+import { LeagueRace } from "./LeagueRace";
+import { teamSearchLabel } from "../model/team-statistics-copy";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Chart } from "chart.js";
 import { ArrowRight, ChartNoAxesColumnIncreasing, RefreshCw } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
-import { NativeSelect } from "@/components/ui/native-select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { commonCopy } from "@/lib/common-copy";
 import { COMPETITION_HREFS, CompetitionView } from "@/lib/player-routes";
 import { Button } from "@/components/ui/button";
-import type { FootballMatch } from "@/features/matches/api/season-matches";
-import { SeasonMatchesStatus, useSeasonMatches } from "@/features/matches/api/use-season-matches";
+import type { SeasonMatchesResponse } from "@/features/matches/api/season-matches";
 import { LEAGUE_TEAM_COUNT } from "@/features/matches/model/competition-stage";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
 import { useSeasonStandingsHistory } from "../api/use-season-standings-history";
@@ -21,6 +25,19 @@ import { statisticsLabels } from "../model/statistics-labels";
 import "./team-league-progress.css";
 
 type PlacementPoint = { key: string; axisLabel: string; position: number; shared?: boolean };
+
+enum ProgressView {
+  Race = "race",
+  Form = "form",
+  Records = "records",
+  Club = "club",
+}
+const views: Record<ProgressView, string> = {
+  [ProgressView.Race]: "Wyścig drużyn",
+  [ProgressView.Form]: "Forma",
+  [ProgressView.Records]: "Rekordy",
+  [ProgressView.Club]: "Jedna drużyna",
+};
 
 enum ChartMode {
   Points = "points",
@@ -40,7 +57,6 @@ const chartModes = [
   { id: ChartMode.OfficialPlacement, label: statisticsLabels.officialPlacement },
 ] as const;
 
-const noMatches: readonly FootballMatch[] = [];
 const observationDay = new Intl.DateTimeFormat("pl-PL", {
   timeZone: DISPLAY_TIME_ZONE,
   day: "numeric",
@@ -297,38 +313,34 @@ function ClubProgressChart({
 }
 
 export function TeamLeagueProgress({
-  seasonCode,
+  data,
   reduceMotion = false,
-  onResultsRefresh,
 }: {
-  seasonCode: string;
+  data: SeasonMatchesResponse;
   reduceMotion?: boolean;
-  onResultsRefresh: () => void;
 }) {
-  const { state, reload } = useSeasonMatches(seasonCode, true, {
-    streamUpdates: true,
-    onResultsRefresh,
-  });
-  const data = state.data;
-  const matches = data?.matches ?? noMatches;
+  const {
+    matches,
+    season: { code: seasonCode },
+  } = data;
   const { clubs, matchdays } = useMemo(() => collectLeagueProgress(matches), [matches]);
+  const [view, setView] = useState(ProgressView.Race);
   const [selectedClubId, setSelectedClubId] = useState("");
   const [mode, setMode] = useState(ChartMode.Points);
-  const placementHistory = useMemo(
-    () => (mode === ChartMode.Placement ? buildLeaguePlacementHistory(matches) : []),
-    [matches, mode],
-  );
+  const placementHistory = useMemo(() => buildLeaguePlacementHistory(matches), [matches]);
   const id = useId();
   const club =
     clubs.find(({ team }) => team.id === selectedClubId) ??
     clubs.find(({ results }) => results.size > 0) ??
     clubs[0];
-  const official = mode === ChartMode.OfficialPlacement;
+  const steps = useMemo(() => raceSteps(placementHistory), [placementHistory]);
+  const active = steps.length ? view : ProgressView.Club;
+  const official = active === ProgressView.Club && mode === ChartMode.OfficialPlacement;
   const { history, reload: reloadHistory } = useSeasonStandingsHistory(
     seasonCode,
     club?.team.id,
     official,
-    data?.standings?.capturedAt,
+    data.standings?.capturedAt,
   );
   const officialPlacements = useMemo(
     () =>
@@ -360,116 +372,123 @@ export function TeamLeagueProgress({
         <h2 id={`${id}-title`}>
           <ChartNoAxesColumnIncreasing aria-hidden="true" /> Przebieg fazy ligowej
         </h2>
-        {club && (
-          <div className="team-progress-picker">
-            <label htmlFor={`${id}-club`}>Wybierz drużynę</label>
-            <NativeSelect
-              id={`${id}-club`}
-              value={club.team.id}
-              onChange={(event) => setSelectedClubId(event.target.value)}
-            >
-              {clubs.map(({ team }) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-            </NativeSelect>
+        {placementHistory.length > 0 && (
+          <div className="progress-view" role="group" aria-label="Widok kolejek">
+            {Object.values(ProgressView).map((key) => (
+              <button
+                type="button"
+                key={key}
+                aria-pressed={active === key}
+                onClick={() => setView(key)}
+              >
+                {views[key]}
+              </button>
+            ))}
           </div>
         )}
       </div>
-      {state.status === SeasonMatchesStatus.Loading && !data && (
-        <p className="statistics-message" role="status">
-          Wczytuję mecze fazy ligowej…
-        </p>
+      {steps.length > 0 && (
+        <LeagueRace
+          active={active === ProgressView.Race}
+          steps={steps}
+          reduceMotion={reduceMotion}
+          partial={matchdays.some((day) => day > placementHistory.length)}
+        />
       )}
-      {state.status === SeasonMatchesStatus.Error && (
-        <div className="statistics-message statistics-message-action">
-          <p role="alert">
-            {data
-              ? "Nie udało się odświeżyć meczów. Pokazuję wcześniej wczytane dane."
-              : "Nie udało się wczytać meczów fazy ligowej."}
-          </p>
-          <Button type="button" variant="outline" onClick={reload}>
-            <RefreshCw aria-hidden="true" /> {commonCopy.retry}
-          </Button>
-        </div>
-      )}
-      {data &&
-        (!club ? (
-          <p className="statistics-message">
-            W tym sezonie nie ma meczów z numerem kolejki fazy ligowej.
-          </p>
-        ) : (
-          <>
-            <div className="team-progress-modes" role="group" aria-label="Dane na wykresie">
-              {chartModes.map(({ id, label }) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant={mode === id ? "default" : "outline"}
-                  aria-pressed={mode === id}
-                  onClick={() => setMode(id)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-            {official && history?.failed && (
-              <div className="statistics-message statistics-message-action">
-                <p role="status">Nie udało się odświeżyć oficjalnej historii tabeli.</p>
-                <Button type="button" variant="outline" onClick={reloadHistory}>
-                  <RefreshCw aria-hidden="true" /> {commonCopy.retry}
-                </Button>
-              </div>
-            )}
-            {official && !history ? (
-              <p className="statistics-message" role="status">
-                Wczytuję oficjalną historię tabeli…
-              </p>
-            ) : official && officialPlacements.length === 0 ? (
-              !history?.failed && (
-                <p className="statistics-message">
-                  Brakuje zapisanej historii tej drużyny. Szacunek znajdziesz w widoku „Miejsce z
-                  wyników”.
-                </p>
-              )
-            ) : mode === ChartMode.Placement && placements.length === 0 ? (
-              <p className="statistics-message">Brakuje pełnych wyników od pierwszej kolejki.</p>
-            ) : !isPlacementMode(mode) && club.results.size === 0 ? (
-              <p className="statistics-message">
-                Ta drużyna nie ma jeszcze zakończonego meczu z pełnym wynikiem.
-              </p>
-            ) : (
-              <ClubProgressChart
-                club={club}
-                matchdays={matchdays}
-                placements={official ? officialPlacements : placements}
-                mode={mode}
-                reduceMotion={reduceMotion}
+      {active === ProgressView.Form && <LeagueForm steps={steps} />}
+      {active === ProgressView.Records && <LeagueRecords steps={steps} />}
+      {active === ProgressView.Club && (
+        <>
+          {club && (
+            <div className="team-progress-picker">
+              <label htmlFor={`${id}-club`}>Wybierz drużynę</label>
+              <SearchSelect
+                id={`${id}-club`}
+                value={club.team.id}
+                onChange={setSelectedClubId}
+                searchLabel={teamSearchLabel}
+                options={clubs.map(({ team }) => ({ value: team.id, label: team.name }))}
               />
-            )}
-            {official ? (
-              <p className="team-progress-note">
-                Każdy punkt to pozycja w oficjalnej tabeli w chwili pobrania. Daty w czasie polskim.
-              </p>
-            ) : mode === ChartMode.Placement ? (
-              <p className="team-progress-note">
-                Szacowane miejsca na podstawie wyników po pełnych kolejkach. Przy remisie, którego
-                nie rozstrzygają dostępne dane, kluby dzielą miejsce.
-              </p>
-            ) : (
-              <p className="team-progress-note">
-                {mode === ChartMode.Points
-                  ? "Punkty narastająco. Za wygraną 3 pkt, za remis 1 pkt."
-                  : "Bramki zdobyte i stracone w każdej kolejce."}{" "}
-                Dane po 90 minutach. Kreska oznacza brak pełnego wyniku w danej kolejce.
-              </p>
-            )}
-            <a className="team-progress-link" href={COMPETITION_HREFS[CompetitionView.Standings]}>
-              Tabela fazy ligowej <ArrowRight aria-hidden="true" size={16} />
-            </a>
-          </>
-        ))}
+            </div>
+          )}
+          {!club ? (
+            <p className="statistics-message">
+              W tym sezonie nie ma meczów z numerem kolejki fazy ligowej.
+            </p>
+          ) : (
+            <>
+              <div className="team-progress-modes" role="group" aria-label="Dane na wykresie">
+                {chartModes.map(({ id, label }) => (
+                  <Button
+                    key={id}
+                    type="button"
+                    variant={mode === id ? "default" : "outline"}
+                    aria-pressed={mode === id}
+                    onClick={() => setMode(id)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+              {official && history?.failed && (
+                <div className="statistics-message statistics-message-action">
+                  <p role="status">Nie udało się odświeżyć oficjalnej historii tabeli.</p>
+                  <Button type="button" variant="outline" onClick={reloadHistory}>
+                    <RefreshCw aria-hidden="true" /> {commonCopy.retry}
+                  </Button>
+                </div>
+              )}
+              {official && !history ? (
+                <p className="statistics-message" role="status">
+                  Wczytuję oficjalną historię tabeli…
+                </p>
+              ) : official && officialPlacements.length === 0 ? (
+                !history?.failed && (
+                  <p className="statistics-message">
+                    Brakuje zapisanej historii tej drużyny. Szacunek znajdziesz w widoku „Miejsce z
+                    wyników”.
+                  </p>
+                )
+              ) : mode === ChartMode.Placement && placements.length === 0 ? (
+                <p className="statistics-message">Brakuje pełnych wyników od pierwszej kolejki.</p>
+              ) : !isPlacementMode(mode) && club.results.size === 0 ? (
+                <p className="statistics-message">
+                  Ta drużyna nie ma jeszcze zakończonego meczu z pełnym wynikiem.
+                </p>
+              ) : (
+                <ClubProgressChart
+                  club={club}
+                  matchdays={matchdays}
+                  placements={official ? officialPlacements : placements}
+                  mode={mode}
+                  reduceMotion={reduceMotion}
+                />
+              )}
+              {official ? (
+                <p className="team-progress-note">
+                  Każdy punkt to pozycja w oficjalnej tabeli w chwili pobrania. Daty w czasie
+                  polskim.
+                </p>
+              ) : mode === ChartMode.Placement ? (
+                <p className="team-progress-note">
+                  Szacowane miejsca na podstawie wyników po pełnych kolejkach. Przy remisie, którego
+                  nie rozstrzygają dostępne dane, kluby dzielą miejsce.
+                </p>
+              ) : (
+                <p className="team-progress-note">
+                  {mode === ChartMode.Points
+                    ? "Punkty narastająco. Za wygraną 3 pkt, za remis 1 pkt."
+                    : "Bramki zdobyte i stracone w każdej kolejce."}{" "}
+                  Dane po 90 minutach. Kreska oznacza brak pełnego wyniku w danej kolejce.
+                </p>
+              )}
+              <a className="team-progress-link" href={COMPETITION_HREFS[CompetitionView.Standings]}>
+                Tabela fazy ligowej <ArrowRight aria-hidden="true" size={16} />
+              </a>
+            </>
+          )}
+        </>
+      )}
     </section>
   );
 }

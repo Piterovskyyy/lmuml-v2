@@ -18,6 +18,10 @@ const categoryLabels: Record<PlayerLeaderboardCategory, { tab: string; value: st
 };
 export const seasonLeaderboardsCopy = {
   title: "Klasyfikacje piłkarzy",
+  league: "Faza ligowa",
+  rounds: "Pełne kolejki",
+  sample:
+    "Miejsca 1–20 według raportów meczowych. Liczymy występy z podanym czasem gry. Przy remisie piłkarze dzielą miejsce.",
   loading: "Wczytuję klasyfikacje piłkarzy…",
   loadError: "Nie udało się wczytać klasyfikacji piłkarzy.",
   refreshError: "Nie udało się odświeżyć klasyfikacji piłkarzy. Pokazujemy poprzednie dane.",
@@ -92,7 +96,7 @@ function LeaderboardTable({ leaderboard }: { leaderboard: Leaderboard }) {
       </thead>
       <tbody>
         {leaderboard.rows.map((player) => (
-          <tr key={player.playerId}>
+          <tr key={player.playerId} data-leader={player.rank === 1}>
             <td>
               <span className="ranking-position" data-leader={player.rank === 1}>
                 {numberFormat.format(player.rank)}
@@ -129,6 +133,14 @@ export function SeasonPlayerLeaderboards({ data }: { data: PlayerLeaderboards })
 
   return (
     <Tabs.Root value={category} onValueChange={setSelectedCategory} activationMode="manual">
+      {data.leagueRounds && data.leagueRounds.length > 0 && (
+        <div className="season-leaderboard-scope">
+          <strong>
+            {copy.league} · {copy.rounds} {data.leagueRounds.join(", ")}
+          </strong>
+          <span>{copy.sample}</span>
+        </div>
+      )}
       <Tabs.List className="season-leaderboard-tabs" aria-label={copy.tabs}>
         {categories.map((option) => (
           <Tabs.Trigger key={option} value={option}>
