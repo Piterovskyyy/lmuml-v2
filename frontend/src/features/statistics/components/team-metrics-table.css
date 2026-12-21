@@ -1,0 +1,126 @@
+.metrics-scroll {
+  overflow: auto;
+  max-height: min(65dvh, 46rem);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  scrollbar-gutter: stable;
+  isolation: isolate;
+}
+.metrics-table {
+  width: 100%;
+  table-layout: fixed;
+  min-width: 56rem;
+  border-spacing: 0;
+  border-collapse: separate;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.885rem;
+}
+.metrics-table th,
+.metrics-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.38rem 0.25rem;
+}
+.metrics-table th {
+  font-weight: 620;
+}
+.metrics-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 20%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  background: var(--card);
+  border-right: 1px solid var(--border);
+}
+.metrics-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-locked);
+  color: var(--muted-foreground);
+  font-size: 0.825rem;
+}
+.metrics-table thead th:first-child {
+  padding-left: 1rem;
+  background: var(--surface-locked);
+  z-index: 3;
+}
+.metrics-table th button {
+  width: 100%;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  text-align: inherit;
+}
+.metrics-table thead button {
+  justify-content: center;
+  line-height: 1.2;
+  gap: 0.1rem;
+  position: relative;
+  padding-bottom: 0.5rem;
+}
+.metrics-table thead svg {
+  position: absolute;
+  bottom: -0.2rem;
+  left: calc(50% - 7px);
+}
+.metrics-table tbody th span:first-child {
+  flex: none;
+  min-width: 1.8rem;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.metrics-table .team-crest {
+  flex-shrink: 0;
+  height: 1.55rem;
+  width: 1.55rem;
+}
+.metrics-table th button:hover,
+.metrics-table thead [aria-sort],
+.metrics-table td[data-active="true"] {
+  color: var(--primary);
+}
+.metrics-table td[data-active="true"] {
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+  font-weight: 700;
+}
+.metrics-table td small {
+  display: block;
+  color: var(--muted-foreground);
+}
+.metrics-table tbody tr:is(:hover, :focus-within) :is(td, th) {
+  background-color: var(--accent);
+}
+.team-ranking .club-filters-wide {
+  grid-template-columns: auto minmax(12rem, 22rem);
+  justify-content: space-between;
+}
+.club-filters-wide .venue-picker {
+  grid-column: auto;
+  grid-row: auto;
+}
+.metrics-table th button:focus-visible {
+  outline-offset: -2px;
+}
+
+.metrics-table thead th:nth-child(2) {
+  width: 3.3rem;
+}
+@media (max-width: 76rem) {
+  .metrics-table th,
+  .metrics-table td {
+    padding-inline: 0.07rem;
+  }
+  .metrics-table thead th {
+    font-size: 0.77rem;
+  }
+  .metrics-table td {
+    font-size: 0.82rem;
+  }
+  .metrics-table tbody th button {
+    gap: 0.22rem;
+  }
+}

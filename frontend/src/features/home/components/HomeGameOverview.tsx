@@ -1,4 +1,4 @@
-import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
+import { AppPage, PLAYER_PAGES, statisticsHref, StatisticsView } from "@/lib/player-routes";
 import { isAccessDeniedStatus } from "@/lib/http-status";
 import { commonCopy } from "@/lib/common-copy";
 import { useEffect, useState } from "react";
@@ -206,7 +206,7 @@ export function HomeGameOverview({
         {!game && stats.status === "error" && (
           <p role="alert">Nie udało się wczytać statystyk sezonu.</p>
         )}
-        <a className="home-preview-link" href={PLAYER_PAGES[AppPage.Statistics].href}>
+        <a className="home-preview-link" href={statisticsHref(StatisticsView.Predictions)}>
           Zobacz statystyki <ArrowRight size={16} aria-hidden="true" />
         </a>
       </section>
@@ -317,7 +317,7 @@ function HomePersonalGame({
             Twoje statystyki pojawią się po rozliczeniu pierwszego typu.
           </p>
         )}
-        <a className="home-preview-link" href={PLAYER_PAGES[AppPage.Statistics].href}>
+        <a className="home-preview-link" href={statisticsHref(StatisticsView.Predictions)}>
           Moje statystyki <ArrowRight size={16} aria-hidden="true" />
         </a>
       </section>

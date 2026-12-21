@@ -1,3 +1,5 @@
+import { leagueForm, leagueRecords } from "./league-insights";
+import { barRanking, raceSteps, raceSeries, RaceMetric } from "./league-race";
 import { buildLeagueTable } from "@/features/matches/model/league-table";
 import { collectLeagueProgress } from "./league-progress";
 import { expect, it } from "vitest";
@@ -112,4 +114,93 @@ it("counts the same results in the table and the progress chart", () => {
   expect(progress.clubs.find(({ team }) => team.id === incomplete.homeTeam.id)?.results.size).toBe(
     0,
   );
+});
+
+it("follows all clubs across complete rounds, preserving opponents, ties and point totals when highlighting teams", () => {
+  const first = matchday(1);
+  const second = matchday(2);
+  second[0].scores.regulationTime = { home: 0, away: 3 };
+  const steps = raceSteps(
+    buildLeaguePlacementHistory([...second, ...first, ...matchday(3).slice(1)]),
+  );
+  expect(steps).toHaveLength(2);
+  expect(steps[0].goals).toBe(54);
+  expect(steps[0].risers).toHaveLength(0);
+  expect(steps[1].fallers[0]).toMatchObject({ team: team(0), change: -18 });
+  expect(steps[1].byId.get(team(19).id)?.result).toMatchObject({
+    opponent: team(0),
+    scored: 3,
+    conceded: 0,
+  });
+  const pins = [team(0).id, team(19).id];
+  expect(raceSeries(steps, RaceMetric.Position, pins, false)).toHaveLength(36);
+  const selected = raceSeries(steps, RaceMetric.Points, pins, true);
+  expect(selected).toHaveLength(2);
+  expect(selected.find((entry) => entry.index === 0)?.values).toEqual([3, 3]);
+  expect(selected.find((entry) => entry.index === 1)?.values).toEqual([0, 3]);
+  expect(raceSeries(steps, RaceMetric.Difference, [team(0).id], true)[0].values).toEqual([1, -2]);
+});
+
+it("uses the ordered cutoff slots even with shared ranks and drops older games from recent form", () => {
+  const fourth = matchday(4);
+  fourth[0].scores.regulationTime = { home: 0, away: 0 };
+  const steps = raceSteps(
+    buildLeaguePlacementHistory([...matchday(1), ...matchday(2), ...matchday(3), ...fourth]),
+  );
+  expect(steps[0]).toMatchObject({ direct: 3, playoff: 0 });
+  expect(steps[0].byId.get(team(0).id)).toMatchObject({ recent: 3, topEight: 0, topTwentyFour: 3 });
+  expect(steps[3].byId.get(team(0).id)).toMatchObject({
+    points: 10,
+    recent: 7,
+    topEight: -2,
+    topTwentyFour: 10,
+    efficiency: 83,
+  });
+  const form = leagueForm(steps);
+  expect(form.span).toBe(2);
+  expect(form.falling[0]).toMatchObject({ team: team(0), earlier: 6, recent: 4, delta: -2 });
+  expect(form.rising[0]).toMatchObject({ team: team(21), delta: 1 });
+  expect(leagueForm(steps.slice(0, 1)).rising).toEqual([]);
+});
+
+it("ranks bars by the correct direction, shares tied ranks and retains league ranks when filtered", () => {
+  const day = raceSteps(buildLeaguePlacementHistory(matchday(1)))[0];
+  for (const metric of Object.values(RaceMetric)) {
+    const bars = barRanking(day, metric, [], false);
+    expect(bars[0].team).toEqual(team(0));
+    expect(bars[0].rank).toEqual(1);
+    expect(bars[17].rank).toEqual(1);
+    expect(bars[18].rank).toEqual(19);
+    expect(bars.every((bar) => bar.width >= 0 && bar.width + bar.offset <= 100.0001)).toBe(true);
+  }
+  const isolated = barRanking(day, RaceMetric.Difference, [team(18).id], true);
+  expect(isolated).toMatchObject([{ rank: 19, zero: 50, offset: 0, width: 50, value: -1 }]);
+});
+
+it("credits comebacks from both sides, skips invalid half scores and compares upsets to the previous table", () => {
+  const first = matchday(1);
+  first[0].scores.halfTime = { home: 0, away: 1 };
+  first[1].scores.halfTime = { home: 0, away: 2 };
+  const second = matchday(2);
+  second[0].scores.halfTime = { home: 1, away: 0 };
+  second[0].scores.regulationTime = { home: 1, away: 2 };
+  const records = leagueRecords(raceSteps(buildLeaguePlacementHistory([...first, ...second])));
+  expect(records.halfGames).toBe(2);
+  expect(records.rescued.map((row) => row.value)).toEqual([3, 3]);
+  expect(records.dropped.map((row) => row.value)).toEqual([3, 3]);
+  expect(records.surprises).toMatchObject([{ team: team(19), value: 18 }]);
+  expect(records.climbs[0]).toMatchObject({ team: team(19), value: 1 });
+  expect(records.falls[0]).toMatchObject({ team: team(0), value: 18 });
+  expect(records.closeRounds.map((day) => day.close)).toEqual([18, 18]);
+});
+
+it("counts the longest completed streak and distinguishes draws from wins", () => {
+  const rounds = [1, 2, 3, 4].map(matchday);
+  rounds[2][0].scores.regulationTime = { home: 1, away: 1 };
+  const records = leagueRecords(raceSteps(buildLeaguePlacementHistory(rounds.flat())));
+  const isClub = (entry: { team: { id: string } }) => entry.team.id === team(0).id;
+  expect(records.wins.find(isClub)).toMatchObject({ value: 2 });
+  expect(records.unbeaten.find(isClub)).toMatchObject({ value: 4 });
+  expect(records.rescued).toEqual([]);
+  expect(records.halfGames).toBe(0);
 });

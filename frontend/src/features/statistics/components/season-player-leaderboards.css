@@ -1,3 +1,16 @@
+.season-leaderboard-scope {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.93em;
+  line-height: 1.5;
+}
+
+.season-leaderboard-scope strong {
+  color: var(--primary);
+}
+
 .season-leaderboard-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -39,7 +52,7 @@
   padding-block: 0.55rem;
 }
 
-.season-leaderboard-table tbody tr:first-child > * {
+.season-leaderboard-table tbody tr[data-leader="true"] > * {
   background: color-mix(in srgb, var(--primary) 7%, var(--card));
 }
 
