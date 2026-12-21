@@ -3,7 +3,9 @@ package pl.lmuml.football.matches;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -66,6 +68,42 @@ final class MatchStatisticsQuery {
                                 .filter(row -> row.period() != Period.FULL_MATCH)
                                 .sorted(Comparator.comparing(PeriodStatistics::period))
                                 .toList()));
+    }
+
+    // Keep 120-minute totals out of per-match averages and 90-minute shot conversion.
+    Optional<List<MatchStatisticsResponse>> findSeasonTotals(String seasonCode) {
+        return jdbc.sql("""
+                SELECT m.id, home.captured_at,
+                    home.shots_total AS home_shots_total, away.shots_total AS away_shots_total,
+                    home.shots_on_target AS home_shots_on_target, away.shots_on_target AS away_shots_on_target,
+                    home.possession_percent AS home_possession_percent, away.possession_percent AS away_possession_percent,
+                    home.corners AS home_corners, away.corners AS away_corners,
+                    home.fouls AS home_fouls, away.fouls AS away_fouls,
+                    home.saves AS home_saves, away.saves AS away_saves
+                FROM lmuml.seasons season
+                LEFT JOIN (
+                    lmuml.matches m
+                    JOIN lmuml.match_statistics home
+                      ON home.match_id = m.id AND home.side = 'HOME' AND home.team_id = m.home_team_id
+                    JOIN lmuml.match_statistics away
+                      ON away.match_id = m.id AND away.side = 'AWAY' AND away.team_id = m.away_team_id
+                      AND away.captured_at = home.captured_at
+                ) ON m.season_id = season.id AND m.provider_status = 'FT'
+                WHERE season.code = :seasonCode
+                ORDER BY m.kickoff_at, m.id
+                """).param("seasonCode", seasonCode).query(result -> {
+                    if (!result.next()) return Optional.empty();
+                    var matches = new ArrayList<MatchStatisticsResponse>();
+                    do {
+                        var id = result.getObject("id", UUID.class);
+                        if (id != null) {
+                            matches.add(new MatchStatisticsResponse(id,
+                                    result.getObject("captured_at", OffsetDateTime.class).toInstant(),
+                                    readTeam(result, "home_"), readTeam(result, "away_"), List.of()));
+                        }
+                    } while (result.next());
+                    return Optional.of(List.copyOf(matches));
+                });
     }
 
     private static TeamStatistics readTeam(ResultSet row, String prefix) throws SQLException {

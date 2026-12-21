@@ -18,12 +18,24 @@ import pl.lmuml.football.playerleaderboards.PlayerLeaderboard.Entry;
 final class SeasonPlayerLeaderboardsQuery {
 
     private final JdbcClient jdbc;
+    private final LeagueMatchLeaders league;
 
     SeasonPlayerLeaderboardsQuery(DataSource source) {
         this.jdbc = JdbcClient.create(source);
+        this.league = new LeagueMatchLeaders(source);
     }
 
-    Optional<List<PlayerLeaderboard>> findBySeasonCode(String seasonCode) {
+    record Report(List<PlayerLeaderboard> categories, List<Integer> leagueRounds) {}
+
+    Optional<Report> findBySeasonCode(String seasonCode) {
+        return provider(seasonCode).map(categories -> {
+            if (!categories.isEmpty()) return new Report(categories, List.of());
+            var sample = league.find(seasonCode);
+            return new Report(sample.categories(), sample.rounds());
+        });
+    }
+
+    private Optional<List<PlayerLeaderboard>> provider(String seasonCode) {
         return jdbc.sql("""
                 SELECT l.category, l.position, l.player_id, player.name AS player_name,
                     player.photo_url AS player_photo_url, l.team_id,

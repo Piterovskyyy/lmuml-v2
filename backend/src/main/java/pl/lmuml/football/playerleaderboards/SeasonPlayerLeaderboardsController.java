@@ -1,7 +1,5 @@
 package pl.lmuml.football.playerleaderboards;
 
-import java.util.List;
-
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -28,13 +26,13 @@ final class SeasonPlayerLeaderboardsController {
     }
 
     @GetMapping("/api/v1/seasons/{seasonCode}/player-leaderboards")
-    ResponseEntity<Response> bySeason(@PathVariable String seasonCode) {
+    ResponseEntity<SeasonPlayerLeaderboardsQuery.Report> bySeason(@PathVariable String seasonCode) {
         if (!SeasonCode.isValid(seasonCode)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid season code.");
         }
-        var categories = query.findBySeasonCode(seasonCode).orElseThrow(() ->
+        var report = query.findBySeasonCode(seasonCode).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "The requested season does not exist."));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Response(categories));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(report);
     }
 
     @ExceptionHandler({DataAccessResourceFailureException.class, QueryTimeoutException.class})
@@ -48,6 +46,4 @@ final class SeasonPlayerLeaderboardsController {
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred while reading season player leaderboards.");
     }
-
-    record Response(List<PlayerLeaderboard> categories) {}
 }
