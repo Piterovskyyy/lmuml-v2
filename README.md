@@ -19,6 +19,12 @@ A full-stack football prediction app for playing through a season with friends. 
 
 [Match centre walkthrough](docs/demo/match-centre.webp) · [Player walkthrough](docs/demo/przebieg-gracza.webp) · [Full gallery](#application-gallery) · [Run the demo](#run-the-demo)
 
+### Follow the league race
+
+Watch Liverpool, Barcelona and Arsenal move through the eight league matchdays. The chart keeps all 36 clubs in view. Select a matchday to see the results behind each change.
+
+[![League positions across eight matchdays, with Liverpool, Barcelona and Arsenal highlighted](docs/demo/gallery/league-race.webp)](docs/demo/gallery/desktop/player-stats-league.webp)
+
 ### How a matchday works
 
 - **Before kickoff**, open the active round from Home. Check recent form and reported absences, finish the missing picks, and save them in one batch. Browser drafts are restored after a reload for the same account and round.
@@ -227,6 +233,11 @@ Open the active round from Home, jump to the next missing score, and save the pi
       <td><a href="docs/demo/gallery/desktop/player-quick-picks.webp"><img src="docs/demo/gallery/desktop/player-quick-picks.webp" width="510" alt="Quick picks on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/player-quick-picks.webp"><img src="docs/demo/gallery/mobile/player-quick-picks.webp" width="200" alt="Quick picks on mobile"></a></td>
     </tr>
+    <tr><td colspan="2"><strong>Save recovery</strong> · A session refresh keeps the edited score visible until the player confirms the save.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-recovery.webp"><img src="docs/demo/gallery/desktop/player-recovery.webp" width="510" alt="Save recovery on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-recovery.webp"><img src="docs/demo/gallery/mobile/player-recovery.webp" width="200" alt="Save recovery on mobile"></a></td>
+    </tr>
     <tr><td colspan="2"><strong>My predictions</strong> · Match deadlines, missing-pick navigation, and batch save confirmation.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/player-predictions.webp"><img src="docs/demo/gallery/desktop/player-predictions.webp" width="510" alt="My predictions on desktop"></a></td>
@@ -281,6 +292,12 @@ Browse the schedule, see qualification cutoffs in the league table, or switch to
 
 ### Rankings and statistics
 
+The prediction charts use a local replay with 60 simulated players and 10,708 settled picks. The public view shows group accuracy. Sign in to see your own position history, streaks and playing style.
+
+| Group accuracy | My position by round |
+| --- | --- |
+| [![Score accuracy and prediction trends](docs/demo/gallery/desktop/player-stats-overview.webp)](docs/demo/gallery/desktop/player-stats-overview.webp) | [![Personal ranking history and recent form](docs/demo/gallery/desktop/player-stats-personal.webp)](docs/demo/gallery/desktop/player-stats-personal.webp) |
+
 Compare players by round or season, then explore player results, club progress and competition statistics. Regulation time plus stoppage time determines the points for each pick. [Scoring and deadlines](docs/decisions/0007-prediction-score-and-deadline.md)
 
 <details>
@@ -300,6 +317,11 @@ Compare players by round or season, then explore player results, club progress a
     <tr>
       <td><a href="docs/demo/gallery/desktop/player-live-ranking.webp"><img src="docs/demo/gallery/desktop/player-live-ranking.webp" width="510" alt="In-play ranking on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/player-live-ranking.webp"><img src="docs/demo/gallery/mobile/player-live-ranking.webp" width="200" alt="In-play ranking on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Find an opponent</strong> · Filter the list by name to add another player to a comparison.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-search.webp"><img src="docs/demo/gallery/desktop/player-search.webp" width="510" alt="Find an opponent on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-search.webp"><img src="docs/demo/gallery/mobile/player-search.webp" width="200" alt="Find an opponent on mobile"></a></td>
     </tr>
     <tr><td colspan="2"><strong>Player duel</strong> · Compare several players' picks and points from the same round.</td></tr>
     <tr>
@@ -331,7 +353,22 @@ Compare players by round or season, then explore player results, club progress a
       <td><a href="docs/demo/gallery/desktop/player-stats-personal.webp"><img src="docs/demo/gallery/desktop/player-stats-personal.webp" width="510" alt="Personal statistics on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/player-stats-personal.webp"><img src="docs/demo/gallery/mobile/player-stats-personal.webp" width="200" alt="Personal statistics on mobile"></a></td>
     </tr>
-    <tr><td colspan="2"><strong>Club progress</strong> · Cumulative league points by matchday for a selected club.</td></tr>
+    <tr><td colspan="2"><strong>Playing style</strong> · Compare your scoring patterns with the group and see where your predictions differ.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-profile-chart.webp"><img src="docs/demo/gallery/desktop/player-profile-chart.webp" width="510" alt="Playing style on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-profile-chart.webp"><img src="docs/demo/gallery/mobile/player-profile-chart.webp" width="200" alt="Playing style on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Season summary</strong> · See goals per match, clean sheets and how often both teams scored.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-stats-season.webp"><img src="docs/demo/gallery/desktop/player-stats-season.webp" width="510" alt="Season summary on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-stats-season.webp"><img src="docs/demo/gallery/mobile/player-stats-season.webp" width="200" alt="Season summary on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Team rankings</strong> · Sort the desktop table or choose a metric on mobile. Filter by home or away games.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/player-stats-teams.webp"><img src="docs/demo/gallery/desktop/player-stats-teams.webp" width="510" alt="Team rankings on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-stats-teams.webp"><img src="docs/demo/gallery/mobile/player-stats-teams.webp" width="200" alt="Team rankings on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Club progress</strong> · Track several clubs together and replay the table after each matchday.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/player-stats-league.webp"><img src="docs/demo/gallery/desktop/player-stats-league.webp" width="510" alt="Club progress on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/player-stats-league.webp"><img src="docs/demo/gallery/mobile/player-stats-league.webp" width="200" alt="Club progress on mobile"></a></td>
@@ -353,7 +390,7 @@ Account forms have optional password visibility and put errors beside the affect
     <tr><th>Desktop</th><th>Mobile</th></tr>
   </thead>
   <tbody>
-    <tr><td colspan="2"><strong>Sign in</strong> · Email and password form with a show-password control.</td></tr>
+    <tr><td colspan="2"><strong>Sign in</strong> · Remember a trusted device for 30 days or use an ordinary session with a 30-minute idle timeout.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/account-sign-in.webp"><img src="docs/demo/gallery/desktop/account-sign-in.webp" width="510" alt="Sign in on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/account-sign-in.webp"><img src="docs/demo/gallery/mobile/account-sign-in.webp" width="200" alt="Sign in on mobile"></a></td>
@@ -373,7 +410,12 @@ Account forms have optional password visibility and put errors beside the affect
       <td><a href="docs/demo/gallery/desktop/account-password-reset-form.webp"><img src="docs/demo/gallery/desktop/account-password-reset-form.webp" width="510" alt="Set a new password on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/account-password-reset-form.webp"><img src="docs/demo/gallery/mobile/account-password-reset-form.webp" width="200" alt="Set a new password on mobile"></a></td>
     </tr>
-    <tr><td colspan="2"><strong>Signed-in profile</strong> · Account details and player shortcuts.</td></tr>
+    <tr><td colspan="2"><strong>Sign out everywhere</strong> · Confirm before ending every session, including the current one.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/account-devices.webp"><img src="docs/demo/gallery/desktop/account-devices.webp" width="510" alt="Sign out everywhere on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/account-devices.webp"><img src="docs/demo/gallery/mobile/account-devices.webp" width="200" alt="Sign out everywhere on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>Signed-in profile</strong> · Account details, password changes and per-device sign-out.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/account-profile.webp"><img src="docs/demo/gallery/desktop/account-profile.webp" width="510" alt="Signed-in profile on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/account-profile.webp"><img src="docs/demo/gallery/mobile/account-profile.webp" width="200" alt="Signed-in profile on mobile"></a></td>
@@ -414,6 +456,11 @@ Manage the active season, check import health, and publish rounds from a dedicat
     <tr>
       <td><a href="docs/demo/gallery/desktop/admin-sign-in.webp"><img src="docs/demo/gallery/desktop/admin-sign-in.webp" width="510" alt="Admin sign in on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/admin-sign-in.webp"><img src="docs/demo/gallery/mobile/admin-sign-in.webp" width="200" alt="Admin sign in on mobile"></a></td>
+    </tr>
+    <tr><td colspan="2"><strong>API-Football coverage</strong> · Inspect the request budget and missing match reports before starting a backfill.</td></tr>
+    <tr>
+      <td><a href="docs/demo/gallery/desktop/admin-coverage.webp"><img src="docs/demo/gallery/desktop/admin-coverage.webp" width="510" alt="API-Football coverage on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/admin-coverage.webp"><img src="docs/demo/gallery/mobile/admin-coverage.webp" width="200" alt="API-Football coverage on mobile"></a></td>
     </tr>
     <tr><td colspan="2"><strong>Active season and synchronization</strong> · Current season selection and data sync status.</td></tr>
     <tr>
@@ -479,6 +526,7 @@ The API-Football worker batches requests and stores results in PostgreSQL under 
 
 [CI](.github/workflows/ci.yml) checks the frontend, Node scripts and backend with PostgreSQL and Redis in Testcontainers. It builds both release images and exercises them through Caddy over HTTPS and WSS.
 
+- **Session recovery.** [The prediction editor tests](frontend/src/features/predictions/components/PublishedPredictionsPage.test.tsx) cover an expired CSRF token, a lost response and a different player signing in. The editor checks saved predictions before asking for another submission.
 - **Kickoff under load.** In the [matchday test](docs/operations/rehearsal.md#matchday-test), 50 players submit 16 picks each. After eight games start, the API must reject 400 late edits and accept the other 400. The test compares every saved score and revision with PostgreSQL.
 - **Live corrections.** A delayed batch can update one match without advancing the season’s latest observation time. A separate [fixture revision](docs/development/season-matches-api.md#aktualizacje-wyników) tells Redis and the browser when the catalogue has changed.
 - **First visit.** [Local performance measurements](docs/development/home-performance.md) cover the guest home page, navigation requests and the cost of splitting the JavaScript bundle.
