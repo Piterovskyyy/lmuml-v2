@@ -1,128 +1,418 @@
 .game-statistics-detail {
-  margin-top: clamp(1rem, 3vw, 1.4rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1.55rem;
+  font-variant-numeric: tabular-nums;
 }
-
 .game-detail-empty {
-  margin-top: 0.85rem;
+  margin-top: 1rem;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
 }
-
-.game-detail-header {
+.prediction-heading,
+.prediction-trend-heading,
+.prediction-tile h4,
+.prediction-tile a,
+.prediction-legend,
+.prediction-legend span,
+.prediction-split dt {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  gap: 0.55rem;
+}
+.prediction-heading,
+.prediction-trend-heading {
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.65rem;
-}
-
-.game-detail-header h3 {
-  font-size: 1.05rem;
-  font-weight: 650;
-}
-
-.game-detail-switch {
-  display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
 }
-
-.game-detail-switch button {
-  min-height: 2.75rem;
-  border: 1px solid transparent;
+.prediction-heading h3 {
+  font-size: 1.23rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
-
-.game-detail-switch button[aria-pressed="true"] {
-  border: 1px solid color-mix(in srgb, var(--primary) 37%, var(--border));
-  color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+.prediction-insight-grid,
+.prediction-season-grid {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-
-.game-detail-chart {
-  --game-column-round: 6.25rem;
-  --game-column-value: 5rem;
-  --game-column-gap: 0.8rem;
+.prediction-season-grid {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.prediction-tile:only-child {
+  grid-column: 1/-1;
+}
+.prediction-tile {
   min-width: 0;
-  padding: clamp(0.65rem, 2vw, 1.15rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.92rem;
+  padding: clamp(0.85rem, 1.4vw, 1.25rem);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--glass-start) 38%, var(--surface-locked)),
+    var(--surface-locked) 70%
+  );
+  border: 1px solid var(--border-strong);
+  border-radius: 1rem;
+}
+.prediction-tile h4 {
+  font-size: 1.07rem;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+.prediction-tile h4 svg {
+  color: var(--primary);
+  width: 1.28rem;
+  flex: none;
+}
+.prediction-tile p,
+.prediction-tile small,
+.prediction-tile dt,
+.prediction-legend {
+  color: var(--muted-foreground);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+.prediction-tile p:last-child {
+  margin-top: auto;
+}
+.prediction-mode {
+  display: flex;
+  gap: 0.18rem;
+  padding: 0.2rem;
+  border-radius: 0.8rem;
+  background: var(--surface-locked);
   border: 1px solid var(--border);
-  border-radius: 0.85rem;
-  background: color-mix(in srgb, var(--card) 72%, var(--background));
 }
-
-.game-detail-scale {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 calc(var(--game-column-value) + var(--game-column-gap)) 0.2rem
-    calc(var(--game-column-round) + var(--game-column-gap));
+.prediction-mode button {
+  flex: 1;
+  min-height: 2.75rem;
+  line-height: 1.25;
+  padding: 0.35rem 0.7rem;
+  white-space: nowrap;
+  font-size: 0.86rem;
   color: var(--muted-foreground);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  border-radius: 0.62rem;
 }
-
-.game-detail-bars {
-  display: grid;
-  gap: 0.1rem;
-}
-
-.game-detail-bars li {
-  display: grid;
-  grid-template-columns: var(--game-column-round) minmax(0, 1fr) var(--game-column-value);
-  align-items: center;
-  column-gap: var(--game-column-gap);
-  min-height: 2.2rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.game-detail-round,
-.game-detail-value {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 0.875rem;
-  line-height: 1.35;
-}
-
-.game-detail-value {
-  justify-self: end;
+.prediction-mode button[aria-pressed="true"] {
   color: var(--primary);
-  font-variant-numeric: tabular-nums;
+  background: var(--glass-start);
 }
-
-.game-detail-track {
-  height: 0.6rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--surface-tint);
+.prediction-mode button:hover {
+  color: var(--foreground);
 }
-
-.game-detail-track > span {
+.prediction-split {
+  display: grid;
+  gap: 1.35rem;
+  margin: auto 0;
+}
+.prediction-ring {
+  width: min(10rem, 78%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 2.3rem color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.prediction-ring > div {
+  background: var(--surface-locked);
+  width: 80%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+}
+.prediction-ring strong {
+  font-size: 1.66rem;
+  letter-spacing: -0.04em;
+}
+.prediction-split dl,
+.prediction-rates {
+  display: grid;
+  gap: 0.8rem;
+}
+.prediction-split dl > div,
+.prediction-rates > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem 0.55rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.prediction-split dd,
+.prediction-rates dd {
+  font-size: 0.87rem;
+  color: var(--muted-foreground);
+}
+.prediction-split dd strong,
+.prediction-rates b,
+.prediction-rates dt {
+  color: var(--foreground);
+}
+.prediction-split dt:before,
+.prediction-legend span:before {
+  content: "";
+  width: 0.63rem;
+  height: 0.63rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.prediction-split [data-kind="outcome"] dt:before,
+.prediction-legend span + span:before {
+  background: var(--sheen-end);
+}
+.prediction-split [data-kind="miss"] dt:before {
+  background: var(--muted-foreground);
+}
+.prediction-rates {
+  gap: 1.1rem;
+  margin-block: auto;
+}
+.prediction-rates > div {
+  position: relative;
+  padding-bottom: 0.8rem;
+}
+.prediction-rates dd {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+}
+.prediction-rates b {
+  min-width: 3.3rem;
+  text-align: right;
+  font-size: 0.96rem;
+}
+.prediction-meter {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.42rem;
+  background: var(--border-strong);
+  border-radius: 1rem;
+}
+.prediction-meter i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--feature-glow), var(--primary));
-  transition: width 180ms ease-out;
+  background: linear-gradient(90deg, var(--effect-middle), var(--primary));
 }
-
-.game-detail-highlight {
-  margin-top: 0.8rem;
+.prediction-tile table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0.18rem;
+  text-align: center;
+  table-layout: fixed;
+  font-size: 0.87rem;
+}
+.prediction-tile th {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
   color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  line-height: 1.5;
+}
+.prediction-tile th:first-child {
+  text-align: left;
+}
+.prediction-tile td {
+  border-radius: 0.5rem;
+  padding-block: 0.56rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.prediction-matrix {
+  margin-block: auto;
 }
 
-.game-detail-highlight strong {
-  color: var(--foreground);
+.prediction-distance,
+.prediction-averages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.38rem;
 }
-
-@media (max-width: 480px) {
-  .game-detail-chart {
-    --game-column-round: 4.5rem;
-    --game-column-value: 3.6rem;
-    --game-column-gap: 0.4rem;
+.prediction-distance > div {
+  display: grid;
+  gap: 0.26rem;
+  text-align: center;
+  font-size: 0.84rem;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+}
+.prediction-distance > div > div {
+  height: 5rem;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.prediction-distance i {
+  width: min(65%, 2.8rem);
+  border-radius: 0.4rem 0.4rem 0.1rem 0.1rem;
+  background: linear-gradient(0deg, var(--effect-middle), var(--primary));
+}
+.prediction-distance > div:nth-child(n + 3) i {
+  background: linear-gradient(0deg, var(--effect-middle), var(--sheen-end));
+}
+.prediction-distance small {
+  font-size: 0.76rem;
+}
+.prediction-averages {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: auto;
+}
+.prediction-averages > div {
+  padding: 0.62rem;
+  background: var(--surface-tint);
+  border-radius: 0.65rem;
+}
+.prediction-averages dd {
+  font-size: 1.18rem;
+  font-weight: 700;
+  margin-top: 0.24rem;
+}
+.prediction-trend-heading .field-select {
+  width: min(100%, 15rem);
+}
+.prediction-legend {
+  gap: 1rem;
+}
+.prediction-trend-plot {
+  position: relative;
+  height: 13rem;
+  min-width: 0;
+}
+.prediction-tile summary,
+.personal-breakdown summary,
+.prediction-tile a {
+  cursor: pointer;
+  color: var(--primary);
+  font-size: 0.91rem;
+  line-height: 1.4;
+  font-weight: 600;
+  padding-block: 0.75rem;
+}
+.prediction-tile a {
+  margin-top: auto;
+}
+.prediction-leaders {
+  display: grid;
+  gap: 0.2rem;
+}
+.prediction-leaders li {
+  display: grid;
+  align-items: center;
+  gap: 0.6rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 3.15rem;
+  font-size: 0.92rem;
+  border-bottom: 1px solid var(--border);
+}
+.prediction-leaders li > span {
+  display: grid;
+  place-items: center;
+  min-width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 50%;
+  background: var(--surface-tint);
+  font-weight: 700;
+}
+.prediction-leaders li[data-first="true"] > span {
+  background: var(--warning);
+  color: var(--primary-foreground);
+}
+.prediction-leaders strong {
+  overflow-wrap: anywhere;
+}
+.prediction-leaders b {
+  color: var(--primary);
+}
+@media (max-width: 70rem) {
+  .prediction-insight-grid,
+  .prediction-season-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .prediction-insight-grid > .prediction-tile:first-child {
+    grid-column: 1/-1;
+  }
+  .prediction-split {
+    grid-template-columns: 1fr 2fr;
+    align-items: center;
+  }
+}
+@media (max-width: 48rem) {
+  .prediction-insight-grid,
+  .prediction-season-grid,
+  .prediction-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .prediction-split {
+    gap: 1rem;
+  }
+  .prediction-tile,
+  .prediction-rates {
+    gap: 0.8rem;
+  }
+  .prediction-mode,
+  .prediction-trend-heading .field-select {
+    width: 100%;
+  }
+  .prediction-mode button {
+    padding-inline: 0.25rem;
+    white-space: normal;
+  }
+  .prediction-distance > div {
+    font-size: 0.79rem;
+  }
+  .prediction-matrix th {
+    font-size: 0.74rem;
+  }
+}
+@media (max-width: 23rem) {
+  .prediction-distance {
+    gap: 0.18rem;
+  }
+  .prediction-distance > div,
+  .prediction-distance small {
+    font-size: 0.7rem;
   }
 
-  .game-detail-round,
-  .game-detail-value {
-    font-size: 0.8125rem;
+  .prediction-trend-heading .field-select {
+    padding-inline: 0.4rem;
+    font-size: 0.86rem;
+  }
+  .prediction-tile {
+    padding: 0.65rem;
+  }
+  .prediction-matrix th {
+    font-size: 0.69rem;
+  }
+}
+
+.prediction-distance span {
+  font-weight: 700;
+}
+.prediction-tile:has(.prediction-distance) {
+  gap: 0.7rem;
+}
+.prediction-mode button {
+  min-width: 0;
+}
+.prediction-trend-heading .field-select {
+  min-width: 0;
+}
+.prediction-tile h4,
+.prediction-averages dt,
+.prediction-mode button {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 23rem) {
+  .prediction-mode button {
+    font-size: 0.77rem;
+    padding-inline: 0.1rem;
+  }
+  .prediction-averages dt {
+    font-size: 0.76rem;
   }
 }

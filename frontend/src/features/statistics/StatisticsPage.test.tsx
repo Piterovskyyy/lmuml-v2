@@ -297,3 +297,54 @@ it("updates both statistics from one season subscription and preserves data duri
   expect(await personal.findByRole("link", { name: "Zaloguj się" })).toBeInTheDocument();
   expect(personal.queryByText("7")).toBeNull();
 });
+
+it("switches the breakdown between player and group without requesting other players' predictions", async () => {
+  const analysis = {
+    choices: [
+      { outcome: "HOME", homeWins: 2, draws: 0, awayWins: 1 },
+      { outcome: "DRAW", homeWins: 1, draws: 1, awayWins: 1 },
+      { outcome: "AWAY", homeWins: 0, draws: 0, awayWins: 0 },
+    ],
+    predictedGoals: 13,
+    actualGoals: 11,
+    oneGoalOff: 1,
+    twoGoalsOff: 1,
+  };
+  const fetchData = vi.fn(async (path: string) => {
+    if (path === sessionPath) return Response.json(playerSession);
+    if (path === playerPath)
+      return Response.json({
+        seasonName: game.seasonName,
+        totals: playerTotals,
+        rounds: [],
+        analysis,
+      });
+    if (path === gamePath)
+      return Response.json({
+        ...game,
+        ...playerTotals,
+        correctOutcomes: 4,
+        analysis: {
+          ...analysis,
+          choices: [
+            { ...analysis.choices[0], homeWins: 3, awayWins: 0 },
+            ...analysis.choices.slice(1),
+          ],
+        },
+      });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetchData);
+  window.history.replaceState(null, "", "#statystyki?view=predictions");
+  render(<StatisticsPage seasonCode={seasonCode} />);
+  const panel = within(screen.getByRole("region", { name: "Gra w liczbach" }));
+  const toggle = await panel.findByRole("button", { name: "Moje typy" });
+  expect(panel.getByText("3 z 3")).toBeVisible();
+  const before = fetchData.mock.calls.length;
+  fireEvent.click(toggle);
+  expect(panel.getByText("2 z 3")).toBeVisible();
+  fireEvent.click(panel.getByRole("button", { name: "Typ a wynik" }));
+  const matrix = panel.getByRole("table", { name: "Typowane i rzeczywiste rozstrzygnięcia" });
+  expect(within(matrix).getAllByText("—")).toHaveLength(3);
+  expect(fetchData.mock.calls).toHaveLength(before);
+});
