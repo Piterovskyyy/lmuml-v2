@@ -253,6 +253,7 @@ it("keeps the previous scores visible while a results update refreshes both over
   fetchHome.mockImplementation(async (path) => {
     if (path === gamePath) return pendingGame;
     if (path === rankingPath) return pendingRanking;
+    if (path === roundsPath) return Response.json(rounds);
     if (path === recapPath) return Response.json({ recap: null });
     throw new Error(`Unexpected request: ${path}`);
   });
@@ -273,6 +274,7 @@ it("keeps the previous scores visible while a results update refreshes both over
   fetchHome.mockImplementation(async (path) => {
     if (path === gamePath) return gameResponse({ ...publicLeader, points: 24 });
     if (path === rankingPath) return rankingResponse([{ ...personalEntry, points: 35 }]);
+    if (path === roundsPath) return Response.json(rounds);
     if (path === recapPath) return Response.json({ recap: null });
     throw new Error(`Unexpected request: ${path}`);
   });
@@ -282,5 +284,5 @@ it("keeps the previous scores visible while a results update refreshes both over
   expect(screen.queryByText(/Nie udało się odświeżyć Twoich statystyk/)).not.toBeInTheDocument();
   const paths = fetchHome.mock.calls.map(([path]) => path);
   expect(paths.filter((path) => path === sessionPath)).toHaveLength(1);
-  expect(paths.filter((path) => path === roundsPath)).toHaveLength(1);
+  expect(paths.filter((path) => path === roundsPath)).toHaveLength(3);
 });

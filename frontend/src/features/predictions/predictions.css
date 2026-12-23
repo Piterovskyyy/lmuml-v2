@@ -184,6 +184,13 @@
   border-radius: 0.75rem;
   background: var(--popover);
 }
+@media (max-width: 640px) {
+  /* WebKit never scrolls to a control that is already on screen, even under the sticky save bar.
+     Leave room for the bar and for the score fields above the focused button. */
+  .published-prediction-form :is(a, button) {
+    scroll-margin-top: 14.5rem;
+  }
+}
 .prediction-save-copy strong {
   font-size: 0.875rem;
 }

@@ -3,8 +3,8 @@ import { playerAccountApi, type PlayerSession } from "@/features/account/api/pla
 
 type AuthenticatedSession = Extract<PlayerSession, { authenticated: true }>;
 type SessionState =
-  | { status: "checking" | "error"; previous?: AuthenticatedSession }
-  | { status: "ready"; session: PlayerSession; sessionEnded?: boolean };
+  | { status: "checking" | "error"; previous?: AuthenticatedSession; endedPlayerId?: string }
+  | { status: "ready"; session: PlayerSession; endedPlayerId?: string };
 
 function subscribeVisibility(notify: () => void) {
   document.addEventListener("visibilitychange", notify);
@@ -35,7 +35,11 @@ export function usePredictionSession(active: boolean) {
 
   useLayoutEffect(() => {
     // Keep drafts in memory while leaving the page, but hide previous account data until verified.
-    setState((previous) => ({ status: "checking", previous: knownPlayer(previous) }));
+    setState((previous) => ({
+      status: "checking",
+      previous: knownPlayer(previous),
+      endedPlayerId: previous.endedPlayerId,
+    }));
     if (!enabled) return;
 
     const controller = new AbortController();
@@ -46,13 +50,19 @@ export function usePredictionSession(active: boolean) {
           setState((previous) => ({
             status: "ready",
             session,
-            sessionEnded: !session.authenticated && Boolean(knownPlayer(previous)),
+            endedPlayerId: session.authenticated
+              ? undefined
+              : (knownPlayer(previous)?.player.id ?? previous.endedPlayerId),
           }));
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setState((previous) => ({ status: "error", previous: knownPlayer(previous) }));
+          setState((previous) => ({
+            status: "error",
+            previous: knownPlayer(previous),
+            endedPlayerId: previous.endedPlayerId,
+          }));
         }
       });
     return () => controller.abort();

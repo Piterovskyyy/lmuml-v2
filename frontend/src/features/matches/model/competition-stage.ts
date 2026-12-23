@@ -41,6 +41,11 @@ export function isLeagueMatch(match: FootballMatch): boolean {
   return tournamentStage(match.tournamentRound) === TournamentStage.League;
 }
 
+export function isKnockoutMatch(match: FootballMatch): boolean {
+  const stage = tournamentStage(match.tournamentRound);
+  return stage !== null && stage !== TournamentStage.League;
+}
+
 export function isResolvedMatch(match: FootballMatch): boolean {
   const { state } = match.status;
   return state === MatchState.Finished || state === MatchState.Awarded;
@@ -53,10 +58,7 @@ export function leaguePhaseComplete(matches: readonly FootballMatch[]): boolean 
 
 export function competitionPhase(matches: readonly FootballMatch[]): CompetitionPhase {
   const league = matches.some(isLeagueMatch);
-  const knockout = matches.filter((match) => {
-    const stage = tournamentStage(match.tournamentRound);
-    return stage !== null && stage !== TournamentStage.League;
-  });
+  const knockout = matches.filter(isKnockoutMatch);
   const startedKnockout = knockout.some((match) => {
     const { state } = match.status;
     return (

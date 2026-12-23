@@ -76,6 +76,41 @@ async function request(roundId: string, options: RequestInit, endpoint?: string,
   return response.json();
 }
 
+export enum PredictionChangeAction {
+  Initial = "INITIAL",
+  Saved = "SAVED",
+  Changed = "CHANGED",
+  Withdrawn = "WITHDRAWN",
+}
+
+const predictionChanges = z.array(
+  z.object({
+    action: z.enum(PredictionChangeAction),
+    recordedAt: z.iso.datetime({ offset: true }).nullish(),
+    homeName: z.string().min(1),
+    awayName: z.string().min(1),
+    homeGoals: z.int().min(0).max(99),
+    awayGoals: z.int().min(0).max(99),
+  }),
+);
+export type PredictionChange = z.infer<typeof predictionChanges>[number];
+
+export async function fetchPredictionChanges(
+  roundId: string,
+  playerId: string,
+  signal: AbortSignal,
+) {
+  const payload = await request(
+    roundId,
+    {
+      headers: { Accept: "application/json", "X-Expected-Player": playerId },
+      signal,
+    },
+    "history",
+  );
+  return predictionChanges.parse(payload);
+}
+
 export async function fetchPlayerPredictions(
   roundId: string,
   playerId: string,

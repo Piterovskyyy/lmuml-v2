@@ -1,13 +1,25 @@
 import { AppPage, predictionSignInHref, roundHash } from "@/lib/player-routes";
 import { commonCopy } from "@/lib/common-copy";
-import { lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ArrowRight, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
-import { PORTFOLIO_SEASON_CODE } from "@/features/matches/model/season-selection";
+import { PORTFOLIO_SEASON_CODE, PRACTICE_HREF } from "@/features/matches/model/season-selection";
 import type { PublishedRounds } from "@/features/predictions/api/published-rounds";
+import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
 import type { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
+import { PredictionInterruption } from "@/features/predictions/components/PredictionInterruption";
+import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { DeferredContent } from "@/components/DeferredContent";
 import {
   EMPTY_PREDICTION_ROUNDS,
@@ -44,11 +56,13 @@ const kickoffFormat = new Intl.DateTimeFormat("pl-PL", {
 export function HomeRoundPredictions({
   seasonCode,
   session,
+  resultsRevision = 0,
 }: {
+  resultsRevision?: number;
   seasonCode: string;
   session: ReturnType<typeof usePredictionSession>;
 }) {
-  const { data, loading, failed, reload } = usePublishedRounds(seasonCode);
+  const { data, loading, failed, reload } = usePublishedRounds(seasonCode, resultsRevision);
   const { next } = useOpenPredictionRound(data?.rounds ?? EMPTY_PREDICTION_ROUNDS);
   const round = next?.round;
   const { state, player, refresh } = session;
@@ -62,7 +76,8 @@ export function HomeRoundPredictions({
   const [progress, setProgress] = useState<{
     playerId: string;
     roundId: string;
-    count: number | null;
+    missing: number | null;
+    unsaved: number;
   }>();
   const refreshedRound = data?.rounds.find(({ id }) => id === openedRound?.id);
   const editorRound = useMemo(() => {
@@ -74,16 +89,27 @@ export function HomeRoundPredictions({
       matches: refreshedRound.matches.filter(({ id }) => openedMatches.has(id)),
     };
   }, [openedRound, refreshedRound, round]);
+  // HomeCompetitionPreview already drives matchday polling and the shared results revision.
+  const refreshOnReturn = useEffectEvent(reload);
+  useEffect(() => {
+    function resume() {
+      if (!document.hidden) refreshOnReturn();
+    }
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, []);
   const playerId = player?.player.id;
   const expanded = Boolean(openedRound && playerId);
   const editorActive = Boolean(editorRound && playerId && state.status === "ready");
-  const missingCount =
+  const roundProgress =
     progress && progress.playerId === playerId && progress.roundId === round?.id
-      ? progress.count
-      : null;
+      ? progress
+      : undefined;
+  const missingCount = roundProgress?.missing ?? null;
+  const unsavedCount = roundProgress?.unsaved ?? 0;
   const changeProgress = useCallback(
-    (roundId: string, count: number | null) => {
-      if (playerId) setProgress({ playerId, roundId, count });
+    (roundId: string, missing: number | null, unsaved: number) => {
+      if (playerId) setProgress({ playerId, roundId, missing, unsaved });
     },
     [playerId],
   );
@@ -104,7 +130,7 @@ export function HomeRoundPredictions({
   const offerPractice = seasonCode === PORTFOLIO_SEASON_CODE && !player;
   const primaryAction = offerPractice ? (
     <Button asChild>
-      <a href={`?season=${encodeURIComponent(seasonCode)}&demo=1#typy`}>
+      <a href={PRACTICE_HREF}>
         {quickPickCopy.practice} <ArrowRight aria-hidden="true" />
       </a>
     </Button>
@@ -120,9 +146,11 @@ export function HomeRoundPredictions({
         ? quickPickCopy.collapse
         : missingCount === null
           ? quickPickCopy.open
-          : missingCount === 0
-            ? "Zobacz swoje typy"
-            : `Uzupełnij typy · zostało ${missingCount}`}
+          : missingCount > 0
+            ? `Uzupełnij typy · zostało ${missingCount}`
+            : unsavedCount > 0
+              ? `Dokończ zapis · zostało ${unsavedCount}`
+              : "Zobacz swoje typy"}
       <ChevronDown aria-hidden="true" />
     </Button>
   ) : undefined;
@@ -146,6 +174,11 @@ export function HomeRoundPredictions({
                 {kickoffFormat.format(next.kickoff)}
               </time>
             </p>
+            {!expanded && unsavedCount > 0 && (
+              <p>
+                Niezapisane zmiany: <strong>{unsavedCount}</strong>
+              </p>
+            )}
           </div>
         )}
         {!round && loading && <p role="status">Sprawdzam najbliższe mecze do typowania…</p>}
@@ -161,7 +194,13 @@ export function HomeRoundPredictions({
             </Button>
           </div>
         )}
-        {!round && !loading && !failed && <p>Nie ma teraz otwartych meczów do typowania.</p>}
+        {data && <IncompleteRoundsNotice rounds={data.rounds} />}
+        {!round &&
+          !loading &&
+          !failed &&
+          !data?.rounds.some((item) => item.unavailableMatchCount) && (
+            <p>Nie ma teraz otwartych meczów do typowania.</p>
+          )}
         {round && state.status === "error" && !expanded && (
           <div className="home-round-actions">
             <p role="alert">Nie udało się sprawdzić sesji gracza.</p>
@@ -216,13 +255,13 @@ export function HomeRoundPredictions({
             Typy w rundzie {editorRound.number}
           </h2>
           {state.status === "checking" && <p role="status">Sprawdzam sesję gracza…</p>}
-          {state.status === "error" && (
-            <div className="home-round-actions">
-              <p role="alert">Nie udało się sprawdzić sesji gracza.</p>
-              <Button type="button" variant="outline" onClick={refresh}>
-                {commonCopy.retry}
-              </Button>
-            </div>
+          {expanded && state.status === "error" && (
+            <PredictionInterruption
+              playerId={player.player.id}
+              roundId={editorRound.id}
+              message={predictionCopy.serverUnavailable}
+              onRetry={refresh}
+            />
           )}
           <DeferredContent fallback={<p role="status">Wczytuję typy…</p>}>
             <PlayerRoundPredictions
@@ -232,10 +271,11 @@ export function HomeRoundPredictions({
               seasonCode={seasonCode}
               active={editorActive}
               visible={expanded}
+              checkingSession={state.status === "checking"}
               csrfToken={player.csrfToken}
               refreshSession={refresh}
               refreshFixtures={reload}
-              onMissingCount={changeProgress}
+              onProgress={changeProgress}
             />
           </DeferredContent>
           <div className="home-round-editor-actions">

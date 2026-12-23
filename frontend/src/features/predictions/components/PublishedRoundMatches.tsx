@@ -43,7 +43,12 @@ export function PublishedRoundMatches({
     );
     const field = fields.find((input) => input.value === "") ?? fields[0];
     field?.focus({ preventScroll: true });
-    if (field) card?.scrollIntoView?.({ block: "center", behavior: "instant" });
+    if (field) {
+      // On short screens center the actual field, even when large text makes the card taller.
+      const target =
+        window.innerHeight < 650 ? field : (field.closest(".prediction-matchup") ?? card);
+      target?.scrollIntoView?.({ block: "center", behavior: "instant" });
+    }
     onMatchFocused?.();
   }, [day, focusRequest, onMatchFocused, selectDay, targetDay]);
 

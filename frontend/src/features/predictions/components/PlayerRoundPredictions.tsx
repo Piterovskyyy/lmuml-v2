@@ -2,9 +2,10 @@ import { ArrowDown, Check, ChevronRight, ListFilter } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
-import type { ScorePair } from "@/features/matches/api/season-matches";
+import type { FootballMatch, ScorePair } from "@/features/matches/api/season-matches";
 import { MatchDetailsDialog } from "@/features/matches/components/MatchDetailsDialog";
 import { teamFormLegend } from "@/features/matches/components/TeamFormResults";
+import { isKnockoutMatch } from "@/features/matches/model/competition-stage";
 import {
   primaryScore,
   primaryScoreLabel,
@@ -13,7 +14,8 @@ import {
 import { MatchState } from "@/features/matches/model/match-status";
 import { roundLabel } from "@/features/matches/model/round-label";
 import { commonCopy } from "@/lib/common-copy";
-import { canRevealPrediction } from "../model/prediction-availability";
+import { cn } from "@/lib/utils";
+import { canRevealPrediction, isExcludedFromScoring } from "../model/prediction-availability";
 import { formatPredictionFeedback, predictionCopy } from "../model/prediction-copy";
 import { PredictionWriteStatus } from "../model/prediction-status";
 import type { PublishedRounds } from "../api/published-rounds";
@@ -25,6 +27,7 @@ import {
 } from "../model/use-round-predictions";
 import { draftChanged, scoreFromDraft } from "../model/prediction-score";
 import { PredictionCard } from "./PredictionCard";
+import { PredictionInterruption } from "./PredictionInterruption";
 import { ConfirmPredictionWithdrawal } from "./ConfirmPredictionWithdrawal";
 import { PublishedRoundMatches } from "./PublishedRoundMatches";
 import "../predictions.css";
@@ -33,7 +36,16 @@ function completeScore({ home, away }: ScorePair) {
   return home === null || away === null ? null : { home, away };
 }
 
-function closedMatchHint(state: MatchState, hasDraft: boolean) {
+function closedMatchHint(match: FootballMatch, hasDraft: boolean, now: number) {
+  const state = match.status.state;
+  if (state === MatchState.Awarded) return predictionCopy.awarded;
+  if (
+    match.predictionsLocked &&
+    (state === MatchState.Postponed ||
+      (state === MatchState.Scheduled && match.kickoffAt && Date.parse(match.kickoffAt) > now))
+  ) {
+    return hasDraft ? predictionCopy.alreadyRevealedDraft : predictionCopy.alreadyRevealed;
+  }
   if (state === MatchState.Postponed) {
     return hasDraft ? predictionCopy.postponedDraft : predictionCopy.postponed;
   }
@@ -48,10 +60,11 @@ export function PlayerRoundPredictions({
   seasonCode,
   active,
   visible = true,
+  checkingSession = false,
   csrfToken,
   refreshSession,
   refreshFixtures,
-  onMissingCount,
+  onProgress,
   onEdit,
 }: {
   playerId: string;
@@ -59,15 +72,20 @@ export function PlayerRoundPredictions({
   seasonCode?: string;
   active: boolean;
   visible?: boolean;
+  checkingSession?: boolean;
   csrfToken: string;
   refreshSession: () => void;
   refreshFixtures: () => void;
-  onMissingCount?: (roundId: string, count: number | null) => void;
+  onProgress?: (roundId: string, missing: number | null, unsaved: number) => void;
   onEdit?: () => void;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [missingRoundId, setMissingRoundId] = useState<string | null>(null);
-  const [focusMatch, setFocusMatch] = useState<{ roundId: string; matchId: string }>();
+  const [focusMatch, setFocusMatch] = useState<{
+    roundId: string;
+    matchId: string;
+    halfFilled: boolean;
+  }>();
   const lastJump = useRef<typeof focusMatch>(undefined);
   const {
     editor,
@@ -76,6 +94,8 @@ export function PlayerRoundPredictions({
     updateDraft,
     confirmDraft,
     resetDrafts,
+    draftSnapshot,
+    temporary,
     save,
     withdraw,
     withdrawMany,
@@ -91,23 +111,38 @@ export function PlayerRoundPredictions({
   const openMatches = round.matches.filter((match) => editableMatch(editor, match, now));
   const missingMatches = openMatches.filter((match) => entry(match).saved === null);
   const missingCount = active && editor.clock && !editor.loadError ? missingMatches.length : null;
+  const changed = openMatches.filter((match) => {
+    const { draft, saved } = entry(match);
+    return draftChanged(draft, saved);
+  });
   useEffect(() => {
-    onMissingCount?.(round.id, missingCount);
-  }, [missingCount, onMissingCount, round.id]);
+    onProgress?.(round.id, missingCount, changed.length);
+  }, [changed.length, missingCount, onProgress, round.id]);
 
-  if (!active || !visible) return null;
+  if (!visible || !(active || checkingSession)) return null;
   if (!editor.clock) {
+    const interrupted = editor.outcomesCheckedAt !== null;
     return (
       <>
-        {editor.loadError ? (
+        {!active ? null : editor.loadError && interrupted ? (
+          <PredictionInterruption
+            playerId={playerId}
+            roundId={round.id}
+            message={predictionCopy.picksUnavailable}
+            onRetry={refreshSession}
+          />
+        ) : editor.loadError ? (
           <div className="published-message">
-            <p role="alert">Nie udało się pobrać Twoich typów.</p>
+            <p role="alert">{predictionCopy.picksUnavailable}</p>
             <Button type="button" variant="outline" onClick={refreshSession}>
               {commonCopy.retry}
             </Button>
           </div>
         ) : (
-          <p className="published-message" role="status">
+          <p
+            className={cn("published-message", interrupted && "prediction-interruption")}
+            role="status"
+          >
             Wczytuję Twoje typy…
           </p>
         )}
@@ -123,8 +158,9 @@ export function PlayerRoundPredictions({
   const unfinishedMatches = missingMatches.filter(
     (match) => scoreFromDraft(entry(match).draft) === null,
   );
-  const savedCount = round.matches.filter((match) => entry(match).saved !== null).length;
-  const closedWithoutPick = round.matches.length - savedCount - missingMatches.length;
+  const counted = round.matches.filter((match) => !isExcludedFromScoring(match));
+  const savedCount = counted.filter((match) => entry(match).saved !== null).length;
+  const closedWithoutPick = counted.length - savedCount - missingMatches.length;
   const showMissing = missingRoundId === round.id;
   const visibleMatches = showMissing ? missingMatches : round.matches;
   const previewSummaries = new Map(
@@ -133,10 +169,6 @@ export function PlayerRoundPredictions({
   const showsRecentMatches = (showMissing ? missingMatches : openMatches).some(({ id }) => {
     const preview = previewSummaries.get(id);
     return preview?.home.recentMatches?.length || preview?.away.recentMatches?.length;
-  });
-  const changed = openMatches.filter((match) => {
-    const { draft, saved } = entry(match);
-    return draftChanged(draft, saved);
   });
   const ready = changed.flatMap((match) => {
     const { draft, expectedRevision, needsReview } = entry(match);
@@ -163,12 +195,19 @@ export function PlayerRoundPredictions({
       previous?.roundId === round.id
         ? round.matches.findIndex((match) => match.id === previous.matchId)
         : -1;
-    const match =
-      round.matches
-        .slice(previousIndex + 1)
-        .find((candidate) => unfinishedMatches.includes(candidate)) ?? unfinishedMatches[0];
+    const previousMatch = round.matches[previousIndex];
+    // Return once to a score that got only one number after the last jump, so it is not left behind.
+    const leftHalfFilled =
+      !previous?.halfFilled &&
+      unfinishedMatches.includes(previousMatch) &&
+      changed.includes(previousMatch);
+    const match = leftHalfFilled
+      ? previousMatch
+      : (round.matches
+          .slice(previousIndex + 1)
+          .find((candidate) => unfinishedMatches.includes(candidate)) ?? unfinishedMatches[0]);
     if (!match) return;
-    const target = { roundId: round.id, matchId: match.id };
+    const target = { roundId: round.id, matchId: match.id, halfFilled: changed.includes(match) };
     lastJump.current = target;
     setFocusMatch(target);
   }
@@ -176,6 +215,9 @@ export function PlayerRoundPredictions({
   return (
     <form
       ref={form}
+      // Hide personal data until the session is confirmed, but keep the player's place in the list.
+      inert={!active}
+      style={{ visibility: active ? undefined : "hidden" }}
       className="published-prediction-form"
       aria-label="Typy w kolejce"
       tabIndex={-1}
@@ -193,13 +235,13 @@ export function PlayerRoundPredictions({
           </Button>
         </div>
       )}
-      {round.matches.length > 0 && (
+      {counted.length > 0 && (
         <div className="prediction-round-progress">
           <div aria-live="polite" aria-atomic="true">
             <p>
               {predictionCopy.savedCount}{" "}
               <strong>
-                {savedCount} z {round.matches.length}
+                {savedCount} z {counted.length}
               </strong>
             </p>
             {closedWithoutPick > 0 && (
@@ -222,7 +264,16 @@ export function PlayerRoundPredictions({
       )}
       {(openMatches.length > 0 || editor.saving || feedback) && (
         <div className="prediction-save-bar">
-          <div className="prediction-save-copy">
+          <div
+            className="prediction-save-copy"
+            data-editing={
+              changed.length > 0 &&
+              !feedback &&
+              !editor.loading &&
+              !editor.saving &&
+              !editor.withdrawing
+            }
+          >
             <p role="status">
               {editor.withdrawing
                 ? "Wycofuję typy…"
@@ -233,10 +284,26 @@ export function PlayerRoundPredictions({
                     : feedbackText ||
                       (ready.length > 0
                         ? predictionCopy.readyToSave(ready.length)
-                        : "Wpisz wynik i zapisz typy.")}
+                        : !missingMatches.length && !changed.length
+                          ? round.unavailableMatchCount
+                            ? "Typy dostępnych meczów zapisane."
+                            : "Wszystkie typy zapisane."
+                          : "Wpisz wynik i zapisz typy.")}
               {incomplete > 0 && " Uzupełnij oba pola w pozostałych typach."}
             </p>
-            {changed.length > 0 && <p>Niezapisane zmiany: {changed.length}</p>}
+            {changed.length > 0 && (
+              <p>
+                <span className={incomplete > 0 ? "prediction-unsaved-partial" : undefined}>
+                  Niezapisane zmiany: {changed.length}
+                </span>
+                {incomplete > 0 && (
+                  <span className="prediction-incomplete-hint">Uzupełnij oba pola</span>
+                )}
+              </p>
+            )}
+            {changed.length > 0 && temporary && (
+              <p role="alert">Szkic tylko w tej karcie. Zapisz typy przed jej zamknięciem.</p>
+            )}
           </div>
           {openMatches.length > 0 && (
             <div className="prediction-save-actions">
@@ -245,10 +312,7 @@ export function PlayerRoundPredictions({
                   <ArrowDown aria-hidden="true" /> Następny typ
                 </Button>
               )}
-              <Button
-                type="submit"
-                disabled={editor.saving || editor.loading || editor.loadError || ready.length === 0}
-              >
+              <Button type="submit" disabled={editor.saving || ready.length === 0}>
                 <Check aria-hidden="true" /> {predictionCopy.save}
                 {ready.length > 0 && ` (${ready.length})`}
               </Button>
@@ -256,30 +320,8 @@ export function PlayerRoundPredictions({
           )}
         </div>
       )}
-      {(changed.length > 0 || openWithdrawals.length > 0) && (
-        <div className="prediction-round-actions">
-          {changed.length > 0 && (
-            <ConfirmAction
-              label="Cofnij zmiany rundy"
-              title="Cofnąć niezapisane zmiany?"
-              description="Przywrócisz zapisane wyniki i usuniesz nowe szkice dla otwartych meczów ze wszystkich dni tej rundy."
-              busy={editor.saving || editor.loading || editor.loadError}
-              onConfirm={resetDrafts}
-              focusAfterConfirm={() => form.current}
-            />
-          )}
-          {openWithdrawals.length > 0 && (
-            <ConfirmPredictionWithdrawal
-              label="Wycofaj otwarte typy"
-              title="Wycofać zapisane typy otwartych meczów?"
-              description={`Wycofasz zapisane typy dla ${openWithdrawals.length} spotkań ze wszystkich dni tej rundy. Po rozpoczęciu meczu zapisany typ obowiązuje.`}
-              busy={editor.saving || editor.loading || editor.loadError}
-              withdrawals={openWithdrawals}
-              onWithdraw={withdrawMany}
-              focusAfterConfirm={() => form.current}
-            />
-          )}
-        </div>
+      {openMatches.some(isKnockoutMatch) && (
+        <p className="prediction-form-legend">{predictionCopy.regulationTimeOnly}</p>
       )}
       {showsRecentMatches && (
         <p className="prediction-form-legend">Ostatnie mecze · {teamFormLegend}</p>
@@ -305,7 +347,7 @@ export function PlayerRoundPredictions({
             const editable = editableMatch(editor, match, now);
             const reason = currentRejection(editor, match);
             const hasDraft = draftChanged(draft, saved);
-            const closedHint = closedMatchHint(match.status.state, hasDraft);
+            const closedHint = closedMatchHint(match, hasDraft, now);
             let rejection;
             if (reason === PredictionWriteStatus.NotInRound) {
               rejection = predictionCopy.matchUnavailable;
@@ -377,7 +419,7 @@ export function PlayerRoundPredictions({
                         {predictionCopy.confirmDraft}
                       </Button>
                     )}
-                    {editable && saved && (
+                    {active && editable && saved && (
                       <ConfirmPredictionWithdrawal
                         label="Wycofaj typ"
                         title="Wycofać typ?"
@@ -412,6 +454,32 @@ export function PlayerRoundPredictions({
             );
           }}
         />
+      )}
+      {(changed.length > 0 || openWithdrawals.length > 0) && (
+        <div className="prediction-round-actions">
+          {changed.length > 0 && (
+            <ConfirmAction
+              key={JSON.stringify(draftSnapshot)}
+              label="Cofnij zmiany rundy"
+              title="Cofnąć niezapisane zmiany?"
+              description="Przywrócisz zapisane wyniki i usuniesz nowe szkice dla otwartych meczów ze wszystkich dni tej rundy."
+              busy={editor.saving || editor.loading || editor.loadError}
+              onConfirm={resetDrafts}
+              focusAfterConfirm={() => form.current}
+            />
+          )}
+          {openWithdrawals.length > 0 && (
+            <ConfirmPredictionWithdrawal
+              label="Wycofaj otwarte typy"
+              title="Wycofać zapisane typy otwartych meczów?"
+              description={`Wycofasz zapisane typy dla ${openWithdrawals.length} spotkań ze wszystkich dni tej rundy. Po rozpoczęciu meczu zapisany typ obowiązuje.`}
+              busy={editor.saving || editor.loading || editor.loadError}
+              withdrawals={openWithdrawals}
+              onWithdraw={withdrawMany}
+              focusAfterConfirm={() => form.current}
+            />
+          )}
+        </div>
       )}
     </form>
   );

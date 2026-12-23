@@ -4,6 +4,7 @@ import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
 import { FieldSelect } from "@/components/ui/field-select";
 import { commonCopy } from "@/lib/common-copy";
+import { cn } from "@/lib/utils";
 import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
 import {
   AppPage,
@@ -25,7 +26,11 @@ import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refres
 import { useSeasonUpdates } from "@/features/matches/model/use-season-updates";
 import { usePredictionSession } from "../api/use-prediction-session";
 import { usePublishedRounds } from "../api/use-published-rounds";
+import { IncompleteRoundsNotice } from "./IncompleteRoundsNotice";
+import { PracticeNotice } from "@/features/account/components/PracticeNotice";
+import { PredictionHistoryDialog } from "./PredictionHistoryDialog";
 import { PlayerRoundPredictions } from "./PlayerRoundPredictions";
+import { KeptDraftsNote, PredictionInterruption } from "./PredictionInterruption";
 import { PublishedRoundMatches } from "./PublishedRoundMatches";
 import "../published-rounds.css";
 
@@ -49,6 +54,7 @@ export function PublishedPredictionsPage({
   const round = selectedRound ?? rounds.find(({ id }) => id === next?.round.id) ?? rounds[0];
   const { state: sessionState, player, refresh } = usePredictionSession(active && Boolean(round));
   const canShowPredictions = active && sessionState.status === "ready" && Boolean(player);
+  const checkingSession = active && sessionState.status === "checking" && Boolean(player);
   const kickoffs = useMemo(
     () => round?.matches.flatMap(({ kickoffAt }) => (kickoffAt ? [kickoffAt] : [])),
     [round],
@@ -144,6 +150,15 @@ export function PublishedPredictionsPage({
                 <h2 id="published-current-heading" className="published-round-title">
                   {round.name}
                 </h2>
+                {canShowPredictions && player && (
+                  <PredictionHistoryDialog
+                    refreshSession={refresh}
+                    key={`${player.player.id}-${round.id}`}
+                    playerId={player.player.id}
+                    roundId={round.id}
+                    roundName={round.name}
+                  />
+                )}
                 {canShowPredictions && Boolean(round.modelForecasts?.length) && (
                   <Button asChild variant="ghost" className="published-model-link">
                     <a
@@ -158,21 +173,36 @@ export function PublishedPredictionsPage({
                   </Button>
                 )}
               </div>
+              <IncompleteRoundsNotice rounds={rounds} />
               {round.awaitingFinal && (
                 <p className="published-message published-final">
                   <Clock size={18} aria-hidden="true" />
                   Mecz finałowy pojawi się w tej rundzie, gdy administrator potwierdzi spotkanie.
                 </p>
               )}
-              {!canShowPredictions && (
+              {!canShowPredictions && round.matches.length > 0 && (
                 <>
-                  {sessionState.status === "ready" && (
-                    <div className="published-sign-in">
-                      <p>
-                        {sessionState.sessionEnded
-                          ? "Sesja zakończona. Zaloguj się ponownie, aby wrócić do swoich typów."
-                          : "Zaloguj się, aby zapisywać i zmieniać swoje typy."}
-                      </p>
+                  {sessionState.status === "ready" && sessionState.session.readOnly && (
+                    <PracticeNotice />
+                  )}
+                  {sessionState.status === "ready" && !sessionState.session.readOnly && (
+                    <div
+                      className={cn(
+                        "published-sign-in",
+                        sessionState.endedPlayerId && "prediction-interruption",
+                      )}
+                    >
+                      {sessionState.endedPlayerId ? (
+                        <p role="alert">
+                          Sesja zakończona. Zaloguj się ponownie, aby wrócić do swoich typów.
+                          <KeptDraftsNote
+                            playerId={sessionState.endedPlayerId}
+                            roundId={round.id}
+                          />
+                        </p>
+                      ) : (
+                        <p>Zaloguj się, aby zapisywać i zmieniać swoje typy.</p>
+                      )}
                       <Button asChild>
                         <a href={predictionSignInHref(round.id)}>
                           <UserRound aria-hidden="true" /> {predictionCopy.signIn}
@@ -181,11 +211,22 @@ export function PublishedPredictionsPage({
                     </div>
                   )}
                   {sessionState.status === "checking" && (
-                    <p className="published-message" role="status">
+                    <p
+                      className={cn("published-message", player && "prediction-interruption")}
+                      role="status"
+                    >
                       Sprawdzam sesję gracza…
                     </p>
                   )}
-                  {sessionState.status === "error" && (
+                  {sessionState.status === "error" && player && (
+                    <PredictionInterruption
+                      playerId={player.player.id}
+                      roundId={round.id}
+                      message={predictionCopy.serverUnavailable}
+                      onRetry={refresh}
+                    />
+                  )}
+                  {sessionState.status === "error" && !player && (
                     <div className="published-message">
                       <p role="alert">Nie udało się sprawdzić sesji gracza.</p>
                       <Button type="button" variant="outline" onClick={refresh}>
@@ -193,20 +234,23 @@ export function PublishedPredictionsPage({
                       </Button>
                     </div>
                   )}
-                  <PublishedRoundMatches
-                    key={round.id}
-                    matches={round.matches}
-                    seasonCode={seasonCode}
-                  />
+                  {!checkingSession && (
+                    <PublishedRoundMatches
+                      key={round.id}
+                      matches={round.matches}
+                      seasonCode={seasonCode}
+                    />
+                  )}
                 </>
               )}
-              {player && (
+              {player && round.matches.length > 0 && (
                 <PlayerRoundPredictions
                   key={player.player.id}
                   playerId={player.player.id}
                   round={round}
                   seasonCode={seasonCode}
                   active={canShowPredictions}
+                  checkingSession={checkingSession}
                   csrfToken={player.csrfToken}
                   refreshSession={refresh}
                   refreshFixtures={reload}

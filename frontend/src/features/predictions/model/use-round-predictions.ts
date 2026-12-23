@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HttpStatus } from "@/lib/http-status";
+import { HttpStatus, isAccessDeniedStatus } from "@/lib/http-status";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { MatchState } from "@/features/matches/model/match-status";
@@ -63,7 +63,7 @@ const emptyEditor: RoundEditor = {
 };
 
 function sessionRejected(error: unknown) {
-  return error instanceof PlayerAccountError && (error.status === 401 || error.status === 403);
+  return error instanceof PlayerAccountError && isAccessDeniedStatus(error.status);
 }
 
 function requiresFixtureRefresh(status: PredictionWriteStatus) {
@@ -159,6 +159,16 @@ export function useRoundPredictions(
   const sessionRetry = useRef<string | null>(null);
   const draftStore = useRoundDrafts(playerId, roundId);
   const { drafts, read: readDrafts, update: updateDrafts } = draftStore;
+  const { savedKey } = draftStore;
+  useEffect(() => {
+    if (!active) return;
+    function savedElsewhere(event: StorageEvent) {
+      if (event.key === savedKey && event.newValue !== null)
+        setReadRequest((previous) => previous + 1);
+    }
+    window.addEventListener("storage", savedElsewhere);
+    return () => window.removeEventListener("storage", savedElsewhere);
+  }, [active, savedKey]);
   const otherEditorWriting = draftStore.writing && !pendingWrites.current.has(roundId);
   const currentEditor = editors[roundId] ?? emptyEditor;
   const editor = otherEditorWriting ? { ...currentEditor, saving: true } : currentEditor;
@@ -323,9 +333,7 @@ export function useRoundPredictions(
   }
 
   function beginWrite(withdrawing: string | null = null) {
-    if (!active || editor.loading || editor.loadError || pendingWrites.current.has(roundId)) {
-      return false;
-    }
+    if (!active || !editor.clock || pendingWrites.current.has(roundId)) return false;
     pendingWrites.current.add(roundId);
     if (!draftStore.beginWrite()) {
       pendingWrites.current.delete(roundId);
@@ -342,6 +350,7 @@ export function useRoundPredictions(
     if (!active || !editor.clock || draftStore.isWriting() || editor.loading || editor.loadError) {
       return;
     }
+    if (readDrafts() !== drafts) return;
     const currentTime = serverTimeAt(editor.clock);
     updateDrafts((current) => {
       const next = { ...current };
@@ -382,6 +391,7 @@ export function useRoundPredictions(
   }
 
   async function save(predictions: SubmittedPrediction[]) {
+    // The server checks the revision and deadline, so a refresh in progress need not delay a save.
     if (!predictions.length || !beginWrite()) return;
     try {
       const result = await savePlayerPredictions(roundId, csrfToken, predictions);
@@ -454,7 +464,10 @@ export function useRoundPredictions(
       if (result.rejected.some(({ reason }) => requiresFixtureRefresh(reason))) {
         refreshFixtures();
       }
-      if (conflicts > 0) setReadRequest((previous) => previous + 1);
+      // This write also discards the answer to a refresh that was still in progress.
+      if (conflicts > 0 || editor.loading || editor.loadError) {
+        setReadRequest((previous) => previous + 1);
+      }
     } catch (error) {
       refreshAfterUnknownWrite(error, { kind: "check-save", predictions });
     } finally {
@@ -465,7 +478,7 @@ export function useRoundPredictions(
 
   async function submitWithdrawal(selected: PredictionWithdrawal[], batch: boolean) {
     const first = selected[0];
-    if (!first || !beginWrite(first.matchId)) return;
+    if (!first || editor.loading || editor.loadError || !beginWrite(first.matchId)) return;
     try {
       const matchById = new Map(matches.map((match) => [match.id, match]));
       const expectedRevisions = new Map(
@@ -581,6 +594,8 @@ export function useRoundPredictions(
     updateDraft,
     confirmDraft,
     resetDrafts,
+    draftSnapshot: drafts,
+    temporary: draftStore.temporary,
     save,
     withdraw: (selected: PredictionWithdrawal[]) => submitWithdrawal(selected, false),
     withdrawMany: (selected: PredictionWithdrawal[]) => submitWithdrawal(selected, true),

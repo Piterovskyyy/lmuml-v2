@@ -234,7 +234,7 @@
     height: 1.75rem;
   }
 
-  .header-content .brand-tagline {
+  .header-content .brand > span {
     display: none;
   }
 
@@ -243,8 +243,8 @@
   }
 
   .header-actions > .ui-button {
-    padding-inline: 0.55rem;
-    font-size: 0.8125rem;
+    padding-inline: min(0.55rem, 3vw);
+    font-size: min(0.8125rem, 5vw);
   }
 
   .header-actions > .ui-button > svg {
@@ -252,9 +252,25 @@
   }
 }
 
-@media (max-width: 340px) {
+/* Keep all destinations visible with large system text and a narrow viewport. */
+@media (max-width: 540px) {
+  .app-navigation {
+    inset-inline: min(0.5rem, 8px);
+    grid-template-columns: 0.86fr 1fr 1.18fr 1fr;
+    padding: min(0.4rem, 7px) min(0.25rem, 4px);
+  }
+
   .app-navigation .nav-link {
-    font-size: 0.75rem;
+    padding: min(0.45rem, 8px) 1px;
+    min-height: min(3.5rem, 68px);
+    font-size: min(0.8125rem, 4.1vw);
+    line-height: 1.2;
+    gap: min(0.3rem, 5px);
+  }
+
+  .app-navigation .nav-link > svg {
+    width: min(1.25rem, 24px);
+    height: min(1.25rem, 24px);
   }
 }
 
