@@ -539,7 +539,7 @@ describe("MatchBrowser", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nadchodzące" }));
     fireEvent.change(search, { target: { value: "POLNOC" } });
     expect(screen.getAllByRole("article")).toHaveLength(1);
-    expect(screen.getByText("2 mecze po filtrowaniu")).toBeInTheDocument();
+    expect(screen.getByText("1 mecz po filtrowaniu")).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "FC Północ 2 — Goście 2" })).toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: "nieistniejąca drużyna" } });
@@ -581,6 +581,7 @@ describe("MatchBrowser", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Nadchodzące" }));
     expect(screen.getAllByRole("article")).toHaveLength(2);
+    expect(screen.getByText("2 mecze po filtrowaniu")).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "FC Północ 2 — Goście 2" })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "FC Północ 3 — Goście 3" })).toBeInTheDocument();
 
