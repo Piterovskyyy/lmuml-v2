@@ -1,11 +1,15 @@
 package pl.lmuml.football.apifootball;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import javax.sql.DataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import pl.lmuml.football.seasons.ManualSeasonSyncStore;
@@ -14,6 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** One budgeted call per job. Results and prediction settlements are never rewritten. */
 final class FixtureBackfill {
+    private static final Logger LOG = LoggerFactory.getLogger(FixtureBackfill.class);
+
     private final JdbcClient jdbc;
     private final ApiFootballFixtureDetailsImporter importer;
 
@@ -40,33 +46,46 @@ final class FixtureBackfill {
         fetch(candidates, job.leagueId(), job.season(), client, json, write -> queue.completeImport(job, write));
     }
 
-    ApiFootballResponse.Quota fetch(List<Candidate> candidates, long leagueId, int year, ApiFootballClient client,
+    record BatchResult(ApiFootballResponse.Quota quota, int skipped) {}
+
+    BatchResult fetch(List<Candidate> candidates, long leagueId, int year, ApiFootballClient client,
                                     JsonMapper json, Consumer<Runnable> commit) {
         var ids = candidates.stream().map(Candidate::id).toList();
         var captured = Instant.now();
         var payload = ids.size() == 1 ? client.fetchFixtureDetails(ids.getFirst()) : client.fetchFixtureDetails(ids);
         var root = json.readTree(payload.json());
-        var samples = ids.size() == 1
-                ? List.of(ApiFootballFixtureDetailsSample.decode(ids.getFirst(), captured, root, json))
-                : ApiFootballFixtureDetailsSample.decodeBatch(ids, captured, root, json);
-        if (samples.size() != ids.size()) throw new IllegalArgumentException("Incomplete fixture response.");
-        for (var fixture : root.path("response")) {
+        var response = ApiFootballFixturePayload.fixtureResponse(ids, root);
+        var requested = candidates.stream().collect(java.util.stream.Collectors.toMap(Candidate::id, row -> row));
+        var returned = new HashSet<Long>();
+        var samples = new ArrayList<ApiFootballFixtureDetailsSample>();
+        for (var fixture : response) {
+            long id = fixture.path("fixture").path("id").asLong();
             var league = fixture.path("league");
-            if (league.path("id").asLong() != leagueId || league.path("season").asInt() != year
+            if (!requested.containsKey(id) || !returned.add(id)
+                    || league.path("id").asLong() != leagueId || league.path("season").asInt() != year
                     || !List.of("FT", "PEN", "AET").contains(fixture.path("fixture").path("status").path("short").asString())) {
                 throw new IllegalArgumentException("Expected a finished fixture from the requested season.");
             }
+            try {
+                var sample = ApiFootballFixtureDetailsSample.decodeFixture(id, captured, fixture, json);
+                importer.requireCatalogTeams(sample);
+                samples.add(requested.get(id).missing(sample));
+            } catch (IllegalArgumentException unusable) {
+                // One unusable report must not hold back its batch. The attempt below postpones it for a day.
+                LOG.warn("Skipped unusable API-Football details for fixture {}", id);
+                client.recordImportError("details");
+            }
         }
-        var requested = candidates.stream().collect(java.util.stream.Collectors.toMap(Candidate::id, row -> row));
+        if (returned.size() != ids.size()) throw new IllegalArgumentException("Incomplete fixture response.");
         commit.accept(() -> {
-            importer.importBatch(samples.stream().map(sample -> requested.get(sample.fixtureId()).missing(sample)).toList());
+            if (!samples.isEmpty()) importer.importBatch(samples);
             jdbc.sql("""
                     INSERT INTO lmuml.fixture_backfill_attempts (match_id, attempted_at)
                     SELECT id, statement_timestamp() FROM lmuml.matches WHERE api_football_id IN (:ids)
                     ON CONFLICT (match_id) DO UPDATE SET attempted_at = excluded.attempted_at
                     """).param("ids", ids).update();
         });
-        return payload.quota();
+        return new BatchResult(payload.quota(), ids.size() - samples.size());
     }
 
     record Candidate(long id, boolean events, boolean lineups, boolean statistics, boolean players) {

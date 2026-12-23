@@ -55,12 +55,21 @@ final class ApiFootballFixtureDetailsImporter {
         });
     }
 
-    private ImportResult writeDetails(ApiFootballFixtureDetailsSample sample, List<Identity> identities,
-                                      List<TeamLineup> importedLineups) {
-        var participants = lockParticipants(sample.fixtureId());
+    // Backfill can discard a bad report without locking. The write repeats the check under a row lock.
+    void requireCatalogTeams(ApiFootballFixtureDetailsSample sample) {
+        requireCatalogTeams(sample, false);
+    }
+
+    private void requireCatalogTeams(ApiFootballFixtureDetailsSample sample, boolean forUpdate) {
+        var participants = participants(sample.fixtureId(), forUpdate);
         if (participants.homeId() != sample.homeTeamId() || participants.awayId() != sample.awayTeamId()) {
             throw new IllegalArgumentException("Fixture details teams do not match the catalog fixture.");
         }
+    }
+
+    private ImportResult writeDetails(ApiFootballFixtureDetailsSample sample, List<Identity> identities,
+                                      List<TeamLineup> importedLineups) {
+        requireCatalogTeams(sample, true);
 
         // Section importers join the transaction for the whole batch.
         var written = new ArrayList<String>();
@@ -76,15 +85,14 @@ final class ApiFootballFixtureDetailsImporter {
         return new ImportResult(List.copyOf(written), List.copyOf(unavailable));
     }
 
-    private Participants lockParticipants(long fixtureId) {
+    private Participants participants(long fixtureId, boolean forUpdate) {
         return jdbc.sql("""
                 SELECT home.api_football_id AS home_provider_id, away.api_football_id AS away_provider_id
                 FROM lmuml.matches m
                 JOIN lmuml.teams home ON home.id = m.home_team_id
                 JOIN lmuml.teams away ON away.id = m.away_team_id
                 WHERE m.api_football_id = :fixtureId
-                FOR UPDATE OF m
-                """)
+                """ + (forUpdate ? "FOR UPDATE OF m" : ""))
                 .param("fixtureId", fixtureId)
                 .query((row, index) -> new Participants(row.getLong("home_provider_id"), row.getLong("away_provider_id")))
                 .optional()

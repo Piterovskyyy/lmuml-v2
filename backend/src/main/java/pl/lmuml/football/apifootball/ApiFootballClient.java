@@ -284,6 +284,15 @@ public final class ApiFootballClient {
         return decode(payload, LEAGUES);
     }
 
+    // Optional reports have their own validation and must never reject a batch of scores.
+    ApiFootballFixture decodeFixtureResult(JsonNode item) {
+        var result = json.createObjectNode();
+        for (var field : List.of("fixture", "league", "teams", "goals", "score")) {
+            if (item.has(field)) result.set(field, item.get(field));
+        }
+        return json.convertValue(result, ApiFootballFixture.class);
+    }
+
     ApiFootballResponse<ApiFootballFixture> decodeFixtures(ApiFootballPayload payload) {
         return decode(payload, FIXTURES);
     }
