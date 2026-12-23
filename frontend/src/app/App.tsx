@@ -202,7 +202,7 @@ export function App() {
                     <RankingPage seasonCode={seasonCode} navigation={rankingNavigation} />
                   ) : page === AppPage.PlayerPredictions || page === AppPage.PlayerDuel ? (
                     <PlayersPredictionsPage
-                      key={page}
+                      key={`${page}-${seasonCode}`}
                       page={page}
                       seasonCode={seasonCode}
                       navigation={rankingNavigation}

@@ -228,7 +228,7 @@ const matchPlayerStats = {
   ],
 };
 
-function showMatch(state = MatchState.Finished) {
+function createMatch(state = MatchState.Finished) {
   const empty = { home: null, away: null };
   const match: FootballMatch = {
     id: matchId,
@@ -247,6 +247,11 @@ function showMatch(state = MatchState.Finished) {
     homeWinner: null,
     awayWinner: null,
   };
+  return match;
+}
+
+function showMatch(state = MatchState.Finished) {
+  const match = createMatch(state);
   render(
     <MatchDetailsDialog match={match}>
       <button type="button">Szczegóły meczu</button>
@@ -493,6 +498,38 @@ describe("Match details statistics", () => {
 });
 
 describe("Match lineups", () => {
+  it.each([404, 500])(
+    "removes the previous club's lineup after a correction even on %i",
+    async (status) => {
+      let calls = 0;
+      vi.stubGlobal("fetch", async (url: string) => {
+        if (url === lineupsUrl && ++calls === 1) return Response.json(matchLineups);
+        return new Response(null, { status });
+      });
+      const match = createMatch();
+      const dialog = (current: FootballMatch) => (
+        <MatchDetailsDialog match={current} onClose={() => {}} restoreFocus={() => {}} />
+      );
+      const { rerender } = render(dialog(match));
+      await selectLineups();
+      await screen.findAllByText("Igor Bartoś");
+      rerender(
+        dialog({
+          ...match,
+          homeTeam: {
+            ...match.homeTeam,
+            id: "40000000-0000-4000-8000-000000000001",
+            name: "Nowy klub",
+          },
+        }),
+      );
+      await screen.findByText("Nowy klub — Goście");
+      await selectLineups();
+      await waitFor(() => expect(calls).toBe(2));
+      expect(screen.queryAllByText("Igor Bartoś")).toHaveLength(0);
+    },
+  );
+
   function startingEleven(teamName: string, sizes: readonly number[]) {
     return sizes.flatMap((size, row) =>
       Array.from({ length: size }, (_, column) => ({
