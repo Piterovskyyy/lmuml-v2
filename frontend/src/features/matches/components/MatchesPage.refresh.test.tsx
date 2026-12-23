@@ -375,6 +375,28 @@ it("updates matches through WebSocket and resumes polling after a disconnect", a
   expect(fetchMatches).toHaveBeenCalledTimes(3);
 });
 
+it("retries a failed read while the live connection stays open", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(new Date("2026-10-25T01:00:00Z"));
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const sockets = mockWebSocket();
+  const fetchMatches = vi
+    .fn()
+    .mockResolvedValueOnce(response(undefined, "2026-10-25T00:35:00Z"))
+    .mockRejectedValueOnce(new TypeError("Offline"))
+    .mockResolvedValueOnce(response(undefined, "2026-10-25T01:00:00Z"));
+  vi.stubGlobal("fetch", fetchMatches);
+  const { result } = renderHook(() => useSeasonMatches("demo-2026", true, { streamUpdates: true }));
+  await act(async () => {});
+  act(() => sockets[0].fixtures("2026-10-25T00:35:00Z"));
+  await act(async () => sockets[0].fixtures("2026-10-25T01:00:00Z"));
+  expect(result.current.state.status).toBe(SeasonMatchesStatus.Error);
+
+  await act(async () => vi.advanceTimersByTimeAsync(matchdayRefreshIntervalMs));
+  expect(result.current.state.status).toBe(SeasonMatchesStatus.Ready);
+  expect(fetchMatches).toHaveBeenCalledTimes(3);
+});
+
 it("refreshes the related results once per fallback poll without a WebSocket", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(new Date("2026-10-25T01:00:00Z"));
