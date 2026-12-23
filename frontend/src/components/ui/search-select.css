@@ -44,7 +44,8 @@
     max(17rem, var(--radix-popover-trigger-width)),
     var(--radix-popover-content-available-width)
   );
-  max-height: min(23rem, var(--radix-popover-content-available-height));
+  /* Keep the query in place when filtering changes the number of results. */
+  height: min(21rem, var(--radix-popover-content-available-height));
   background: var(--popover);
   color: var(--foreground);
   border: 1px solid var(--border-strong);

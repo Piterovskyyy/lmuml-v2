@@ -1,6 +1,9 @@
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { MatchState } from "@/features/matches/model/match-status";
-import { canRevealPrediction } from "@/features/predictions/model/prediction-availability";
+import {
+  canRevealPrediction,
+  isExcludedFromScoring,
+} from "@/features/predictions/model/prediction-availability";
 import type { PlayersPredictions, SharedPrediction } from "../api/players-predictions";
 
 export type DuelPlayer = PlayersPredictions["players"][number];
@@ -46,7 +49,7 @@ export function buildPlayerDuel(
   const rows: PlayerDuelRow[] = [];
 
   for (const match of matches) {
-    if (!canRevealPrediction(match, revealTime)) continue;
+    if (isExcludedFromScoring(match) || !canRevealPrediction(match, revealTime)) continue;
 
     const live = match.status.state === MatchState.Live || match.status.state === MatchState.Break;
     const picks = participants.map(({ predictions, score }) => {

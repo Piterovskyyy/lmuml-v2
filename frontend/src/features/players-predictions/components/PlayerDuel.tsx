@@ -1,5 +1,5 @@
 import { Scale, TrendingUp, X } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
 import { SearchSelect } from "@/components/ui/search-select";
@@ -351,13 +351,17 @@ function DuelMatch({ row, standout }: { row: PlayerDuelRow; standout: boolean })
 export function PlayerDuel({
   matches,
   data,
+  playerIds,
+  onPlayersChange,
 }: {
   matches: readonly FootballMatch[];
   data: PlayersPredictions;
+  playerIds: readonly string[];
+  onPlayersChange: (playerIds: string[]) => void;
 }) {
   const matchesHeadingId = useId();
-  const [playerIds, setPlayerIds] = useState<string[]>([]);
   const selectedPlayers = resolvePlayerSelection(data.players, playerIds);
+  const missingPlayer = playerIds.some((id) => !selectedPlayers.some((player) => player.id === id));
 
   if (selectedPlayers.length < minimumPlayers) {
     return <p className="shared-predictions-message">{duelCopy.noOpponents}</p>;
@@ -366,10 +370,15 @@ export function PlayerDuel({
   const duel = buildPlayerDuel(matches, data, selectedPlayers);
   return (
     <div className="player-duel" data-group={selectedPlayers.length > minimumPlayers}>
+      {missingPlayer && (
+        <p role="status" className="shared-predictions-message">
+          Część wybranych graczy nie ma typów w tej rundzie. Sprawdź skład porównania.
+        </p>
+      )}
       <DuelPlayerControls
         players={data.players}
         selectedPlayers={selectedPlayers}
-        onChange={setPlayerIds}
+        onChange={onPlayersChange}
       />
       {duel.rows.length === 0 ? (
         <p className="shared-predictions-message">{duelCopy.noRevealedPicks}</p>
