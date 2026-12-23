@@ -22,6 +22,9 @@ import { isValidPlayerPassword, newPasswordError, passwordPolicyError } from "..
 import { consumePasswordResetLink } from "../password-reset-link";
 import { PlayerPasswordForm } from "./PlayerPasswordForm";
 import { PlayerCredentialsForm } from "./PlayerCredentialsForm";
+import { clearPlayerDrafts, hasPlayerDrafts } from "@/features/predictions/model/round-draft-store";
+import { PracticeNotice } from "./PracticeNotice";
+import { CloseAccountDialog } from "./CloseAccountDialog";
 import { PlayerPasswordResetForm } from "./PlayerPasswordResetForm";
 import "../player-account.css";
 
@@ -55,8 +58,8 @@ export function PlayerAccountPage() {
   const loginModeButton = useRef<HTMLButtonElement>(null);
   const profileHeading = useRef<HTMLHeadingElement>(null);
 
-  const loadSession = useCallback(async (signal?: AbortSignal) => {
-    setState({ status: "loading" });
+  const loadSession = useCallback(async (signal?: AbortSignal, keepForm = false) => {
+    if (!keepForm) setState({ status: "loading" });
     try {
       const session = await playerAccountApi.session(signal);
       if (!signal?.aborted) setState({ status: "ready", session });
@@ -160,7 +163,8 @@ export function PlayerAccountPage() {
         action === AccountAction.ChangePassword &&
         (status === HttpStatus.Unauthorized || status === HttpStatus.Conflict);
       if (status === HttpStatus.Forbidden || passwordSessionMayHaveChanged) {
-        const refreshed = await loadSession();
+        // An expired token should not clear a completed sign-in or registration form.
+        const refreshed = await loadSession(undefined, !session?.authenticated);
         if (refreshed) {
           const passwordSessionEnded =
             action === AccountAction.ChangePassword && !refreshed.authenticated;
@@ -201,10 +205,11 @@ export function PlayerAccountPage() {
     let check: AbortController | undefined;
     async function verifyProfile() {
       check?.abort();
-      if (document.hidden || pending.current) return;
+      if (pending.current) return;
+      setCheckingProfile(true);
+      if (document.hidden) return;
       check = new AbortController();
       const { signal } = check;
-      setCheckingProfile(true);
       try {
         const current = await playerAccountApi.session(signal);
         if (signal.aborted) return;
@@ -273,7 +278,7 @@ export function PlayerAccountPage() {
         () => {
           setFeedback({
             kind: "success",
-            text: "Jeśli ten adres jest przypisany do konta, otrzymasz link do ustawienia nowego hasła. Sprawdź też folder spam.",
+            text: "Sprawdź pocztę i folder spam. Jeśli masz konto, użyj najnowszego linku do zmiany hasła. Kolejna prośba może nie wysłać nowej wiadomości.",
           });
         },
       );
@@ -430,6 +435,7 @@ export function PlayerAccountPage() {
           ? playerAccountApi.logoutAll(session.csrfToken)
           : playerAccountApi.logout(session.csrfToken),
       async () => {
+        clearPlayerDrafts(session.player.id);
         const refreshed = await loadSession();
         if (refreshed?.authenticated) {
           setFeedback({ kind: "error", text: actionError(action) });
@@ -442,6 +448,17 @@ export function PlayerAccountPage() {
           });
         }
       },
+    );
+  }
+
+  if (session?.readOnly) {
+    return (
+      <main className="page-container player-account" tabIndex={-1}>
+        <h1 className="text-4xl font-bold">Konto</h1>
+        <div className="player-account-panel">
+          <PracticeNotice />
+        </div>
+      </main>
     );
   }
 
@@ -548,22 +565,58 @@ export function PlayerAccountPage() {
                   onSave={changePassword}
                   onClose={() => setFieldIssue(null)}
                 />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={!!working}
-                  onClick={() => signOut(AccountAction.Logout)}
-                >
-                  <LogOut aria-hidden="true" />
-                  {working === AccountAction.Logout ? "Wylogowywanie…" : "Wyloguj się"}
-                </Button>
-                <ConfirmAction
-                  label="Wyloguj ze wszystkich urządzeń"
-                  title="Wylogować się wszędzie?"
-                  description="Zakończysz wszystkie sesje, także w tej przeglądarce. Przy następnym logowaniu trzeba będzie podać hasło."
-                  busy={!!working}
-                  onConfirm={() => signOut(AccountAction.LogoutAll)}
-                />
+                {!checkingProfile &&
+                  (hasPlayerDrafts(session.player.id) ? (
+                    <ConfirmAction
+                      label="Wyloguj się"
+                      title="Wylogować się i usunąć szkice?"
+                      description="Niezapisane typy z tej przeglądarki znikną. Wróć do Moich typów, jeśli chcesz je zapisać."
+                      busy={!!working}
+                      onConfirm={() => signOut(AccountAction.Logout)}
+                    />
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={!!working}
+                      onClick={() => signOut(AccountAction.Logout)}
+                    >
+                      <LogOut aria-hidden="true" />
+                      {working === AccountAction.Logout ? "Wylogowywanie…" : "Wyloguj się"}
+                    </Button>
+                  ))}
+                {!checkingProfile && (
+                  <ConfirmAction
+                    label="Wyloguj ze wszystkich urządzeń"
+                    title="Wylogować się wszędzie?"
+                    description="Zakończysz wszystkie sesje, także w tej przeglądarce. Niezapisane szkice z tej przeglądarki znikną. Przy następnym logowaniu trzeba będzie podać hasło."
+                    busy={!!working}
+                    onConfirm={() => signOut(AccountAction.LogoutAll)}
+                  />
+                )}
+                {!checkingProfile && (
+                  <CloseAccountDialog
+                    session={session}
+                    disabled={!!working}
+                    onFinish={(closed) => {
+                      setEmail("");
+                      setMode(AccountMode.Login);
+                      setFieldIssue(null);
+                      setFeedback(
+                        closed
+                          ? {
+                              kind: "success",
+                              text: "Konto zostało usunięte. Wyniki pozostają pod losową nazwą.",
+                            }
+                          : {
+                              kind: "error",
+                              text: "Sesja się zmieniła. Sprawdź konto przed ponowną próbą.",
+                            },
+                      );
+                      void loadSession();
+                    }}
+                  />
+                )}
               </div>
             </section>
           )}
