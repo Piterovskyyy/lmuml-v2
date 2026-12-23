@@ -54,7 +54,7 @@ final class ThrottledLogin implements AuthenticationManager {
     }
 
     // Keep bounded keys in the window, without retaining raw login names or client addresses.
-    private static String key(String value) {
+    static String key(String value) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));

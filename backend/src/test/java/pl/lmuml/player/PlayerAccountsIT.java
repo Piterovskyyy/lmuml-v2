@@ -102,6 +102,7 @@ class PlayerAccountsIT {
                 .load().migrate();
         properties.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         properties.add("spring.datasource.username", () -> "lmuml_app_test");
+        properties.add("lmuml.registration.address-limit", () -> "60");
         properties.add("spring.datasource.password", () -> "test-only-app-password");
         var adminHash = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(ADMIN_PASSWORD);
         properties.add("lmuml.admin.password-hash", () -> adminHash);
@@ -139,6 +140,9 @@ class PlayerAccountsIT {
         player.eraseCredentials();
         assertThat(player.getPassword()).isNull();
 
+        mvc.perform(post(REGISTER).contentType(MediaType.APPLICATION_JSON)
+                        .content(registration("other-name@example.test", "aLA   Testowa", PASSWORD)))
+                .andExpect(status().isConflict());
         var duplicate = mvc.perform(post(REGISTER).contentType(MediaType.APPLICATION_JSON)
                         .content(registration("ALA@EXAMPLE.TEST", "Inna nazwa", PASSWORD)))
                 .andExpect(status().isConflict()).andReturn();
@@ -178,7 +182,8 @@ class PlayerAccountsIT {
         var own = new MockHttpSession(context.getServletContext());
         String csrf = session(mvc, shared).path("csrfToken").asString();
         mvc.perform(post(REGISTER).session(shared).header("X-CSRF-TOKEN", csrf)
-                        .contentType(MediaType.APPLICATION_JSON).content(registration(email, "Kibic", PASSWORD)))
+                        .contentType(MediaType.APPLICATION_JSON).content(registration(email,
+                                "Kibic urządzenia", PASSWORD)))
                 .andExpect(status().isCreated());
         var ordinary = mvc.perform(login(shared, csrf, email, PASSWORD)).andExpect(status().isNoContent())
                 .andReturn().getResponse().getCookie("LMUML_PLAYER");
@@ -268,7 +273,8 @@ class PlayerAccountsIT {
                         .header("X-CSRF-TOKEN", firstAnonymousToken))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post(REGISTER).session(firstBrowser).header("X-CSRF-TOKEN", firstAnonymousToken)
-                        .contentType(MediaType.APPLICATION_JSON).content(registration(email, "Kibic", PASSWORD)))
+                        .contentType(MediaType.APPLICATION_JSON).content(registration(email,
+                                "Kibic hasło", PASSWORD)))
                 .andExpect(status().isCreated());
         mvc.perform(login(firstBrowser, firstAnonymousToken, email, PASSWORD)).andExpect(status().isNoContent());
         mvc.perform(login(secondBrowser, secondAnonymousToken, email, PASSWORD)).andExpect(status().isNoContent());
@@ -310,7 +316,8 @@ class PlayerAccountsIT {
         String signInCsrf = session(mvc, signedInBrowser).path("csrfToken").asString();
         String recoveryCsrf = session(mvc, recoveryBrowser).path("csrfToken").asString();
         mvc.perform(post(REGISTER).session(signedInBrowser).header("X-CSRF-TOKEN", signInCsrf)
-                        .contentType(MediaType.APPLICATION_JSON).content(registration(email, "Kibic", PASSWORD)))
+                        .contentType(MediaType.APPLICATION_JSON).content(registration(email,
+                                "Kibic reset", PASSWORD)))
                 .andExpect(status().isCreated());
         mvc.perform(login(signedInBrowser, signInCsrf, email, PASSWORD)).andExpect(status().isNoContent());
 
@@ -432,8 +439,22 @@ class PlayerAccountsIT {
         assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(null), secondScore.withPoints(null));
 
-        new JdbcTemplate(ownerSource).update("UPDATE lmuml.matches SET kickoff_at = clock_timestamp() WHERE id = ?",
-                FIRST_MATCH);
+        var calendar = new JdbcTemplate(ownerSource);
+        calendar.update("UPDATE lmuml.matches SET kickoff_at = clock_timestamp() WHERE id = ?", FIRST_MATCH);
+        assertThat(readPredictions(mvc, firstBrowser).path("outcomeCounts")).hasSize(1);
+        // Same reschedule, but only the first match had reached its public deadline.
+        calendar.update("UPDATE lmuml.matches SET provider_status = 'PST' WHERE id IN (?, ?)", FIRST_MATCH, SECOND_MATCH);
+        calendar.update("""
+                UPDATE lmuml.matches SET kickoff_at = now() + interval '2 days', provider_status = 'NS'
+                WHERE id IN (?, ?)
+                """, FIRST_MATCH, SECOND_MATCH);
+        var matches = readRanking(mvc, get("/api/v1/seasons/demo-2026/betting-rounds")).at("/rounds/0/matches");
+        assertThat(matches).anySatisfy(match -> {
+            assertThat(match.path("id").asString()).isEqualTo(FIRST_MATCH.toString());
+            assertThat(match.path("predictionsLocked").asBoolean()).isTrue();
+        });
+        assertEntries(savePredictions(mvc, otherBrowser, otherCsrf, firstScore).path("rejected"),
+                rejection(FIRST_MATCH, "LOCKED"));
         var updatedSecond = new Score(SECOND_MATCH, 3, 0);
         var afterKickoff = savePredictions(mvc, firstBrowser, firstCsrf, new Score(FIRST_MATCH, 9, 9), updatedSecond);
         assertVersionedEntries(afterKickoff.path("saved"), updatedSecond);
@@ -446,6 +467,19 @@ class PlayerAccountsIT {
         assertVersionedEntries(readPredictions(mvc, otherBrowser).path("predictions"), otherScore.withPoints(null));
         assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(null), updatedSecond.withPoints(null));
+        String history = predictionPath(PUBLISHED_ROUND) + "/history";
+        mvc.perform(get(history).header("X-Expected-Player", firstPlayer)).andExpect(status().isUnauthorized());
+        mvc.perform(get(history).session(otherBrowser).header("X-Expected-Player", firstPlayer))
+                .andExpect(status().isConflict());
+        String otherPlayer = session(mvc, otherBrowser).at("/player/id").asString();
+        var ownChanges = readRanking(mvc, get(history).session(otherBrowser).header("X-Expected-Player", otherPlayer));
+        assertThat(ownChanges).hasSize(1);
+        assertThat(ownChanges.at("/0/action").asString()).isEqualTo("SAVED");
+        assertThat(ownChanges.at("/0/homeGoals").asInt()).isEqualTo(5);
+        assertThat(OffsetDateTime.parse(ownChanges.at("/0/recordedAt").asString())).isNotNull();
+        var changes = readRanking(mvc, get(history).session(firstBrowser).header("X-Expected-Player", firstPlayer));
+        assertThat(changes).extracting(change -> change.path("action").asString())
+                .containsExactly("CHANGED", "CHANGED", "SAVED", "WITHDRAWN", "CHANGED", "CHANGED", "SAVED", "SAVED");
 
         var current = revisions(readPredictions(mvc, firstBrowser).path("predictions"));
         mvc.perform(batchWithdrawal(firstBrowser, PUBLISHED_ROUND, current, SECOND_MATCH))
@@ -484,7 +518,7 @@ class PlayerAccountsIT {
 
         var results = new JdbcTemplate(ownerSource);
         results.update("""
-                UPDATE lmuml.matches SET provider_status = 'FT', fulltime_home = 2, fulltime_away = 2 WHERE id = ?
+                UPDATE lmuml.matches SET kickoff_at = now(), provider_status = 'FT', fulltime_home = 2, fulltime_away = 2 WHERE id = ?
                 """, FIRST_MATCH);
         results.update("""
                 UPDATE lmuml.matches
@@ -517,6 +551,36 @@ class PlayerAccountsIT {
         results.update("UPDATE lmuml.matches SET fulltime_away = NULL WHERE id = ?", SECOND_MATCH);
         assertVersionedEntries(readPredictions(mvc, firstBrowser).path("predictions"),
                 updatedFirst.withPoints(null), updatedSecond.withPoints(null));
+        assertAccountClosure(mvc, firstBrowser, firstCsrf, firstPlayer, results);
+    }
+
+    private void assertAccountClosure(MockMvc mvc, MockHttpSession browser, String csrf, String playerId,
+            JdbcTemplate database) throws Exception {
+        String path = PLAYER + "/account/close";
+        String body = JSON.writeValueAsString(Map.of("currentPassword", PASSWORD, "expectedPlayerId", playerId));
+        mvc.perform(post(path).session(browser).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(browser).header("X-CSRF-TOKEN", csrf)
+                        .contentType(MediaType.APPLICATION_JSON).content(body.replace(PASSWORD, "wrong")))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(post(path).session(browser).header("X-CSRF-TOKEN", csrf)
+                        .contentType(MediaType.APPLICATION_JSON).content(body.replace(playerId, UUID.randomUUID().toString())))
+                .andExpect(status().isConflict());
+        mvc.perform(post(path).session(browser).header("X-CSRF-TOKEN", csrf)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
+        assertThat(session(mvc, browser).path("authenticated").asBoolean()).isFalse();
+        var id = UUID.fromString(playerId);
+        assertThat(database.queryForObject("""
+                SELECT display_name FROM lmuml.players WHERE id = ? AND email IS NULL AND password_hash IS NULL
+                    AND password_reset_token_digest IS NULL AND closed_at IS NOT NULL
+                """, String.class, id)).startsWith("Usunięty gracz · ");
+        assertThat(database.queryForObject("SELECT count(*) FROM lmuml.player_predictions WHERE player_id = ?",
+                Integer.class, id)).isEqualTo(2);
+        assertThat(database.queryForObject("SELECT count(*) FROM lmuml.player_device_sessions WHERE player_id = ?",
+                Integer.class, id)).isZero();
+        assertThat(database.queryForObject("SELECT count(*) FROM lmuml.prediction_changes WHERE player_id = ?",
+                Integer.class, id)).isZero();
     }
 
     private void rejectsStaleChangesFromAnotherTab(MockMvc mvc, MockHttpSession firstTab, String csrf,
@@ -788,16 +852,17 @@ class PlayerAccountsIT {
                     "position", 1, "officialPosition", 1, "displayName", "Ada", "points", 26, "livePoints", 8,
                     "livePredictions", 1, "exactScores", 1, "correctOutcomes", 3, "isCurrentPlayer", true)));
 
-            database.update("UPDATE lmuml.players SET display_name = 'Ada' WHERE email = 'hubert.ranking@example.test'");
+            assertThatThrownBy(() -> database.update(
+                    "UPDATE lmuml.players SET display_name = 'Ada' WHERE email = 'hubert.ranking@example.test'"))
+                    .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
             var byExact = readRanking(mvc, get(RANKING).session(browser).param("sort", "EXACT_SCORES"))
                     .path("projectedEntries");
             assertThat(byExact.get(0)).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
-                    "position", 1, "officialPosition", 3, "displayName", "Ada", "points", 20, "livePoints", 10,
+                    "position", 1, "officialPosition", 3, "displayName", "Hubert", "points", 20, "livePoints", 10,
                     "livePredictions", 1, "exactScores", 2, "correctOutcomes", 2, "isCurrentPlayer", false)));
             assertThat(byExact.get(1).path("displayName").asString()).isEqualTo("Ada");
             assertThat(byExact.get(1).path("isCurrentPlayer").asBoolean()).isTrue();
         } finally {
-            database.update("UPDATE lmuml.players SET display_name = 'Hubert' WHERE email = 'hubert.ranking@example.test'");
             database.update("""
                     DELETE FROM lmuml.player_predictions
                     WHERE match_id = (SELECT id FROM lmuml.matches WHERE api_football_id = 49304)
@@ -875,6 +940,23 @@ class PlayerAccountsIT {
         assertThat(personalRecap.path("personal")).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
                 "points", 8, "bestMatch", Map.of("matchId", "a3000000-0000-0000-0000-000000000002",
                         "homeTeamName", "Gospodarze", "awayTeamName", "Goście", "points", 8))));
+
+        try {
+            for (String code : List.of("PST", "SUSP", "INT", "ABD", "FT")) {
+                database.update("UPDATE lmuml.matches SET provider_status = ?, fulltime_home = NULL WHERE api_football_id = 49302", code);
+                assertThat(readRanking(mvc, get(path)).path("recap").isNull()).as(code).isTrue();
+            }
+            for (String code : List.of("CANC", "AWD", "WO")) {
+                database.update("UPDATE lmuml.matches SET provider_status = ? WHERE api_football_id = 49302", code);
+                var skipped = readRanking(mvc, get(path).session(browser)).path("recap");
+                assertThat(skipped.at("/round/id").asString()).as(code).isEqualTo(secondRound);
+                assertThat(skipped.path("winners")).isEmpty();
+                assertThat(skipped.path("personal").isNull()).isTrue();
+                assertThat(readRanking(mvc, get(RANKING)).at("/latestScoredRound/number").asInt()).isEqualTo(1);
+            }
+        } finally {
+            database.update("UPDATE lmuml.matches SET provider_status = 'AET', fulltime_home = 2 WHERE api_football_id = 49302");
+        }
 
         database.update("""
                 INSERT INTO lmuml.betting_round_groups (season_id, group_key, tournament_round, betting_round_id)
@@ -1084,7 +1166,7 @@ class PlayerAccountsIT {
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
         var browser = new MockHttpSession(context.getServletContext());
         mvc.perform(get(path).session(browser)).andExpect(status().isNotFound());
-        createPlayerSession(mvc, browser, "community-viewer@example.test");
+        createPlayerSession(mvc, browser, "community-viewer@example.test", "Kibic");
 
         var ownerSource = connection("lmuml_migrator_test", "test-only-migrator-password");
         new ResourceDatabasePopulator(new ClassPathResource("db/fixtures/players-predictions.sql")).execute(ownerSource);
@@ -1252,9 +1334,13 @@ class PlayerAccountsIT {
             int settledPredictions, boolean isCurrentPlayer, Long latestRoundPoints) {}
 
     private String createPlayerSession(MockMvc mvc, MockHttpSession browser, String email) throws Exception {
+        return createPlayerSession(mvc, browser, email, email.split("@")[0]);
+    }
+
+    private String createPlayerSession(MockMvc mvc, MockHttpSession browser, String email, String name) throws Exception {
         String csrf = session(mvc, browser).path("csrfToken").asString();
         mvc.perform(post(REGISTER).session(browser).header("X-CSRF-TOKEN", csrf)
-                        .contentType(MediaType.APPLICATION_JSON).content(registration(email, "Kibic", PASSWORD)))
+                        .contentType(MediaType.APPLICATION_JSON).content(registration(email, name, PASSWORD)))
                 .andExpect(status().isCreated());
         mvc.perform(login(browser, csrf, email, PASSWORD)).andExpect(status().isNoContent());
         return session(mvc, browser).path("csrfToken").asString();

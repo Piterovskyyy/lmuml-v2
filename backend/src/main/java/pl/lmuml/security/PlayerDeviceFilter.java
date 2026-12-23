@@ -84,8 +84,15 @@ final class PlayerDeviceFilter extends OncePerRequestFilter {
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         byte[] digest = digest(token);
         byte[] previous = binding(request);
-        sessions.start((PlayerPrincipal) authentication.getPrincipal(), digest, remember,
-                previous != null ? previous : cookieDigest(request));
+        if (!sessions.start((PlayerPrincipal) authentication.getPrincipal(), digest, remember,
+                previous != null ? previous : cookieDigest(request))) {
+            SecurityContextHolder.clearContext();
+            var session = request.getSession(false);
+            if (session != null) session.invalidate();
+            writeCookie(request, response, "", 0);
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
         request.getSession().setAttribute(BINDING, digest);
         writeCookie(request, response, token, remember ? (int) PlayerDeviceSessions.REMEMBER_FOR.toSeconds() : -1);
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);

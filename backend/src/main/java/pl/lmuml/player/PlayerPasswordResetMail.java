@@ -32,7 +32,7 @@ final class PlayerPasswordResetMail {
 
                 %s
 
-                Jeśli to nie Twoja prośba, zignoruj tę wiadomość.
+                Link działa przez 30 minut. Jeśli to nie Twoja prośba, zignoruj tę wiadomość.
                 """.formatted(resetUrl));
         sender.send(message);
     }

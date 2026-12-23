@@ -16,7 +16,6 @@ const participants = {
   homeTeamId: "20000000-0000-0000-0000-000000000001",
   awayTeamId: "20000000-0000-0000-0000-000000000002",
 };
-const playerDisplayName = "Test wdrożenia";
 
 async function request(
   origin,
@@ -39,6 +38,7 @@ async function request(
 async function checkFrontend(origin) {
   const page = await request(origin, "/");
   assert.match(page.headers.get("content-type") ?? "", /^text\/html\b/);
+  assert.equal(page.headers.get("cache-control"), "no-cache");
   const html = await page.text();
   assert.match(
     html,
@@ -52,6 +52,7 @@ async function checkFrontend(origin) {
     asset.headers.get("content-type") ?? "",
     /^(?:application|text)\/javascript\b/,
   );
+  assert.match(asset.headers.get("cache-control") ?? "", /\bimmutable\b/);
   assert.ok(
     (await asset.arrayBuffer()).byteLength > 0,
     "Pusty plik JavaScript",
@@ -154,9 +155,8 @@ async function openPlayerSession(origin) {
 
 async function authenticatePlayer(
   playerRequest,
-  { email, password },
+  { email, password, displayName },
   csrfToken,
-  displayName = playerDisplayName,
 ) {
   await playerRequest("/login", {
     method: "POST",
@@ -183,9 +183,10 @@ async function logoutPlayer(playerRequest, csrfToken) {
 
 export async function createRehearsalPlayer(
   origin,
-  displayName = playerDisplayName,
+  displayName = `Test wdrożenia ${randomUUID().slice(0, 8)}`,
 ) {
   const credentials = {
+    displayName,
     email: `rehearsal-${randomUUID()}@example.test`,
     password: randomUUID(),
   };
@@ -199,7 +200,6 @@ export async function createRehearsalPlayer(
     },
     body: JSON.stringify({
       ...credentials,
-      displayName,
       privacyNoticeRead: true,
     }),
   });
@@ -207,7 +207,6 @@ export async function createRehearsalPlayer(
     playerRequest,
     credentials,
     csrfToken,
-    displayName,
   );
   return { credentials, playerRequest, authenticatedToken };
 }

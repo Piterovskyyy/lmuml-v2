@@ -14,6 +14,7 @@ Spring Security porównuje hasło ze skrótem PBKDF2 z losową solą. Po poprawn
 | --- | --- |
 | `GET /api/v1/player/session` | Stan sesji, token CSRF i dane własnego profilu po zalogowaniu |
 | `POST /api/v1/player/register` | Walidacja, haszowanie i zapis konta, odpowiedź 201 |
+| `POST /api/v1/player/account/close` | Usunięcie danych konta po potwierdzeniu obecnego hasła. Wymaga sesji gracza, CSRF, `expectedPlayerId` i `currentPassword`. Odpowiedź 204. |
 | `POST /api/v1/player/login` | Weryfikacja e-maila i hasła. Opcjonalne pole formularza `rememberMe=true` włącza zapamiętanie przeglądarki. Odpowiedź 204, 401 lub 429. |
 | `POST /api/v1/player/password` | Weryfikacja obecnego hasła i zapis nowego, odpowiedź 204. Wymaga sesji gracza i CSRF. |
 | `POST /api/v1/player/password-reset/request` | Zlecenie wysyłki linku. Odpowiedź 204 jest taka sama dla znanego i nieznanego adresu. Wymaga CSRF. |
@@ -28,6 +29,27 @@ Zmiana hasła w jednej operacji SQL zapisuje nowy skrót i zwiększa wersję dan
 Odzyskiwanie hasła wysyła link z losowym tokenem w fragmencie URL. W bazie zapisuje wyłącznie jego skrót SHA-256 i czas wystawienia. Link wygasa po 30 minutach, a kolejne wystawienie dla tego samego adresu jest możliwe po minucie. Wysłanie wiadomości odbywa się poza wątkiem HTTP w kolejce o ograniczonej pojemności. Po zatwierdzeniu nowego hasła ta sama operacja SQL usuwa skrót tokenu i zwiększa wersję danych logowania. Zmiana hasła w zalogowanej sesji też unieważnia aktywny link. [Odzyskiwanie hasła według OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
 
 Lokalny launcher włącza logowanie. Wdrożenie wymaga jawnego `LMUML_PLAYER_AUTH_ENABLED=true`, a odzyskiwanie hasła wymaga osobnego włączenia i skonfigurowania SMTP oraz publicznego adresu aplikacji. Potwierdzenie e-maila przy rejestracji pozostaje osobną decyzją.
+
+## Otwarta rejestracja i usuwanie konta
+
+Rejestracja pozostaje otwarta bez zaproszeń. W ciągu minuty jedna instancja dopuszcza do 10 prób z adresu IP i do 5 dla pary adres IP i e-mail. Liczymy także udane rejestracje. Odpowiedź 429 zawiera `Retry-After`. Próba obciążeniowa ma własny limit 60, ponieważ rejestruje 52 graczy przez jedną bramę. Przy wdrożeniu należy sprawdzić, jaki adres aplikacja otrzymuje od zaufanego proxy.
+
+Od V55 unikalność nazwy obejmuje wielkość liter, normalizację Unicode NFC i powtarzające się spacje. Konflikt nazwy lub e-maila daje tę samą odpowiedź 409. Przed migracją istniejącej bazy sprawdzamy liczbę kolizji bez wypisywania nazw.
+
+```sql
+SELECT count(*) AS duplicate_groups
+FROM (
+    SELECT 1 FROM lmuml.players
+    GROUP BY lower(normalize(regexp_replace(display_name, '[[:space:]]+', ' ', 'g'), NFC) COLLATE "unicode")
+    HAVING count(*) > 1
+) collisions;
+```
+
+Wynik większy od zera wymaga uzgodnienia nowych nazw z graczami przed uruchomieniem migracji. Indeks odrzuca kolizje. Migracja nie zmienia istniejących nazw automatycznie.
+
+Gracz potwierdza usunięcie własnego konta obecnym hasłem. Funkcja `lmuml.close_player` sprawdza aktualność wersji poświadczeń i w jednej transakcji usuwa dane logowania, dane resetu, sesje oraz prywatną historię zmian. Podmienia nazwę na losowy pseudonim. Rola aplikacji nie otrzymuje ogólnego prawa modyfikacji nazwy lub adresu. Punkty nadal wynikają z zachowanych typów, również tych oddanych przed zamknięciem konta na nadchodzące mecze. Pozostaje wewnętrzny identyfikator gracza. Jest to pseudonimizacja i nie gwarantuje niemożności powiązania wyników ze znaną osobą.
+
+Klient usuwa szkice gracza w bieżącej przeglądarce. Inne urządzenia mogą zachować dane lokalne. Przed startem z rzeczywistymi kontami trzeba uzupełnić dane organizatora, kontakt, zasady retencji i sposób ponowienia usunięć po odtworzeniu kopii.
 
 ## Sesje urządzeń
 
