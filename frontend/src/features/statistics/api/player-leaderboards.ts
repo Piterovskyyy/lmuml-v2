@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readableItems } from "@/lib/readable-items";
 
 export enum PlayerLeaderboardCategory {
   Goals = "GOALS",
@@ -7,7 +8,10 @@ export enum PlayerLeaderboardCategory {
   RedCards = "RED_CARDS",
 }
 
-const imageUrl = z.url({ protocol: /^https?$/ }).nullable();
+const imageUrl = z
+  .url({ protocol: /^https?$/ })
+  .nullable()
+  .catch(null);
 const count = z.number().int().nonnegative();
 const rowSchema = z.object({
   rank: z.number().int().positive(),
@@ -21,16 +25,22 @@ const rowSchema = z.object({
   minutes: count.nullable(),
   value: count,
 });
-const leaderboardsSchema = z.object({
-  leagueRounds: z.array(z.int().min(1).max(8)).optional(),
-  categories: z.array(
-    z.object({
-      category: z.enum(PlayerLeaderboardCategory),
-      capturedAt: z.iso.datetime({ offset: true }),
-      rows: z.array(rowSchema),
-    }),
-  ),
-});
+const leaderboardsSchema = z
+  .object({
+    leagueRounds: z.array(z.int().min(1).max(8)).optional(),
+    categories: readableItems(
+      z.object({
+        category: z.enum(PlayerLeaderboardCategory),
+        capturedAt: z.iso.datetime({ offset: true }),
+        rows: z.array(rowSchema),
+      }),
+    ),
+  })
+  .transform(({ categories, ...season }) => ({
+    ...season,
+    categories: categories.valid,
+    ...(categories.omitted && { unavailableCategories: categories.omitted }),
+  }));
 
 export type PlayerLeaderboards = z.infer<typeof leaderboardsSchema>;
 

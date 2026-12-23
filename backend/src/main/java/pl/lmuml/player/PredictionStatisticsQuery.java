@@ -91,7 +91,10 @@ class PredictionStatisticsQuery {
                 total = total.add(points);
             }
         }
-        var leaders = PredictionLeaderboard.rank(players.values(), PredictionLeaderboard.Sort.POINTS).stream()
+        var ranked = PredictionLeaderboard.rank(players.values(), PredictionLeaderboard.Sort.POINTS);
+        boolean sharedCutoff = ranked.size() > PUBLIC_LEADERS_LIMIT
+                && ranked.get(PUBLIC_LEADERS_LIMIT).position() == ranked.get(PUBLIC_LEADERS_LIMIT - 1).position();
+        var leaders = ranked.stream()
                 .limit(PUBLIC_LEADERS_LIMIT)
                 .map(placement -> new Leader(placement.position(), placement.player().displayName(),
                         placement.player().points()))
@@ -103,7 +106,7 @@ class PredictionStatisticsQuery {
                     score.exactScores(), score.correctOutcomes(), score.points());
         }).toList();
         return new PublicStatistics(seasonName, players.size(), total.settledPredictions(), total.exactScores(),
-                total.correctOutcomes(), leaders, roundStatistics, analysis.snapshot());
+                total.correctOutcomes(), leaders, sharedCutoff, roundStatistics, analysis.snapshot());
     }
 
     private static PersonalStatistics personalTotals(String seasonName, UUID viewer, ResultSet rows)
@@ -120,7 +123,7 @@ class PredictionStatisticsQuery {
             history.add(rows.getInt("round_number"), rows.getObject("match_id", UUID.class),
                     rows.getObject("kickoff_at", OffsetDateTime.class).toInstant(),
                     player, rows.getString("display_name"), rows.getInt("home_goals"),
-                    rows.getInt("away_goals"), result);
+                    rows.getInt("away_goals"), rows.getInt("fulltime_home"), rows.getInt("fulltime_away"), result);
             if (!player.equals(viewer)) continue;
             analyze(rows, analysis);
             var points = Totals.from(result);
@@ -168,7 +171,7 @@ class PredictionStatisticsQuery {
     }
 
     record PublicStatistics(String seasonName, int playersWithSettledPredictions, int settledPredictions,
-            int exactScores, int correctOutcomes, List<Leader> leaders, List<PublicRoundStatistics> rounds,
+            int exactScores, int correctOutcomes, List<Leader> leaders, boolean sharedCutoff, List<PublicRoundStatistics> rounds,
             PredictionAnalysis analysis) {}
 
     record Leader(int position, String displayName, long points) {}

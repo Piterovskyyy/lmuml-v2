@@ -163,6 +163,7 @@ function PlayerRadar({
 
 function PlayStyle({ picks, matches, personal }: PickProps & { personal: PlayerStatistics }) {
   const { against, withGroup, hits, eligible } = crowdChoices(picks);
+  const unknown = picks.filter((row) => row.consensus === Consensus.Unknown).length;
   const decisions = personal.analysis ? choiceBreakdown(personal.analysis) : [];
   return (
     <section className="prediction-tile">
@@ -228,6 +229,7 @@ function PlayStyle({ picks, matches, personal }: PickProps & { personal: PlayerS
           Pominięte mecze · brak większości{" "}
           {picks.filter((row) => row.consensus === Consensus.Split).length} · za mało typów{" "}
           {picks.filter((row) => row.consensus === Consensus.TooFew).length}
+          {unknown > 0 && ` · brak danych o większości ${unknown}`}
         </p>
       )}
     </section>

@@ -1,9 +1,10 @@
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { completedLeagueScore, leaguePoints } from "@/features/matches/model/league-score";
+import { MatchState } from "@/features/matches/model/match-status";
 import { leagueMatchday } from "./league-placement-history";
 
 type Team = FootballMatch["homeTeam"];
-type MatchdayResult = { points: number; goalsFor: number; goalsAgainst: number };
+type MatchdayResult = { awarded?: boolean; points: number; goalsFor: number; goalsAgainst: number };
 export type ClubProgress = { team: Team; results: Map<number, MatchdayResult> };
 type ChartPoint = { matchday: number; result: MatchdayResult | null };
 
@@ -11,7 +12,7 @@ const clubOrder = new Intl.Collator("pl-PL");
 
 export function collectLeagueProgress(matches: readonly FootballMatch[]) {
   const clubs = new Map<string, ClubProgress>();
-  const matchdaysWithResults = new Set<number>();
+  let lastMatchday = 0;
 
   function progressFor(team: Team) {
     const existing = clubs.get(team.id);
@@ -26,9 +27,11 @@ export function collectLeagueProgress(matches: readonly FootballMatch[]) {
     matchday: number,
     goalsFor: number,
     goalsAgainst: number,
+    awarded: boolean,
   ) {
     const previous = club.results.get(matchday);
     club.results.set(matchday, {
+      ...(awarded || previous?.awarded ? { awarded: true } : {}),
       points: (previous?.points ?? 0) + leaguePoints(goalsFor, goalsAgainst),
       goalsFor: (previous?.goalsFor ?? 0) + goalsFor,
       goalsAgainst: (previous?.goalsAgainst ?? 0) + goalsAgainst,
@@ -45,14 +48,15 @@ export function collectLeagueProgress(matches: readonly FootballMatch[]) {
     if (!score) continue;
     const { home, away } = score;
 
-    matchdaysWithResults.add(matchday);
-    recordResult(homeClub, matchday, home, away);
-    recordResult(awayClub, matchday, away, home);
+    lastMatchday = Math.max(lastMatchday, matchday);
+    const awarded = match.status.state === MatchState.Awarded;
+    recordResult(homeClub, matchday, home, away, awarded);
+    recordResult(awayClub, matchday, away, home, awarded);
   }
 
   return {
     clubs: [...clubs.values()].sort((a, b) => clubOrder.compare(a.team.name, b.team.name)),
-    matchdays: [...matchdaysWithResults].sort((a, b) => a - b),
+    matchdays: Array.from({ length: lastMatchday }, (_, index) => index + 1),
   };
 }
 

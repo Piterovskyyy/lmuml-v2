@@ -39,7 +39,7 @@
 }
 
 .ranking-panel {
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid var(--border-strong);
   border-radius: 1.1rem;
   background: linear-gradient(144deg, var(--surface-tint), transparent 12rem), var(--card);
@@ -268,8 +268,11 @@
 }
 
 .ranking-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   color: var(--muted-foreground);
-  background: var(--surface-tint);
+  background: var(--card);
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -393,5 +396,29 @@
 
   .ranking-player-detail {
     line-height: 1.35;
+  }
+}
+
+@media (min-width: 62rem) {
+  .ranking-page {
+    padding-block-start: 1.25rem;
+  }
+  .ranking-hero {
+    margin-bottom: 1rem;
+  }
+  .ranking-hero h1 {
+    font-size: 2.5rem;
+  }
+  .ranking-panel:has(.ranking-modes) .ranking-quick-controls {
+    float: right;
+    padding-block-start: 0.75rem;
+  }
+  .ranking-modes {
+    padding-block-start: 0.75rem;
+  }
+  .ranking-controls,
+  .ranking-scope {
+    clear: both;
+    padding-block: 0.75rem;
   }
 }

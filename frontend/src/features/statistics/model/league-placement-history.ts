@@ -18,7 +18,7 @@ export type LeaguePlacement = {
 export function leagueMatchday(match: FootballMatch): number | null {
   if (!isLeagueMatch(match)) return null;
   const day = Number(match.tournamentRound?.split(" - ")[1]);
-  return Number.isSafeInteger(day) && day > 0 ? day : null;
+  return Number.isSafeInteger(day) && day > 0 && day <= 8 ? day : null;
 }
 
 function completeMatchdayTeams(fixtures: readonly FootballMatch[]): Set<string> | null {

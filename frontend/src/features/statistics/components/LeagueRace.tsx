@@ -35,15 +35,18 @@ function Movement({ change }: { change: number | null }) {
 
 function RaceTable({
   day,
+  metric,
   pins,
   toggle,
   onlyPins,
 }: {
   day: RaceStep;
+  metric: RaceMetric;
   pins: string[];
   toggle: (id: string) => void;
   onlyPins: boolean;
 }) {
+  const extra = metric !== RaceMetric.Position && metric !== RaceMetric.Points;
   return (
     <div className="race-standings">
       <h3>Tabela po kolejce {day.matchday}</h3>
@@ -70,15 +73,20 @@ function RaceTable({
                 Bramki łącznie
               </th>
               <th scope="col">Pkt</th>
+              {extra && <th scope="col">{raceLabels[metric]}</th>}
             </tr>
           </thead>
           <tbody>
-            {day.rows.map(({ team, points, position, change, result, goalsFor, goalsAgainst }) => {
+            {day.rows.map((row) => {
+              const { team, points, position, change, result, goalsFor, goalsAgainst } = row;
               const index = pins.indexOf(team.id);
               if (onlyPins && index < 0) return null;
               return (
                 <tr key={team.id} data-tracked={index >= 0}>
-                  <td>{position}</td>
+                  <td>
+                    {position}
+                    {row.disputedRange && <span className="sr-only"> · {row.disputedRange}</span>}
+                  </td>
                   <th scope="row">
                     <button type="button" aria-pressed={index >= 0} onClick={() => toggle(team.id)}>
                       <span
@@ -105,6 +113,7 @@ function RaceTable({
                   <td>
                     <strong>{points}</strong>
                   </td>
+                  {extra && <td>{raceValue(metric, row[metric])}</td>}
                 </tr>
               );
             })}
@@ -241,12 +250,21 @@ export function LeagueRace({ active, steps, partial, reduceMotion }: Props) {
                 key={key}
                 type="button"
                 aria-label={"Usuń wyróżnienie: " + row.team.name}
+                aria-description={
+                  metric === RaceMetric.Position && row.disputedRange
+                    ? row.disputedRange
+                    : raceValue(metric, row[metric])
+                }
                 onClick={() => toggle(key)}
               >
                 <span className="race-dot" style={{ background: raceColor(i) }} />
                 <TeamCrest {...row.team} />
                 <span>{row.team.name}</span>
-                <strong>{raceValue(metric, row[metric])}</strong>
+                <strong>
+                  {metric === RaceMetric.Position && row.disputedRange
+                    ? row.disputedRange
+                    : raceValue(metric, row[metric])}
+                </strong>
                 <X aria-hidden="true" size={15} />
               </button>
             );
@@ -344,7 +362,7 @@ export function LeagueRace({ active, steps, partial, reduceMotion }: Props) {
         <TurnHighlight label="Największy awans" rows={day.risers} />
         <TurnHighlight label="Największy spadek" rows={day.fallers} />
       </div>
-      <RaceTable day={day} pins={pins} toggle={toggle} onlyPins={onlyPins} />
+      <RaceTable metric={metric} day={day} pins={pins} toggle={toggle} onlyPins={onlyPins} />
       <RaceCutoffs steps={steps} />
       <a className="team-progress-link" href={COMPETITION_HREFS[CompetitionView.Standings]}>
         Tabela fazy ligowej <ArrowRight aria-hidden="true" size={16} />

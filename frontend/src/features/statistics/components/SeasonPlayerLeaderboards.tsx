@@ -26,12 +26,13 @@ export const seasonLeaderboardsCopy = {
   loadError: "Nie udało się wczytać klasyfikacji piłkarzy.",
   refreshError: "Nie udało się odświeżyć klasyfikacji piłkarzy. Pokazujemy poprzednie dane.",
   emptySeason: "Brak zapisanych klasyfikacji piłkarzy w tym sezonie.",
+  partial: "Nie udało się wyświetlić części klasyfikacji piłkarzy.",
   tabs: "Kategorie klasyfikacji piłkarzy",
   rank: "Miejsce",
   player: "Piłkarz",
   appearances: "Mecze",
   minutes: "Minuty",
-  unavailable: "Brak zapisanej klasyfikacji w tej kategorii.",
+  unavailable: "Klasyfikacja w tej kategorii jest niedostępna.",
   noResults: "Brak wyników w tej kategorii.",
   capturedAt: "Pobrano",
   missingValue: "Brak danych",
@@ -122,7 +123,11 @@ function LeaderboardTable({ leaderboard }: { leaderboard: Leaderboard }) {
 export function SeasonPlayerLeaderboards({ data }: { data: PlayerLeaderboards }) {
   const [selectedCategory, setSelectedCategory] = useState<string>();
   if (data.categories.length === 0) {
-    return <p className="statistics-message">{copy.emptySeason}</p>;
+    return (
+      <p className="statistics-message">
+        {data.unavailableCategories ? copy.loadError : copy.emptySeason}
+      </p>
+    );
   }
 
   const leaderboardsByCategory = new Map(data.categories.map((table) => [table.category, table]));
@@ -133,6 +138,7 @@ export function SeasonPlayerLeaderboards({ data }: { data: PlayerLeaderboards })
 
   return (
     <Tabs.Root value={category} onValueChange={setSelectedCategory} activationMode="manual">
+      {data.unavailableCategories && <p role="status">{copy.partial}</p>}
       {data.leagueRounds && data.leagueRounds.length > 0 && (
         <div className="season-leaderboard-scope">
           <strong>

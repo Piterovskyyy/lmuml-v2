@@ -8,7 +8,13 @@ import "./game-statistics-detail.css";
 
 type Props = { data: GameStatistics; personal?: PlayerStatistics; reduceMotion: boolean };
 
-function LeadingPlayers({ leaders }: { leaders: NonNullable<GameStatistics["leaders"]> }) {
+function LeadingPlayers({
+  leaders,
+  sharedCutoff,
+}: {
+  sharedCutoff?: boolean;
+  leaders: NonNullable<GameStatistics["leaders"]>;
+}) {
   return (
     <section className="prediction-tile">
       <h4>
@@ -24,6 +30,10 @@ function LeadingPlayers({ leaders }: { leaders: NonNullable<GameStatistics["lead
           </li>
         ))}
       </ol>
+      <p className="text-sm text-muted-foreground">
+        Przy równych punktach decyduje liczba dokładnych wyników. Potem gracze dzielą miejsce.
+        {sharedCutoff && " Ostatnie widoczne miejsce zajmują też inni gracze."}
+      </p>
       <a href={PLAYER_PAGES[AppPage.Ranking].href}>
         Pełny ranking <ArrowRight size={16} aria-hidden="true" />
       </a>
@@ -65,7 +75,9 @@ export function GameStatisticsDetail({ data, personal, reduceMotion }: Props) {
       </div>
       <div className="prediction-season-grid">
         <PredictionTrend data={data} personal={player} reduceMotion={reduceMotion} />
-        {!!data.leaders?.length && <LeadingPlayers leaders={data.leaders} />}
+        {!!data.leaders?.length && (
+          <LeadingPlayers leaders={data.leaders} sharedCutoff={data.sharedCutoff} />
+        )}
       </div>
     </div>
   );

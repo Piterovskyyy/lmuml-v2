@@ -915,7 +915,7 @@ class PlayerAccountsIT {
                 "seasonName", "Ranking 2026", "playersWithSettledPredictions", 7,
                 "analysis", analysisForHomeWins(9, 1, 1, 2, 2, 53, 5, 5),
                 "settledPredictions", 11, "exactScores", 4, "correctOutcomes", 9,
-                "leaders", List.of(
+                "sharedCutoff", false, "leaders", List.of(
                         Map.of("position", 1, "displayName", "Ada", "points", 18),
                         Map.of("position", 1, "displayName", "Borys", "points", 18),
                         Map.of("position", 3, "displayName", "Cezary", "points", 18),
@@ -940,10 +940,10 @@ class PlayerAccountsIT {
                         "picks", List.of(
                                 Map.of("matchId", "a3000000-0000-0000-0000-000000000001", "round", 1,
                                         "home", 2, "away", 1, "points", 10, "correctOutcome", true,
-                                        "exactScore", true, "consensus", "WITH_MAJORITY"),
+                                        "resultHome", 2, "resultAway", 1, "exactScore", true, "consensus", "WITH_MAJORITY"),
                                 Map.of("matchId", "a3000000-0000-0000-0000-000000000002", "round", 2,
                                         "home", 1, "away", 0, "points", 8, "correctOutcome", true,
-                                        "exactScore", false, "consensus", "WITH_MAJORITY"))),
+                                        "resultHome", 2, "resultAway", 1, "exactScore", false, "consensus", "WITH_MAJORITY"))),
                 "totals", Map.of("points", 18, "settledPredictions", 2, "exactScores", 1, "correctOutcomes", 2),
                 "rounds", List.of(
                         Map.of("id", firstRound, "number", 1, "name", "Runda 1", "points", 10,

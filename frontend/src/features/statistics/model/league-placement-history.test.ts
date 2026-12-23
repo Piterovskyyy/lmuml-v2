@@ -109,7 +109,7 @@ it("counts the same results in the table and the progress chart", () => {
   const incompleteRow = table.rows.find(({ team }) => team.id === incomplete.homeTeam.id);
   const points = progress.clubs.find(({ team }) => team.id === awarded.homeTeam.id)?.results.get(1);
   expect(awardedRow).toMatchObject({ played: 1, points: 3, goalsFor: 3 });
-  expect(points).toEqual({ points: 3, goalsFor: 3, goalsAgainst: 0 });
+  expect(points).toEqual({ awarded: true, points: 3, goalsFor: 3, goalsAgainst: 0 });
   expect(incompleteRow).toMatchObject({ played: 0, points: 0 });
   expect(progress.clubs.find(({ team }) => team.id === incomplete.homeTeam.id)?.results.size).toBe(
     0,
@@ -203,4 +203,12 @@ it("counts the longest completed streak and distinguishes draws from wins", () =
   expect(records.unbeaten.find(isClub)).toMatchObject({ value: 4 });
   expect(records.rescued).toEqual([]);
   expect(records.halfGames).toBe(0);
+});
+
+it("keeps a missing matchday and marks tied clubs on both sides of the qualifying cuts", () => {
+  const progress = collectLeagueProgress([...matchday(1), ...matchday(3)]);
+  expect(progress.matchdays).toEqual([1, 2, 3]);
+  const [day] = raceSteps(buildLeaguePlacementHistory(matchday(1)));
+  expect(day.rows[0].disputedRange).toBe("1–18, strefa nierozstrzygnięta");
+  expect(day.rows[18].disputedRange).toBe("19–36, strefa nierozstrzygnięta");
 });

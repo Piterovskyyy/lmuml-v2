@@ -17,7 +17,8 @@ import pl.lmuml.player.PredictionScoring.Settlement;
 record PredictionHistory(List<Standing> standings, List<Pick> picks) {
 
     record Standing(int round, int position, int players, long points) {}
-    record Pick(UUID matchId, int round, int home, int away, long points, boolean correctOutcome,
+    record Pick(UUID matchId, int round, int home, int away, int resultHome, int resultAway,
+            long points, boolean correctOutcome,
             boolean exactScore, Consensus consensus) {}
 
     enum Consensus { WITH_MAJORITY, AGAINST_MAJORITY, SPLIT, TOO_FEW }
@@ -42,9 +43,9 @@ record PredictionHistory(List<Standing> standings, List<Pick> picks) {
         }
     }
 
-    private record OwnPick(UUID matchId, Instant kickoff, int round, int home, int away, Settlement result) {
+    private record OwnPick(UUID matchId, Instant kickoff, int round, int home, int away, int resultHome, int resultAway, Settlement result) {
         Pick summarize(Votes votes) {
-            return new Pick(matchId, round, home, away, result.points(), result.correctOutcome(),
+            return new Pick(matchId, round, home, away, resultHome, resultAway, result.points(), result.correctOutcome(),
                     result.exactScore(), votes.compare(Outcome.of(home, away)));
         }
     }
@@ -63,7 +64,7 @@ record PredictionHistory(List<Standing> standings, List<Pick> picks) {
 
         // Rows arrive in round order. Postponements can change the order of streaks, not the table.
         void add(int round, UUID matchId, Instant kickoff, UUID player, String displayName,
-                int home, int away, Settlement result) {
+                int home, int away, int resultHome, int resultAway, Settlement result) {
             if (currentRound != round) {
                 recordPosition();
                 currentRound = round;
@@ -71,7 +72,7 @@ record PredictionHistory(List<Standing> standings, List<Pick> picks) {
             table.merge(player, PlayerTotal.from(player, displayName, result, 0), PlayerTotal::add);
             var votes = otherVotes.computeIfAbsent(matchId, ignored -> new Votes());
             if (player.equals(viewer)) {
-                picks.add(new OwnPick(matchId, kickoff, round, home, away, result));
+                picks.add(new OwnPick(matchId, kickoff, round, home, away, resultHome, resultAway, result));
             } else {
                 votes.add(Outcome.of(home, away));
             }
