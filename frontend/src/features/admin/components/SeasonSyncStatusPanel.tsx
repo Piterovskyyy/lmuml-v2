@@ -132,10 +132,17 @@ export function SeasonSyncStatusPanel({
   const hasPendingSync =
     manual?.available && manual.requests.some(({ state }) => isSyncPending(state));
   useEffect(() => {
-    if ((!hasPendingSync && !awaitingQueueStatus.current) || state.status === LoadStatus.Loading)
-      return;
-    const timeout = window.setTimeout(refresh, pollIntervalMs);
-    return () => window.clearTimeout(timeout);
+    if (state.status === LoadStatus.Loading) return;
+    const interval = hasPendingSync || awaitingQueueStatus.current ? pollIntervalMs : 60_000;
+    const check = () => {
+      if (!document.hidden) refresh();
+    };
+    const timeout = window.setTimeout(check, interval);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", check);
+    };
   }, [hasPendingSync, refresh, state]);
 
   async function queue(kind: ManualSyncKind) {

@@ -256,12 +256,19 @@ it("saves full blocks selected across phase filters and publishes only after con
 
   fireEvent.click(publish);
   const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent(season.name);
+  expect(dialog).toHaveTextContent("Publikacji nie można cofnąć.");
+  expect(dialog).toHaveTextContent("minął termin rozpoczęcia 3 z 3 spotkań");
+  expect(dialog).toHaveTextContent("cała runda pozostanie szkicem");
   expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/publish"))).toBe(false);
   fireEvent.click(within(dialog).getByRole("button", { name: "Opublikuj rundę" }));
   await waitFor(() => expect(screen.getByText("Opublikowana")).toBeInTheDocument());
 });
 
-it("explains a stale publication attempt and lets the administrator rebuild from the refreshed block", async () => {
+it.each([
+  [RoundConflictCode.StaleDraft, /Skład bloku zmienił się od zapisu.*usuń szkic/],
+  [RoundConflictCode.MatchStarted, /Mecz już się rozpoczął.*Nie dodano żadnego meczu/],
+] as const)("explains %s and lets the administrator rebuild the draft", async (code, message) => {
   const season = { code: "sample-2024", name: "Sezon testowy" };
   const roundId = "40000000-0000-0000-0000-000000000001";
   const key = "round:League Stage - 1";
@@ -309,7 +316,7 @@ it("explains a stale publication attempt and lets the administrator rebuild from
       return Response.json(workspace);
     }
     if (url === `/api/admin/rounds/${roundId}/publish`) {
-      return Response.json({ code: RoundConflictCode.StaleDraft }, { status: 409 });
+      return Response.json({ code }, { status: 409 });
     }
     if (url === `/api/admin/rounds/${roundId}` && init?.method === "DELETE") {
       discarded = true;
@@ -330,10 +337,7 @@ it("explains a stale publication attempt and lets the administrator rebuild from
   }
 
   await confirmAction("Opublikuj rundę");
-  expect(await screen.findByText(/Skład bloku zmienił się od zapisu.*usuń szkic/)).toHaveAttribute(
-    "role",
-    "alert",
-  );
+  expect(await screen.findByText(message)).toHaveAttribute("role", "alert");
   expect(screen.getByRole("button", { name: "Opublikuj rundę" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
   await confirmAction("Usuń szkic");

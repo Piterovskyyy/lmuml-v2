@@ -73,3 +73,20 @@ it("shows a real quota and disables backfill when the manual budget is exhausted
   expect(screen.getByText("21 z 100")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Uzupełnij braki" })).toBeDisabled();
 });
+
+it("names the live match details that the provider import rejected", async () => {
+  setup({
+    incidents: [
+      {
+        at: "2026-11-29T18:00:00Z",
+        endpoint: "fixture_details",
+        source: "PRO",
+        outcome: "IMPORT_ERROR",
+        httpStatus: null,
+        retry: false,
+      },
+    ],
+  });
+  fireEvent.click(await screen.findByText("Centrum API-Football"));
+  expect(screen.getByRole("listitem")).toHaveTextContent("Szczegóły meczuOdrzucony import");
+});

@@ -114,3 +114,9 @@ Uruchomić drugi proces z tego samego obrazu backendu w profilu `api-football-ma
 Poniżej **limity alokacji**, nie oferty ani potwierdzone ceny: VPS 60 zł, API 95 zł, kopie 10 zł, domena w przeliczeniu miesięcznym 5 zł, rezerwa 30 zł = maksymalnie 200 zł. Cel 150 zł wymaga ofert poniżej tych limitów. Przed zakupem liczymy VAT, kurs waluty, odnowienia, transfer i ewentualne opłaty CI/rejestru. Brak miejsca w budżecie oznacza ponowny dobór usług przed uruchomieniem.
 
 Kolejny etap to przygotowanie środowiska próbnego i potwierdzenie kopii poza hostem. Wybór dostawcy, DNS, dane dostępu, płatne usługi, docelowe RPO/RTO i przełączenie graczy pozostają do ustalenia przy odpowiednim etapie.
+
+## Existing database upgrade and feed monitoring
+
+Stop all application instances that can write predictions before applying V54. Keep writes disabled until all instances use revision-aware writes and history. Before V55, run `psql -X -v ON_ERROR_STOP=1 -f scripts/preflight-player-names.sql` against the target database. Resolve any collisions with the players, repeat the check, then migrate. Do not start an older writer against V54 or later. Roll back with a compatible application or a verified restore following the [closure replay procedure](database-recovery.md#reconcile-closures-before-opening-a-restored-database).
+
+Run `psql -X -v ON_ERROR_STOP=1 -f scripts/check-live-freshness.sql` every minute from a monitor independent of the Pro worker. Use a read-only role with SELECT on the active season and match data. Alert on nonzero exit or missing runs. Clear the alert on the next successful check. The initial grace period and maximum observation age are five minutes. The four-hour window and status list follow the worker schedule. This check is independent of HTTP readiness. Test it with synthetic fixtures before enabling live scores.

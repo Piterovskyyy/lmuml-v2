@@ -118,6 +118,10 @@ jobs:
         run: |
           mise exec node -- npm ci --prefix e2e --ignore-scripts
           mise exec node -- npm --prefix e2e test
+      - name: Rehearse a database restore before publishing images
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
+        timeout-minutes: 8
+        run: mise exec node -- node scripts/rehearse-database-recovery.mjs
       - name: Record the Flyway version applied in the rehearsal
         id: schema
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
