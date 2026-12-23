@@ -227,7 +227,7 @@ it("opens multiple match days and saves the completed edits in one request for t
     });
     await screen.findByText("Gotowe do zapisania: 2.");
     fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (2)" }));
-    await screen.findByText("Zapisane typy: 2.");
+    await screen.findByText("Zapisano teraz: 2.");
     expect(fetchMock.mock.calls.filter(([, request]) => request?.method === "POST")).toEqual([
       [
         predictionsPath,
@@ -314,6 +314,34 @@ it("advances the closest round at kickoff and preserves unsaved picks in the ope
     expect(fetchMock.mock.calls.filter(([path]) => path === roundsPath)).toHaveLength(1);
   } finally {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("points to an unsaved correction after collapsing a round with every pick saved", async () => {
+  serveQuickPicks();
+  try {
+    render(<QuickPicksWithSession />);
+    fireEvent.click(await screen.findByRole("button", { name: "Uzupełnij typy · zostało 1" }));
+    for (const name of [/^Gole: Barcelona/, /^Gole: Milan, mecz Barcelona/]) {
+      fireEvent.change(await screen.findByRole("textbox", { name }), { target: { value: "0" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+    await screen.findByText("Zapisano teraz: 1.");
+    const collapse = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Zwiń panel typowania" }));
+    collapse();
+    const summary = within(screen.getByRole("region", { name: "Najbliższa runda" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zobacz swoje typy" }));
+    expect(summary.queryByText(/Niezapisane zmiany/)).toBeNull();
+
+    fireEvent.change(screen.getByRole("textbox", { name: /^Gole: Arsenal/ }), {
+      target: { value: "4" },
+    });
+    collapse();
+    expect(screen.getByRole("button", { name: "Dokończ zapis · zostało 1" })).toHaveFocus();
+    expect(summary.getByText(/Niezapisane zmiany/)).toHaveTextContent("Niezapisane zmiany: 1");
+  } finally {
     vi.unstubAllGlobals();
   }
 });

@@ -35,6 +35,37 @@ export async function playRound(browser, origin, width) {
   await button("Wyloguj się").waitFor();
   await page.getByRole("link", { name: "Moje typy", exact: true }).click();
 
+  if (width < 600) {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => localStorage.setItem("lmuml.comfort.v1", "true"));
+    await page.reload();
+    await button("Następny typ").click();
+    await page.keyboard.type("2");
+    const active = page.locator("[data-prediction-match]:focus-within");
+    await active.waitFor();
+    const bar = await page.locator(".prediction-save-bar").boundingBox();
+    const label = await active
+      .locator(".prediction-team-label")
+      .first()
+      .boundingBox();
+    assert.ok(
+      label.y >= bar.y + bar.height,
+      "The save bar must not cover the team name",
+    );
+    assert.ok(bar.height < 120, "Compact save bar exceeds the available space");
+    console.log(
+      "320 px: comfort mode, visible team, save bar",
+      bar.height,
+      "px",
+    );
+    await page.keyboard.press("Backspace");
+    await page.evaluate(() =>
+      localStorage.setItem("lmuml.comfort.v1", "false"),
+    );
+    await page.setViewportSize({ width, height: 844 });
+    await page.reload();
+  }
+
   const saves = [];
   page.on("request", (r) => {
     if (r.method() === "POST" && r.url().endsWith("/predictions"))
@@ -42,18 +73,49 @@ export async function playRound(browser, origin, width) {
   });
   await goals(first).first().fill("1");
   await goals(first).last().fill("0");
+  const roundUrl = page.url();
+  const details = card(first).getByRole("button", { name: /^Szczegóły meczu/ });
+  const dialog = page.getByRole("dialog");
+  await details.click();
+  await dialog.waitFor();
+  await page.goBack();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(page.url(), roundUrl);
+  assert.equal(await goals(first).first().inputValue(), "1");
+  await page.goForward();
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => !history.state?.matchDialog);
+  assert.equal(page.url(), roundUrl);
+  console.log(width, "px: match details Back, Forward and Escape preserve the draft");
   await goals(later).first().fill("2");
   await goals(later).last().fill("1");
   await button("Zapisz typy (2)").click();
-  await page.getByText("Zapisane typy: 2.", { exact: true }).waitFor();
-  await goals(first).first().fill("3");
+  await page.getByText("Zapisano teraz: 2.", { exact: true }).waitFor();
+  const correction = goals(first).first();
+  if (width < 600) await correction.tap();
+  else await correction.click();
+  await page.keyboard.type("3");
+  assert.equal(await correction.inputValue(), "3");
   await button("Zapisz typy (1)").click();
-  await page.getByText("Zapisane typy: 1.", { exact: true }).waitFor();
+  await page.getByText("Zapisano teraz: 1.", { exact: true }).waitFor();
   assert.deepEqual(saves, [2, 1]);
   await page.reload();
   assert.equal(await goals(first).first().inputValue(), "3");
   assert.equal(await goals(first).last().inputValue(), "0");
   assert.equal(await goals(later).first().inputValue(), "2");
+  await button("Historia typów").click();
+  const historyList = dialog.getByRole("list", { name: "Zmiany typów" });
+  await historyList.waitFor();
+  const changes = historyList.getByRole("listitem");
+  assert.equal(await changes.count(), 3);
+  assert.match(await changes.first().innerText(), /Zmieniono/);
+  assert.match(await changes.first().innerText(), /3 : 0/);
+  assert.ok(await historyList.evaluate((list) => list.scrollWidth <= list.clientWidth));
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  console.log(width, "px: personal history shows both saves and the correction");
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
@@ -63,10 +125,53 @@ export async function playRound(browser, origin, width) {
   console.log(width, "px: sign-up, login, batch save, edit, reload OK");
 
   return {
+    async verifyAccountClosure() {
+      await page.goto(origin + "/#konto");
+      await button("Usuń konto").click();
+      const currentPassword = dialog.getByLabel("Obecne hasło", { exact: true });
+      await currentPassword.fill("wrong-password");
+      const confirm = dialog.getByRole("button", { name: "Usuń konto na zawsze" });
+      await confirm.click();
+      await dialog.getByText("Obecne hasło jest nieprawidłowe.").waitFor();
+      await currentPassword.fill(password);
+      await confirm.click();
+      await page.getByText(/Konto zostało usunięte/).waitFor();
+      await page.reload();
+      await button("Zaloguj się").waitFor();
+      assert.deepEqual(errors, []);
+      console.log(width, "px: wrong password rejected, account removed and signed out");
+    },
+    async verifyDuel() {
+      const url = new URL(page.url());
+      url.hash = "pojedynek";
+      await page.goto(url.href);
+      await page.getByRole("combobox", { name: "Dodaj gracza" }).click();
+      await page.getByRole("searchbox").fill("Load 37");
+      await page.getByRole("option", { name: "Load 37", exact: true }).click();
+      const group = page.getByRole("list", { name: "Wybrani gracze" });
+      await group.getByText("Load 37", { exact: true }).waitFor();
+      const players = await group.getByRole("listitem").allTextContents();
+      assert.equal(players.length, 3);
+      await page.reload();
+      await group.waitFor();
+      assert.deepEqual(await group.getByRole("listitem").allTextContents(), players);
+      assert.deepEqual(errors, []);
+      console.log(width, "px: three-player duel preserved after reload");
+    },
     async openBeforeKickoff() {
       await page.reload();
       assert.equal(await goals(first).first().inputValue(), "3");
       assert.ok(await goals(first).first().isEditable());
+    },
+    async verifyRescheduledLock() {
+      await page.reload();
+      await card(first)
+        .getByText(/Typy zostały już ujawnione/)
+        .waitFor();
+      assert.equal(await goals(first).count(), 0);
+      assert.ok(await goals(later).first().isEditable());
+      assert.deepEqual(errors, []);
+      console.log(width, "px: a new kickoff does not reopen a revealed pick");
     },
     async verifyLock() {
       await card(first).getByText("3 : 0", { exact: true }).waitFor();

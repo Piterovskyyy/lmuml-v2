@@ -30,7 +30,12 @@ export function HomePage({
     >
       <div className="home-hero">
         {seasonCode ? (
-          <HomeRoundPredictions key={seasonCode} seasonCode={seasonCode} session={session} />
+          <HomeRoundPredictions
+            key={seasonCode}
+            seasonCode={seasonCode}
+            session={session}
+            resultsRevision={resultsRevision}
+          />
         ) : (
           <>
             <HomeIntro />

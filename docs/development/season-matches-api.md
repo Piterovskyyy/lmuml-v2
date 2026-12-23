@@ -62,13 +62,15 @@ Przykładowo partia dla meczu A z 21:05 zmienia wersję na 12. Później dociera
 
 Okno szczegółów przechowuje poprawnie wczytane dane osobno dla każdej sekcji meczu. Powrót do zakładki w ciągu minuty od pobrania wykorzystuje zapamiętane dane. Późniejszy powrót uruchamia odświeżenie w tle. Opuszczenie zakładki anuluje jej trwające żądanie, a zamknięcie okna usuwa zapamiętane dane.
 
-Niepoprawna wiadomość, nieznany sezon lub brak subskrypcji w wyznaczonym czasie zamyka połączenie kodem `1008`. Po osiągnięciu limitu 128 połączeń serwer zwraca kod zamknięcia `1013`. Ping/pong pozwala wykryć zerwane połączenie. Po wznowieniu klient dostaje aktualną wersję, więc może nadrobić zmianę jednym odczytem REST. [ADR 0013](../decisions/0013-season-result-websocket.md).
+Niepoprawna wiadomość, nieznany sezon lub brak subskrypcji w wyznaczonym czasie zamyka połączenie kodem `1008`. Po osiągnięciu limitu 128 połączeń serwer zwraca kod zamknięcia `1013`. Ping/pong pozwala serwerowi wykryć zerwane połączenie. Klient odnawia je po trzech minutach bez wiadomości, bo gniazdo może wyglądać na otwarte mimo utraty sieci. Po wznowieniu klient dostaje aktualną wersję, więc może nadrobić zmianę jednym odczytem REST. [ADR 0013](../decisions/0013-season-result-websocket.md).
 
 ## Opublikowane kolejki
 
 `/betting-rounds` zwraca `season`, `competition` oraz `rounds`. Każda kolejka ma `id`, `number`, `name`, `publishedAt`, `awaitingFinal` i `matches`. `name` przyjmuje postać `Runda N` na podstawie `number`. Pola sezonu, rozgrywek i poszczególnych meczów mają ten sam format co w katalogu. Skład wynika z zapisanych identyfikatorów meczów. `awaitingFinal` wskazuje zarezerwowany blok finału czekający na przypisanie meczu.
 
 Kolejki są uporządkowane od najwyższego numeru. Mecze w kolejce są uporządkowane po terminie, z nieznanymi terminami na końcu. Istniejący sezon bez publikacji zwraca 200 i `rounds: []`. Nieznany kod sezonu zwraca 404.
+
+W meczu `predictionsLocked: true` oznacza trwałą blokadę po wcześniejszym ujawnieniu typów. Przy `false` klient nadal sprawdza status i termin względem czasu serwera. Serwer sprawdza wszystkie warunki ponownie przy zapisie i wycofaniu.
 
 Opcjonalne `previewSummaries` w rundzie dostarcza skrót dla kart otwartych meczów. Każdy wpis ma `matchId`, `home` i `away`. Dane drużyny zawierają `recentMatches`, liczniki `missing` i `questionable` oraz pole `form` dla dotychczasowych klientów. Wartość `null` licznika oznacza brak zaimportowanego raportu, a `0` oznacza brak zgłoszeń danego rodzaju w raporcie.
 
@@ -80,27 +82,35 @@ Opcjonalne `modelForecasts` w rundzie zawiera prognozy zapisane przed meczem. Ka
 
 `GET /api/v1/player/betting-rounds/{roundId}/predictions` zwraca zapisane typy zalogowanego gracza, `serverNow` i zbiorczy `outcomeCounts`. Każdy wpis rozkładu zawiera `matchId` oraz liczbę wskazań na gospodarzy (`home`), remis (`draw`) i gości (`away`).
 
-Własny typ zawiera zapisane `homeTeamId` i `awayTeamId`. Jeśli para w katalogu się zmieniła, wpis zachowuje wcześniejszy wynik, zwraca `requiresConfirmation: true` i `points: null`. Taki zapis jest dostępny dla właściciela. Ranking, statystyki, podsumowanie, typy innych graczy i rozkład 1/X/2 go pomijają.
+Własny typ zawiera `revision` i zapisane `homeTeamId` i `awayTeamId`. Jeśli para w katalogu się zmieniła, wpis zachowuje wcześniejszy wynik, zwraca `requiresConfirmation: true` i `points: null`. Taki zapis jest dostępny dla właściciela. Ranking, statystyki, podsumowanie, typy innych graczy i rozkład 1/X/2 go pomijają.
 
-`POST /api/v1/player/betting-rounds/{roundId}/predictions` wymaga `matchId`, `homeTeamId`, `awayTeamId`, `homeGoals` i `awayGoals` dla każdego typu. Identyfikatory tworzą uporządkowaną parę z listy meczów. Gdy para otwartego meczu się zmieniła, odpowiedź `rejected` zwraca `PARTICIPANTS_CHANGED` dla tego meczu. Pozostałe poprawne typy są zapisywane. Po odświeżeniu terminarza gracz może ponownie wpisać wynik do terminu zamknięcia.
+`POST /api/v1/player/betting-rounds/{roundId}/predictions` wymaga `matchId`, `homeTeamId`, `awayTeamId`, `homeGoals` i `awayGoals` dla każdego typu. Przy zmianie przekaż `expectedRevision` z ostatniego odczytu. Przy pierwszym zapisie przekaż `null`. Konflikt wymaga odświeżenia i potwierdzenia aktualnej wersji przez gracza. Identyfikatory tworzą uporządkowaną parę z listy meczów. Gdy para otwartego meczu się zmieniła, odpowiedź `rejected` zwraca `PARTICIPANTS_CHANGED` dla tego meczu. Pozostałe poprawne typy są zapisywane. Po odświeżeniu terminarza gracz może ponownie wpisać wynik do terminu zamknięcia.
 
 Rozkład obejmuje mecze z opublikowanej rundy, które spełniają regułę ujawnienia stosowaną w „Typach graczy” i mają co najmniej jeden zapisany typ. Frontend pobiera te liczby razem z własnymi typami.
 
 Podczas meczu typ może zawierać `provisionalPoints`, czyli podgląd punktów wyliczony na podstawie bieżącego rezultatu. Pole `points` zawiera rozliczone punkty.
 
+## Historia własnych typów
+
+`GET /api/v1/player/betting-rounds/{roundId}/predictions/history` wymaga sesji gracza i nagłówka `X-Expected-Player`. Serwer wybiera gracza na podstawie sesji. Niezgodność nagłówka daje 409, brak uwierzytelnienia 401. Pusta lista oznacza brak dostępnej historii w tej rundzie.
+
+Lista zawiera pola `action`, `recordedAt`, `homeName`, `awayName`, `homeGoals` i `awayGoals`, od najnowszego wpisu. Wartości `SAVED`, `CHANGED` i `WITHDRAWN` opisują skuteczne zmiany, a wynik przy wycofaniu to usunięty typ. Wpis `INITIAL` pochodzi sprzed V54 i nie ma daty. Identyfikatory drużyn pochodzą z danego zapisu, nazwy z bieżącego katalogu. Zegar PostgreSQL jest wspólny dla oceny terminu i czasu wpisu. Kolejność zapisów w jednej paczce nie oznacza osobnych kliknięć.
+
+Zapis i wycofanie dopisują zdarzenia w tej samej instrukcji SQL z wierszy `RETURNING`. Odrzucone pozycje, ponowienie wycofania bez istniejącego typu i szkice w przeglądarce nie tworzą zdarzeń. Historia nie uczestniczy w punktacji.
+
 ## Wycofanie własnego typu
 
-`DELETE /api/v1/player/betting-rounds/{roundId}/predictions/{matchId}` wymaga sesji gracza i tokenu CSRF. Odpowiedź 200 zawiera `status` i `serverNow` (ISO 8601 UTC).
+`DELETE /api/v1/player/betting-rounds/{roundId}/predictions/{matchId}` wymaga sesji gracza, tokenu CSRF i parametru `expectedRevision`. Odpowiedź 200 zawiera `status` i `serverNow` (ISO 8601 UTC).
 
 | Status | Znaczenie |
 | --- | --- |
 | `WITHDRAWN` | Dla tego gracza i meczu nie ma zapisanego typu. Powtórzenie żądania przed rozpoczęciem meczu zwraca ten sam `status`. |
-| `LOCKED` | Mecz ma `status` inny niż `NS`, nie ma potwierdzonego terminu albo termin już upłynął. |
+| `LOCKED` | Mecz ma status inny niż `NS`, nie ma potwierdzonego terminu, termin upłynął lub typy zostały wcześniej ujawnione. |
 | `NOT_IN_ROUND` | Mecz nie należy do wskazanej rundy. |
 
 Nieistniejąca lub nieopublikowana runda zwraca 404. Zapis i wycofanie korzystają z tej samej blokady gracza. O wycofaniu decydują członkostwo meczu w rundzie, jego status i zegar PostgreSQL.
 
-`POST /api/v1/player/betting-rounds/{roundId}/predictions/withdrawals` przyjmuje `{ "matchIds": [...] }` z listą od 1 do 256 unikalnych UUID. W tej samej transakcji wycofuje własne typy dla otwartych meczów rundy. Odpowiedź zwraca `serverNow` oraz `results` z `matchId` i `status` każdego spotkania. Sesja gracza i CSRF są obowiązkowe.
+`POST /api/v1/player/betting-rounds/{roundId}/predictions/withdrawals` przyjmuje pole `withdrawals` z listą od 1 do 256 obiektów z polami `matchId` i `expectedRevision`. Identyfikatory spotkań muszą być unikalne. W tej samej transakcji wycofuje własne typy dla otwartych meczów rundy. Odpowiedź zwraca `serverNow` oraz `results` z `matchId` i `status` każdego spotkania. Sesja gracza i CSRF są obowiązkowe.
 
 ## Ranking sezonu
 
@@ -120,7 +130,7 @@ Pole `entries` obejmuje punkty rozliczone. `liveEntries` zawiera osobny podgląd
 
 W odpowiedzi publicznej uczestnik pojawia się po ujawnieniu pierwszego typu i otrzymuje identyfikator przypisany do rundy. Po zalogowaniu lista obejmuje wszystkich uczestników, którzy zapisali typ. `predictions: []` oznacza brak ujawnionych typów. SQL zwraca wartości typu wyłącznie przy znanym terminie `kickoffAt <= serverNow` i rozpoznanym statusie dopuszczającym ujawnienie. Statusy `TBD`, `PST`, `CANC`, nieznane wartości oraz brak terminu pozostawiają wynik ukryty. Dotyczy to również własnych typów w tym widoku. Edycja i pełny odczyt własnych zapisów pozostają w „Moich typach”.
 
-Czas PostgreSQL, lista uczestników, wyniki i punkty pochodzą z jednego zapytania. Punkty wylicza wspólne `PredictionScoring` według [reguły po 90 minutach](../decisions/0007-prediction-score-and-deadline.md). `points: null` oznacza typ oczekujący na rozliczenie, a `0` jest rozliczonym wynikiem. W trakcie meczu odpowiedź może dodatkowo zawierać `provisionalPoints`. Korekta wyniku jest uwzględniana przy następnym odczycie.
+Czas PostgreSQL, lista uczestników, wyniki i punkty pochodzą z jednego zapytania. Punkty wylicza wspólne `PredictionScoring` według [reguły po 90 minutach](../decisions/0007-prediction-score-and-deadline.md). `points: null` oznacza brak rozliczenia. Przyczyną może być oczekiwanie na wynik, odwołanie spotkania, walkower bez wyniku regulaminowego lub zmiana drużyn. `0` jest rozliczonym wynikiem. W trakcie meczu odpowiedź może dodatkowo zawierać `provisionalPoints`. Korekta wyniku jest uwzględniana przy następnym odczycie.
 
 Odpowiedź ma `Cache-Control: no-store`. Niepoprawny UUID daje 400, a nieistniejąca lub nieopublikowana runda 404. Opublikowana runda bez uczestników zwraca 200 z pustą listą. Przejściowa awaria bazy daje 503, pozostały błąd SQL 500, bez ujawniania szczegółów połączenia.
 
@@ -212,7 +222,7 @@ Odpowiedź `200` obejmuje jedną próbkę z danymi obu aktualnych uczestników. 
 
 ## Statystyki typowania
 
-Publiczny `GET /api/v1/seasons/{seasonCode}/prediction-statistics` zwraca `seasonName`, `playersWithSettledPredictions`, `settledPredictions`, `exactScores` i `correctOutcomes`. Liczba graczy obejmuje osoby z co najmniej jednym rozliczonym typem w opublikowanych rundach sezonu. `leaders` zawiera do pięciu pozycji z `position`, `displayName` i `points`. Kolejność rozstrzygają punkty, a potem dokładne wyniki. Każdy element `rounds` ma `number`, `name` i zbiorcze `points`, `settledPredictions`, `exactScores` oraz `correctOutcomes`. Ten odczyt udostępnia nazwy graczy z czołówki. Pełny ranking i ujawnione typy mają własne publiczne odczyty.
+Publiczny `GET /api/v1/seasons/{seasonCode}/prediction-statistics` zwraca `seasonName`, `playersWithSettledPredictions`, `settledPredictions`, `exactScores` i `correctOutcomes`. Liczba graczy obejmuje osoby z co najmniej jednym rozliczonym typem w opublikowanych rundach sezonu. `leaders` zawiera do pięciu pozycji z `position`, `displayName` i `points`. `sharedCutoff` wskazuje, że ostatnie prezentowane miejsce dzielą też gracze spoza listy. Kolejność rozstrzygają punkty, a potem dokładne wyniki. Każdy element `rounds` ma `number`, `name` i zbiorcze `points`, `settledPredictions`, `exactScores` oraz `correctOutcomes`. Ten odczyt udostępnia nazwy graczy z czołówki. Pełny ranking i ujawnione typy mają własne publiczne odczyty.
 
 `GET /api/v1/player/seasons/{seasonCode}/statistics` wymaga sesji i zwraca statystyki zalogowanego gracza. Zawiera `seasonName`, `totals` z `points`, `settledPredictions`, `exactScores` i `correctOutcomes`, a także `rounds` i `history`. Każda rozliczona runda gracza ma `id`, `number`, `name` i te same cztery miary. Rundy są uporządkowane według numeru. Sezon bez rozliczonych typów gracza ma zerowe sumy i puste listy.
 
@@ -231,6 +241,8 @@ Pola `oneGoalOff` i `twoGoalsOff` liczą typy, w których suma bezwzględnych b�
 Oba odczyty używają [reguły punktacji](../decisions/0007-prediction-score-and-deadline.md) i rozliczają tylko mecze znanego terminu, który już upłynął. Pokazują dane bieżącego importu z `Cache-Control: no-store`. Kod sezonu w nieprawidłowym formacie daje 400, brak sezonu 404. Prywatny odczyt bez sesji daje 401.
 
 ## Podsumowanie rundy
+
+Mecze odwołane i walkowery pomijamy w punktacji i statystykach typowania. Pozwalają zamknąć rundę. Jeśli wszystkie spotkania pominięto, `winners` pozostaje puste, a `personal` ma wartość `null`. Przełożenie, przerwanie, niekompletny wynik regulaminowy i oczekiwanie na przypisanie zarezerwowanego finału wstrzymują podsumowanie.
 
 `GET /api/v1/seasons/{seasonCode}/round-recap` zwraca `{ "recap": null }`, jeśli żadna opublikowana runda sezonu nie ma kompletu rozliczalnych spotkań. W przeciwnym razie `recap` zawiera jej `round` (`id`, `number`, `name`), zwycięzców `winners` (`displayName`, `points`) oraz `biggestClimbers` (`displayName`, `placesGained`). Awans porównuje klasyfikację sezonu przed uwzględnieniem rundy i po niej. Gracze bez wcześniejszego miejsca nie mają obliczanego awansu. Pełne remisy obejmują wszystkich współzwycięzców i graczy z równym największym awansem.
 

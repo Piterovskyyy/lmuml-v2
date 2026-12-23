@@ -28,6 +28,39 @@ type CardTeam = { name: string; logoUrl: string | null };
 
 const pointsFormat = new Intl.NumberFormat("pl-PL");
 
+// WebKit can collapse the selection after a tap. Restore it before the first edit
+// or on the next frame, whichever comes first. Never reselect an already typed digit.
+function selectScoreOnEntry(input: HTMLInputElement | null) {
+  if (!input) return;
+  let frame: number | undefined;
+  const cancel = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+  };
+  const restore = () => {
+    if (frame === undefined) return;
+    cancel();
+    input.select();
+  };
+  const select = () => {
+    cancel();
+    if (!input.value) return;
+    input.select();
+    frame = requestAnimationFrame(restore);
+  };
+  const controller = new AbortController();
+  const options = { signal: controller.signal };
+  input.addEventListener("focus", select, options);
+  input.addEventListener("click", select, options);
+  input.addEventListener("keydown", restore, options);
+  input.addEventListener("beforeinput", restore, options);
+  input.addEventListener("blur", cancel, options);
+  return () => {
+    cancel();
+    controller.abort();
+  };
+}
+
 type PredictionCardMatch = {
   id: string;
   homeTeam: CardTeam;
@@ -131,6 +164,7 @@ export function PredictionCard({
                   autoComplete="off"
                   placeholder="–"
                   value={entry.draft.home}
+                  ref={selectScoreOnEntry}
                   onChange={(event) => change("home", event.target.value)}
                 />
                 <span aria-hidden="true">:</span>
@@ -143,6 +177,7 @@ export function PredictionCard({
                   autoComplete="off"
                   placeholder="–"
                   value={entry.draft.away}
+                  ref={selectScoreOnEntry}
                   onChange={(event) => change("away", event.target.value)}
                 />
               </div>
@@ -207,7 +242,9 @@ export function PredictionCard({
                 {incomplete ? "Uzupełnij oba pola wyniku." : `Możesz zmienić typ do ${time}.`}
               </span>
             ) : (
-              !match.score && <span>{closedHint ?? "Wynik jeszcze niedostępny"}</span>
+              (closedHint || !match.score) && (
+                <span>{closedHint ?? "Wynik jeszcze niedostępny"}</span>
+              )
             )}
           </div>
           {!editable && match.score && (

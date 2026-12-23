@@ -11,6 +11,8 @@ export const predictionCopy = {
   cancelled: "Za odwołany mecz nie przyznajemy punktów.",
   cancelledDraft: "Nie zapisano zmian. Za odwołany mecz nie przyznajemy punktów.",
   awarded: "Walkower pomijamy w punktacji i statystykach typów.",
+  alreadyRevealed: "Typy zostały już ujawnione. Zmiana terminu nie otwiera typowania.",
+  alreadyRevealedDraft: "Nie zapisano zmian. Typy zostały już ujawnione.",
   lockedDraft: "Mecz został zamknięty przed zapisaniem zmian.",
   matchDetails: "Szczegóły meczu",
   noPick: "Brak typu",
@@ -29,6 +31,11 @@ export const predictionCopy = {
   noMissingPicks: "Wszystkie otwarte mecze mają zapisany typ.",
   noOpenMatches: "W tej rundzie nie ma już meczów otwartych do typowania.",
   readyToSave: (count: number) => `Gotowe do zapisania: ${count}.`,
+  serverUnavailable: "Brak połączenia z serwerem. Nie udało się sprawdzić sesji ani zapisu typów.",
+  picksUnavailable: "Nie udało się pobrać Twoich typów.",
+  draftsKept: "Niezapisane wyniki czekają na tym urządzeniu.",
+  regulationTimeOnly:
+    "Typujesz wynik po 90 minutach z doliczonym czasem. Dogrywka i karne się nie liczą.",
 } as const;
 
 const unconfirmedWriteCopy = {
@@ -49,7 +56,7 @@ export function formatPredictionFeedback(feedback: PredictionFeedback): string {
       return `Potwierdzono ${feedback.matching} z ${feedback.total} wysłanych typów.`;
     case "saved":
       return [
-        feedback.saved > 0 ? `Zapisane typy: ${feedback.saved}.` : "",
+        feedback.saved > 0 ? `Zapisano teraz: ${feedback.saved}.` : "",
         feedback.rejected > 0 ? `Odrzucone typy: ${feedback.rejected}.` : "",
         feedback.conflicts > 0 ? "Typy zmieniły się w innej sesji. Sprawdź aktualne zapisy." : "",
       ]
