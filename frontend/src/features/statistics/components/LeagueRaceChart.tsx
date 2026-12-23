@@ -136,11 +136,14 @@ export function LeagueRaceChart({ series, metric, step, reduceMotion, onChoose }
       css("--surface-locked"),
     ];
     const placement = metric === RaceMetric.Position;
+    if (placement && series.some((line) => line.ranges.slice(0, step + 1).some(Boolean))) {
+      palette.current.fill("transparent", 0, 3);
+    }
     const values = series.flatMap((line) =>
       line.values.filter((value): value is number => value !== null),
     );
     const size = series[0]?.values.length ?? 0;
-    const datasets = series.map(({ team, index, values }) => {
+    const datasets = series.map(({ team, index, values, ranges }) => {
       const tracked = index >= 0;
       const color = tracked
         ? index < colors.length
@@ -156,6 +159,7 @@ export function LeagueRaceChart({ series, metric, step, reduceMotion, onChoose }
           ? color
           : "color-mix(in srgb, " + color + " 45%, transparent)",
         borderWidth: tracked ? 2.8 : 1.2,
+        pointStyle: ranges.map((range) => (range ? ("rectRot" as const) : ("circle" as const))),
         pointBorderWidth: 0,
         pointRadius: tracked ? values.map((_, i) => (i === step ? 5 : 3.3)) : 1.9,
         pointHoverRadius: 6,
@@ -209,7 +213,9 @@ export function LeagueRaceChart({ series, metric, step, reduceMotion, onChoose }
             title: (items) => "Kolejka " + items[0]?.label,
             label: (item) => {
               const result = series[item.datasetIndex].results[item.dataIndex];
-              const name = item.dataset.label + " · " + raceValue(metric, Number(item.raw));
+              const range = series[item.datasetIndex].ranges[item.dataIndex];
+              const name =
+                item.dataset.label + " · " + (range ?? raceValue(metric, Number(item.raw)));
               return result
                 ? [name, result.scored + " : " + result.conceded + " z " + result.opponent.name]
                 : name;

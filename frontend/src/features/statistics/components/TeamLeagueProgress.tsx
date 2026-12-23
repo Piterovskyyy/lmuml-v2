@@ -284,7 +284,10 @@ function ClubProgressChart({
         >
           {results.map(({ matchday, result }) => (
             <li key={matchday}>
-              <span>Kolejka {matchday}</span>
+              <span>
+                Kolejka {matchday}
+                {result?.awarded && " · walkower"}
+              </span>
               {result === null ? (
                 <strong data-missing="true">
                   <span className="sr-only">Brak wyniku</span>
@@ -479,7 +482,8 @@ export function TeamLeagueProgress({
                   {mode === ChartMode.Points
                     ? "Punkty narastająco. Za wygraną 3 pkt, za remis 1 pkt."
                     : "Bramki zdobyte i stracone w każdej kolejce."}{" "}
-                  Dane po 90 minutach. Kreska oznacza brak pełnego wyniku w danej kolejce.
+                  Wyniki po 90 minutach lub przyznane walkowerem. Kreska oznacza brak pełnego wyniku
+                  w danej kolejce.
                 </p>
               )}
               <a className="team-progress-link" href={COMPETITION_HREFS[CompetitionView.Standings]}>

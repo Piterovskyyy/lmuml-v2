@@ -1,3 +1,7 @@
+import {
+  qualificationByPosition,
+  qualificationZones,
+} from "@/features/matches/model/qualification-zones";
 import { completedLeagueScore } from "@/features/matches/model/league-score";
 import { validHalfTime } from "./team-statistics";
 import type { LeaguePlacement } from "./league-placement-history";
@@ -31,8 +35,8 @@ export function raceSteps(history: readonly LeaguePlacement[]) {
   return history.map((day, index) => {
     const previous = history[index - 1];
     // Use ordered slots even if several clubs share a position at the cut.
-    const direct = day.rows[7].points;
-    const playoff = day.rows[23].points;
+    const direct = day.rows[qualificationZones[0].to - 1].points;
+    const playoff = day.rows[qualificationZones[1].to - 1].points;
     const beforeWindow = new Map(history[index - 3]?.rows.map((row) => [row.team.id, row.points]));
     const games = new Map<string, Result>();
     let goals = 0;
@@ -56,10 +60,13 @@ export function raceSteps(history: readonly LeaguePlacement[]) {
         halfLead: lead === null ? null : -lead,
       });
     }
+    const qualification = qualificationByPosition(day.rows);
     const rows = day.rows.map((row) => {
       const prior = previous?.positions.get(row.team.id);
+      const { last, zone } = qualification(row.position);
       return {
         ...row,
+        disputedRange: !zone ? `${row.position}–${last}, strefa nierozstrzygnięta` : null,
         topEight: row.points - direct,
         topTwentyFour: row.points - playoff,
         recent: row.points - (beforeWindow.get(row.team.id) ?? 0),
@@ -97,6 +104,9 @@ export function raceSeries(
       {
         team,
         index,
+        ranges: steps.map((step) =>
+          metric === RaceMetric.Position ? step.byId.get(team.id)?.disputedRange : null,
+        ),
         results: steps.map((step) => step.byId.get(team.id)?.result),
         values: steps.map((step) => step.byId.get(team.id)?.[metric] ?? null),
       },

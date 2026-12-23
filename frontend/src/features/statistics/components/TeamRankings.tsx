@@ -154,7 +154,7 @@ export function TeamRankings({
           </div>
         </div>
         <p className="team-method">
-          {stage.label} · Wyniki po 90 minutach z doliczonym czasem.
+          {stage.label} · Wyniki po 90 minutach z doliczonym czasem. Pomijamy walkowery.
           {wide
             ? " Wybierz nagłówek kolumny, żeby zmienić sortowanie."
             : " " + (ascending ? "Od najmniejszej wartości." : "Od największej wartości.")}

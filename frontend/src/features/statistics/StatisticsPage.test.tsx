@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { mockWebSocket } from "@/test/mock-web-socket";
 import { StatisticsPage } from "./StatisticsPage";
 import { PlayerLeaderboardCategory } from "./api/player-leaderboards";
+import { Consensus, fetchPlayerStatistics } from "./api/prediction-statistics";
 
 const seasonCode = "demo-2026";
 const gamePath = `/api/v1/seasons/${seasonCode}/prediction-statistics`;
@@ -57,6 +58,29 @@ it("shows season totals to guests without requesting personal results", async ()
   expect(fetchStatistics).not.toHaveBeenCalledWith(playerPath, expect.anything());
 });
 
+it("keeps personal points when the consensus label is newer than the client", async () => {
+  const pick = {
+    matchId: playerSession.player.id,
+    round: 1,
+    home: 2,
+    away: 1,
+    points: 2,
+    exactScore: false,
+    correctOutcome: true,
+    consensus: "NEW_LABEL",
+  };
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      seasonName: game.seasonName,
+      totals: playerTotals,
+      rounds: [],
+      history: { standings: [], picks: [pick] },
+    }),
+  );
+  const stats = await fetchPlayerStatistics(seasonCode, new AbortController().signal);
+  expect(stats.history?.picks).toEqual([{ ...pick, consensus: Consensus.Unknown }]);
+});
+
 it("shows provider season leaderboards to guests and switches categories without refetching", async () => {
   const capturedAt = "2026-11-25T13:40:00Z";
   const row = {
@@ -77,6 +101,12 @@ it("shows provider season leaderboards to guests and switches categories without
         { category: PlayerLeaderboardCategory.Goals, capturedAt, rows: [row] },
         { category: PlayerLeaderboardCategory.Assists, capturedAt, rows: [{ ...row, value: 5 }] },
         { category: PlayerLeaderboardCategory.RedCards, capturedAt, rows: [] },
+        { category: "NEW_CATEGORY", capturedAt, rows: [row] },
+        {
+          category: PlayerLeaderboardCategory.YellowCards,
+          capturedAt,
+          rows: [row, { ...row, rank: -1 }],
+        },
       ],
     }),
   );
@@ -92,6 +122,7 @@ it("shows provider season leaderboards to guests and switches categories without
 
   const panel = within(screen.getByRole("region", { name: "Klasyfikacje piłkarzy" }));
   const goalsTable = within(await panel.findByRole("table", { name: "Strzelcy" }));
+  expect(panel.getByText(/Nie udało się wyświetlić części klasyfikacji/)).toBeVisible();
   expect(panel.queryByText(/Pełne kolejki/)).not.toBeInTheDocument();
   expect(goalsTable.getByRole("rowheader")).toHaveTextContent(row.playerName);
   expect(goalsTable.getByRole("rowheader")).toHaveTextContent(row.teamName);
@@ -103,7 +134,7 @@ it("shows provider season leaderboards to guests and switches categories without
   expect(assistsTable.getByRole("cell", { name: "5" })).toBeVisible();
 
   fireEvent.keyDown(panel.getByRole("tab", { name: "Żółte kartki" }), { key: "Enter" });
-  expect(panel.getByText("Brak zapisanej klasyfikacji w tej kategorii.")).toBeVisible();
+  expect(panel.getByText("Klasyfikacja w tej kategorii jest niedostępna.")).toBeVisible();
   expect(panel.queryByRole("table")).not.toBeInTheDocument();
 
   fireEvent.keyDown(panel.getByRole("tab", { name: "Czerwone kartki" }), { key: "Enter" });

@@ -18,7 +18,6 @@ export function PickList({ picks, matches }: PickProps) {
     <ul className="personal-match-list">
       {picks.map((pick) => {
         const game = matches.get(pick.matchId);
-        const score = game?.scores.regulationTime;
         return (
           <li key={pick.matchId}>
             <div>
@@ -35,11 +34,11 @@ export function PickList({ picks, matches }: PickProps) {
                 {pick.home}:{pick.away}
               </b>
             </span>
-            {score && score.home !== null && score.away !== null && (
+            {pick.resultHome !== undefined && pick.resultAway !== undefined && (
               <span>
                 Wynik{" "}
                 <b>
-                  {score.home}:{score.away}
+                  {pick.resultHome}:{pick.resultAway}
                 </b>
               </span>
             )}

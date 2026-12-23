@@ -41,6 +41,7 @@ const gameStatisticsSchema = resultCounts.extend({
   seasonName: z.string().min(1),
   analysis: analysisSchema.optional(),
   playersWithSettledPredictions: z.number().int().nonnegative(),
+  sharedCutoff: z.boolean().optional(),
   leaders: z
     .array(
       z.object({
@@ -67,6 +68,7 @@ export enum Consensus {
   Against = "AGAINST_MAJORITY",
   Split = "SPLIT",
   TooFew = "TOO_FEW",
+  Unknown = "UNKNOWN",
 }
 const predictionHistorySchema = z.object({
   standings: z.array(
@@ -84,9 +86,11 @@ const predictionHistorySchema = z.object({
       home: count,
       away: count,
       points: z.int(),
+      resultHome: count.optional(),
+      resultAway: count.optional(),
       correctOutcome: z.boolean(),
       exactScore: z.boolean(),
-      consensus: z.enum(Consensus),
+      consensus: z.enum(Consensus).catch(Consensus.Unknown),
     }),
   ),
 });

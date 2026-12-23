@@ -1,13 +1,13 @@
 import { FormResult } from "../api/season-matches";
 import "./team-form-results.css";
 
-const resultLabels = {
+export const teamFormLabels = {
   [FormResult.Win]: { short: "Z", label: "Zwycięstwo" },
   [FormResult.Draw]: { short: "R", label: "Remis" },
   [FormResult.Loss]: { short: "P", label: "Porażka" },
 } satisfies Record<FormResult, { short: string; label: string }>;
 
-export const teamFormLegend = Object.values(resultLabels)
+export const teamFormLegend = Object.values(teamFormLabels)
   .map(({ short, label }) => `${short} – ${label.toLowerCase()}`)
   .join(" · ");
 
@@ -20,7 +20,7 @@ export function TeamFormMarker({
   title?: string;
   as?: "li" | "span";
 }) {
-  const { short, label } = resultLabels[result];
+  const { short, label } = teamFormLabels[result];
   return (
     <Tag className="team-form-marker" data-result={result} title={title ?? label}>
       <span aria-hidden="true">{short}</span>

@@ -1,22 +1,12 @@
 import { useState } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
-import { FormResult } from "../api/season-matches";
+import { qualificationByPosition, qualificationZones } from "../model/qualification-zones";
 import type { LeagueTableModel } from "../model/league-table";
 import { ClubProfileDialog } from "./ClubProfileDialog";
+import { MatchDetailCaptureTime } from "./MatchDetailFeedback";
+import { teamFormLabels, teamFormLegend } from "./TeamFormResults";
 import "./league-table-zones.css";
-
-const qualificationZones = [
-  { id: "direct", from: 1, to: 8, label: "Bezpośrednio do 1/8 finału" },
-  { id: "play-off", from: 9, to: 24, label: "Baraże o 1/8 finału" },
-  { id: "eliminated", from: 25, to: 36, label: "Poza fazą pucharową" },
-] as const;
-
-const formLabels = {
-  [FormResult.Win]: { short: "W", label: "wygrana" },
-  [FormResult.Draw]: { short: "R", label: "remis" },
-  [FormResult.Loss]: { short: "P", label: "przegrana" },
-};
 
 export function LeagueTable({
   table,
@@ -28,16 +18,11 @@ export function LeagueTable({
   competitionLabel: string;
 }) {
   const [showBalance, setShowBalance] = useState(false);
-  const teamsAtPosition = new Map<number, number>();
-  for (const { position } of table.rows) {
-    teamsAtPosition.set(position, (teamsAtPosition.get(position) ?? 0) + 1);
-  }
+  const qualification = qualificationByPosition(table.rows);
   const rows = table.rows.map((row) => {
-    const lastSharedPosition = row.position + (teamsAtPosition.get(row.position) ?? 1) - 1;
-    const zone = qualificationZones.find(
-      ({ from, to }) => row.position >= from && lastSharedPosition <= to,
-    );
-    return { ...row, zone };
+    const { zone } = qualification(row.position);
+    // The provider starts with the newest result, unlike every other view.
+    return { ...row, form: row.form?.slice().reverse(), zone };
   });
 
   return (
@@ -51,6 +36,7 @@ export function LeagueTable({
               : "Klasyfikacja na podstawie dostępnych wyników"}
             {table.capturedAt ? " · API-Football" : " · Obliczona z wyników meczów"}
           </p>
+          {table.capturedAt && <MatchDetailCaptureTime capturedAt={table.capturedAt} />}
         </div>
         <Button
           variant="outline"
@@ -82,9 +68,7 @@ export function LeagueTable({
         <p className="league-zone-projection">Strefy są orientacyjne do końca fazy ligowej.</p>
       )}
       {rows.some((row) => row.form?.length) && (
-        <p className="competition-panel-note">
-          Ostatnie mecze: W – wygrana, R – remis, P – przegrana.
-        </p>
+        <p className="competition-panel-note">Ostatnie mecze od najstarszego · {teamFormLegend}</p>
       )}
       <table id="league-table" className="league-table" data-show-balance={showBalance}>
         <caption className="sr-only">Klasyfikacja drużyn w fazie ligowej</caption>
@@ -138,11 +122,13 @@ export function LeagueTable({
                     {!!row.form?.length && (
                       <span className="league-team-form">
                         <span className="sr-only">
-                          {row.form.map((result) => formLabels[result].label).join(", ")}
+                          {row.form
+                            .map((result) => teamFormLabels[result].label.toLowerCase())
+                            .join(", ")}
                         </span>
                         {row.form.map((result, index) => (
                           <span key={index} data-result={result} aria-hidden="true">
-                            {formLabels[result].short}
+                            {teamFormLabels[result].short}
                           </span>
                         ))}
                       </span>
