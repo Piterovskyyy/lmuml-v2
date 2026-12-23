@@ -65,6 +65,7 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
   const scopeId = useId();
   const searchId = useId();
   const filtersId = useId();
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
   const liveSection = useRef<HTMLElement>(null);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [search, setSearch] = useState("");
@@ -218,12 +219,24 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
                 />
               </div>
               <div>
-                <label htmlFor={searchId}>{commonCopy.playerSearchLabel}</label>
+                <div className="flex flex-wrap justify-between gap-1">
+                  <label htmlFor={searchId}>{commonCopy.playerSearchLabel}</label>
+                  <span className="text-sm text-muted-foreground" aria-live="polite">
+                    {state.data &&
+                      searchTerm &&
+                      `Znaleziono: ${entries.length} z ${state.data.entries.length}`}
+                  </span>
+                </div>
                 <Input
                   id={searchId}
                   type="search"
                   placeholder={commonCopy.playerSearchPlaceholder}
                   value={search}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                    resultsHeading.current?.focus({ preventScroll: true });
+                    resultsHeading.current?.scrollIntoView?.({ block: "start" });
+                  }}
                   onChange={(event) => setSearch(event.target.value)}
                 />
               </div>
@@ -273,7 +286,9 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
           <>
             <div className="ranking-scope">
               <div className="ranking-scope-title">
-                <h2 id="ranking-scope-heading">{scopeTitle}</h2>
+                <h2 ref={resultsHeading} tabIndex={-1} id="ranking-scope-heading">
+                  {scopeTitle}
+                </h2>
                 {hasLive && (
                   <Button
                     type="button"
@@ -290,6 +305,7 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
                   </Button>
                 )}
               </div>
+              {latestRound && <p>W nawiasie punkty z rundy {latestRound.number}.</p>}
               {cumulative && (
                 <p>
                   Suma punktów od początku sezonu do tej rundy, według aktualnych wyników meczów.
@@ -311,7 +327,6 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
               <>
                 <RankingTable entries={entries} sort={sort} latestRound={latestRound} />
                 <p className="ranking-order" id="ranking-order">
-                  {latestRound && `W nawiasie punkty z rundy ${latestRound.number}. `}
                   {rankingModes[sort].order} Pełny remis oznacza wspólne miejsce.
                   {sort === RankingSort.Outcomes &&
                     " 1 to wygrana gospodarzy, X to remis, 2 to wygrana gości."}
