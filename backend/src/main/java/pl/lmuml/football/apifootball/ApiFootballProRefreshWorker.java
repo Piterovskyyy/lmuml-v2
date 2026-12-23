@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -60,6 +61,7 @@ final class ApiFootballProRefreshWorker {
     private Instant accountCheckAt = Instant.MIN;
     private boolean accountAllowsProSync;
     private Instant resumeAt = Instant.MIN;
+    private RequestKind currentRequest;
 
     ApiFootballProRefreshWorker(ApiFootballProRefreshStore store, ApiFootballClient client, JsonMapper json,
             ApiFootballCatalogImporter catalog, ApiFootballFixtureRoundCalendarImporter roundCalendar,
@@ -115,7 +117,8 @@ final class ApiFootballProRefreshWorker {
         var fixtureIds = store.fixturesToRefresh(season.id(), now);
         boolean catalogDue = store.dailyCatalogDue(season, now);
         boolean roundCalendarDue = store.roundCalendarDue(season, now);
-        boolean standingsDue = season.standingsAvailable() && store.matchdaySettled(season.id(), now, true);
+        boolean standingsDue = season.standingsAvailable() && store.matchdaySettled(season.id(), now, true)
+                && !store.refreshedAfterMatchday(season, Endpoint.STANDINGS, now);
         boolean leaderboardsDue = season.hasPlayerLeaderboards() && store.matchdaySettled(season.id(), now, false);
         boolean teamProfilesDue = store.teamProfilesDue(season, now);
         boolean hasCoreWork = !fixtureIds.isEmpty() || catalogDue || standingsDue || leaderboardsDue
@@ -192,6 +195,7 @@ final class ApiFootballProRefreshWorker {
     }
 
     private boolean checkOrLog(Season season, Supplier<Boolean> operation) {
+        currentRequest = null;
         try {
             return operation.get();
         } catch (ApiFootballException failure) {
@@ -204,18 +208,20 @@ final class ApiFootballProRefreshWorker {
             LOG.warn("API-Football Pro cycle for league {} season {} will retry ({})",
                     season.leagueId(), season.year(), failure.kind());
         } catch (RuntimeException failure) {
-            client.recordImportError("sync");
-            LOG.warn("API-Football Pro cycle for league {} season {} could not be imported ({})",
-                    season.leagueId(), season.year(), failure.getClass().getSimpleName());
+            var operationName = currentRequest == null ? "sync" : currentRequest.name().toLowerCase(Locale.ROOT);
+            client.recordImportError(operationName);
+            LOG.warn("API-Football Pro {} for league {} season {} could not be imported ({})",
+                    operationName, season.leagueId(), season.year(), failure.getClass().getSimpleName());
         }
         return false;
     }
 
     private boolean proQuotaAvailable(Instant now) {
         if (!now.isBefore(accountCheckAt)) {
-            accountCheckAt = now.plus(Duration.ofMinutes(15));
+            accountCheckAt = now.plus(Duration.ofMinutes(2));
             accountAllowsProSync = false;
             var account = client.accountUsage();
+            accountCheckAt = now.plus(Duration.ofMinutes(15));
             accountAllowsProSync = account.active() && account.dailyLimit() >= MINIMUM_PLAN_QUOTA
                     && account.dailyLimit() - account.used() > RESERVED_PROVIDER_QUOTA;
             if (!accountAllowsProSync) {
@@ -365,7 +371,7 @@ final class ApiFootballProRefreshWorker {
 
     private void refreshNextLeaderboard(Season season) {
         for (var endpoint : Endpoint.playerLeaderboards()) {
-            if (!season.coversLeaderboard(endpoint)) continue;
+            if (!season.coversLeaderboard(endpoint) || store.refreshedAfterMatchday(season, endpoint, Instant.now())) continue;
             var kind = switch (endpoint) {
                 case TOP_SCORERS -> RequestKind.TOP_SCORERS;
                 case TOP_ASSISTS -> RequestKind.TOP_ASSISTS;
@@ -393,6 +399,7 @@ final class ApiFootballProRefreshWorker {
 
     private Optional<ApiFootballPayload> request(RequestKind kind, BooleanSupplier beforeFetch,
             Supplier<ApiFootballPayload> fetch) {
+        currentRequest = kind;
         var now = Instant.now();
         if (now.isBefore(resumeAt) || !store.reserve(kind, now) || !beforeFetch.getAsBoolean()) {
             return Optional.empty();
