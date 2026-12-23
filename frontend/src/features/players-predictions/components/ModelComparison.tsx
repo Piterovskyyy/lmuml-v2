@@ -1,3 +1,4 @@
+import { formatMatchCount } from "@/features/matches/model/match-presentation";
 import { Bot, UserRound, UsersRound } from "lucide-react";
 import { useId, useState } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
@@ -15,10 +16,7 @@ import {
 import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchDayFilter } from "@/features/matches/model/use-match-day-filter";
 import type { MatchModelForecast } from "@/features/predictions/api/published-rounds";
-import {
-  formatPredictionMatchCount,
-  predictionCopy,
-} from "@/features/predictions/model/prediction-copy";
+import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import type { PlayersPredictions, SharedPrediction } from "../api/players-predictions";
 import { buildModelComparison, type ModelComparisonMatch } from "../model/model-comparison";
 import { MatchOutcome } from "../model/outcome-counts";
@@ -249,7 +247,7 @@ export function ModelComparison({
           <section className="model-comparison-summary" aria-labelledby={headingId}>
             <h2 id={headingId}>{copy.comparison}</h2>
             <p className="model-comparison-side-label">
-              {compared > 0 ? formatPredictionMatchCount(compared) : copy.noSettled}
+              {compared > 0 ? formatMatchCount(compared) : copy.noSettled}
             </p>
             <dl className="model-comparison-totals" aria-live="polite">
               <div>

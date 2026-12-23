@@ -4,6 +4,9 @@ import { z } from "zod";
 const initialRetryDelayMs = 1_000;
 const maxRetryDelayMs = 30_000;
 const subscriptionTimeoutMs = 10_000;
+// Live imports usually publish a revision every minute. Without them, an open page only
+// reconnects and reads its data once per period.
+const silenceTimeoutMs = 3 * 60_000;
 const policyViolationCode = 1008;
 
 const fixtureUpdateSchema = z.object({
@@ -72,17 +75,12 @@ export function useSeasonUpdates(
     const url = new URL("/api/v1/season-updates", window.location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     let socket: WebSocket | undefined;
-    let subscriptionTimer: number | undefined;
+    let updateTimer: number | undefined;
     let retryTimer: number | undefined;
     let retryDelayMs = initialRetryDelayMs;
 
-    function clearSubscriptionTimer() {
-      window.clearTimeout(subscriptionTimer);
-      subscriptionTimer = undefined;
-    }
-
     function closeSocket() {
-      clearSubscriptionTimer();
+      window.clearTimeout(updateTimer);
       const previous = socket;
       socket = undefined;
       previous?.close();
@@ -103,11 +101,17 @@ export function useSeasonUpdates(
       socket = connection;
       let receivedUpdate: SeasonUpdate | undefined;
 
-      subscriptionTimer = window.setTimeout(() => {
-        if (socket !== connection) return;
-        closeSocket();
-        scheduleReconnect();
-      }, subscriptionTimeoutMs);
+      function expectUpdateWithin(timeoutMs: number) {
+        window.clearTimeout(updateTimer);
+        updateTimer = window.setTimeout(() => {
+          if (socket !== connection) return;
+          closeSocket();
+          setConnectedSeason(null);
+          scheduleReconnect();
+        }, timeoutMs);
+      }
+
+      expectUpdateWithin(subscriptionTimeoutMs);
 
       connection.onopen = () => {
         if (socket !== connection) return;
@@ -118,7 +122,8 @@ export function useSeasonUpdates(
         if (socket !== connection) return;
         const update = fixtureUpdate(data);
         if (!update) return;
-        clearSubscriptionTimer();
+        // The socket can still appear open after the network path is gone.
+        expectUpdateWithin(silenceTimeoutMs);
         retryDelayMs = initialRetryDelayMs;
         // Seasons with local data can change before there is an imported fixture version.
         setConnectedSeason(update.fixturesCapturedAt === null ? null : seasonCode);
@@ -136,7 +141,7 @@ export function useSeasonUpdates(
 
       connection.onclose = ({ code }) => {
         if (socket !== connection) return;
-        clearSubscriptionTimer();
+        window.clearTimeout(updateTimer);
         socket = undefined;
         setConnectedSeason(null);
         if (code !== policyViolationCode) scheduleReconnect();

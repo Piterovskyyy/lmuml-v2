@@ -30,13 +30,6 @@ export const predictionCopy = {
   readyToSave: (count: number) => `Gotowe do zapisania: ${count}.`,
 } as const;
 
-const matchPlural = new Intl.PluralRules("pl-PL");
-
-export function formatPredictionMatchCount(count: number): string {
-  const form = matchPlural.select(count);
-  return `${count} ${form === "one" ? "mecz" : form === "few" ? "mecze" : "meczów"}`;
-}
-
 const unconfirmedWriteCopy = {
   withdraw: "Nie udało się potwierdzić wycofania. Sprawdź, czy typ jest nadal zapisany.",
   "batch-withdraw": "Nie udało się potwierdzić wycofania. Sprawdź, które typy są nadal zapisane.",

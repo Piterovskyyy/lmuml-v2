@@ -13,6 +13,12 @@ export enum MatchFilter {
 
 export const UNKNOWN_MATCH_DAY = "unknown";
 
+export enum MatchOrder {
+  Nearest = "nearest",
+  Ascending = "oldest",
+  Descending = "newest",
+}
+
 export interface MatchDateGroup {
   key: string;
   label: string;
@@ -84,16 +90,26 @@ export function formatKickoffTime(kickoffAt: string | null, timeZone = DISPLAY_T
   }).format(new Date(kickoffAt));
 }
 
-export function groupMatchesByDate(
-  matches: readonly FootballMatch[],
-  timeZone = DISPLAY_TIME_ZONE,
-): MatchDateGroup[] {
+function dayKeyFormatter(timeZone: string) {
   const dayFormatter = new Intl.DateTimeFormat("pl-PL", {
     timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   });
+  return (date: Date) => {
+    const parts = dayFormatter.formatToParts(date);
+    const part = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((item) => item.type === type)?.value;
+    return `${part("year")}-${part("month")}-${part("day")}`;
+  };
+}
+
+export function groupMatchesByDate(
+  matches: readonly FootballMatch[],
+  timeZone = DISPLAY_TIME_ZONE,
+): MatchDateGroup[] {
+  const dayKey = dayKeyFormatter(timeZone);
   const labelFormatter = new Intl.DateTimeFormat("pl-PL", {
     timeZone,
     weekday: "long",
@@ -105,13 +121,7 @@ export function groupMatchesByDate(
   for (const match of matches) {
     const date = match.kickoffAt ? new Date(match.kickoffAt) : null;
     const hasDate = date !== null && Number.isFinite(date.getTime());
-    let key = UNKNOWN_MATCH_DAY;
-    if (hasDate) {
-      const parts = dayFormatter.formatToParts(date);
-      const part = (type: Intl.DateTimeFormatPartTypes) =>
-        parts.find((item) => item.type === type)?.value;
-      key = `${part("year")}-${part("month")}-${part("day")}`;
-    }
+    const key = hasDate ? dayKey(date) : UNKNOWN_MATCH_DAY;
     const group = groups.get(key) ?? {
       key,
       label: hasDate ? labelFormatter.format(date) : "Termin do ustalenia",
@@ -124,6 +134,20 @@ export function groupMatchesByDate(
     if (a.key === UNKNOWN_MATCH_DAY) return b.key === UNKNOWN_MATCH_DAY ? 0 : 1;
     if (b.key === UNKNOWN_MATCH_DAY) return -1;
     return a.key.localeCompare(b.key);
+  });
+}
+
+export function orderMatchDays(days: readonly MatchDateGroup[], order: MatchOrder, now: Date) {
+  // Compare calendar dates in Warsaw. A match after midnight UTC may belong to a different day.
+  const today = Date.parse(dayKeyFormatter(DISPLAY_TIME_ZONE)(now));
+  return [...days].sort((a, b) => {
+    if (a.key === UNKNOWN_MATCH_DAY) return b.key === UNKNOWN_MATCH_DAY ? 0 : 1;
+    if (b.key === UNKNOWN_MATCH_DAY) return -1;
+    const left = Date.parse(a.key);
+    const right = Date.parse(b.key);
+    if (order === MatchOrder.Ascending) return left - right;
+    if (order === MatchOrder.Descending) return right - left;
+    return Math.abs(left - today) - Math.abs(right - today) || right - left;
   });
 }
 
@@ -146,4 +170,11 @@ export function filterMatches(
     );
     return matchesFilter && terms.every((term) => searchable.includes(term));
   });
+}
+
+const matchPlural = new Intl.PluralRules("pl-PL");
+
+export function formatMatchCount(count: number): string {
+  const form = matchPlural.select(count);
+  return `${count} ${form === "one" ? "mecz" : form === "few" ? "mecze" : "meczów"}`;
 }

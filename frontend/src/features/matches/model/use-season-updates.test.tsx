@@ -205,6 +205,31 @@ it("replaces a stale connection after going online and ignores its late frames",
   expect(sockets).toHaveLength(2);
 });
 
+it("replaces a silent connection so a lost network path cannot stop the updates", () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const sockets = mockWebSocket();
+  const refresh = vi.fn();
+  const { result } = renderHook(() =>
+    useSeasonUpdates("demo-2026", refresh, { enabled: true, fixturesCapturedAt: baseline }),
+  );
+  act(() => sockets[0].fixtures(baseline));
+  act(() => vi.advanceTimersByTime(120_000));
+  act(() => sockets[0].fixtures(baseline));
+  act(() => vi.advanceTimersByTime(120_000));
+  expect(sockets).toHaveLength(1);
+  expect(result.current).toBe(true);
+
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(sockets[0].close).toHaveBeenCalledOnce();
+  expect(result.current).toBe(false);
+
+  act(() => vi.advanceTimersByTime(1_000));
+  act(() => sockets[1].fixtures(second));
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(result.current).toBe(true);
+});
+
 it("keeps polling after a policy close until the tab is active again", () => {
   vi.useFakeTimers();
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);

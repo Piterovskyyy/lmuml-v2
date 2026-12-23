@@ -1,4 +1,5 @@
-import { lazy, useEffect, useRef, useState, type ReactElement } from "react";
+import { lazy, type ReactElement } from "react";
+import { useMatchDialogHistory } from "../model/use-match-dialog-history";
 import { DeferredContent } from "@/components/DeferredContent";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import {
@@ -48,15 +49,8 @@ export function MatchDetailsDialog({
   | { children: ReactElement; onClose?: never; restoreFocus?: never }
   | { children?: never; onClose: () => void; restoreFocus: () => void }
 )) {
-  const [triggeredOpen, setTriggeredOpen] = useState(false);
+  const { open: triggeredOpen, changeOpen, openedAt } = useMatchDialogHistory();
   const open = Boolean(onClose) || triggeredOpen;
-  const openedAt = useRef(window.location.hash);
-  useEffect(() => {
-    if (!triggeredOpen) return;
-    const closeOnNavigation = () => setTriggeredOpen(false);
-    window.addEventListener("hashchange", closeOnNavigation);
-    return () => window.removeEventListener("hashchange", closeOnNavigation);
-  }, [triggeredOpen]);
   const hasDetailsTabs = matchDetailStates.has(match.status.state);
   const scheduled = match.status.state === MatchState.Scheduled;
 
@@ -67,8 +61,7 @@ export function MatchDetailsDialog({
         if (onClose) {
           if (!next) onClose();
         } else {
-          if (next) openedAt.current = window.location.hash;
-          setTriggeredOpen(next);
+          changeOpen(next);
         }
       }}
     >
@@ -111,7 +104,10 @@ export function MatchDetailsDialog({
           )}
         </DialogHeader>
         {open && (
-          <DeferredContent key={match.id} fallback={<p role="status">Wczytuję szczegóły meczu…</p>}>
+          <DeferredContent
+            key={`${match.id}:${match.homeTeam.id}:${match.awayTeam.id}`}
+            fallback={<p role="status">Wczytuję szczegóły meczu…</p>}
+          >
             <MatchDetailsContent
               match={match}
               seasonCode={seasonCode}
