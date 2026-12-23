@@ -242,6 +242,20 @@ class ApiFootballProRefreshWorkerTest {
     }
 
     @Test
+    void recordsWhichImportWasRejected() {
+        var payload = mock(ApiFootballPayload.class);
+        when(client.accountUsage()).thenReturn(new ApiFootballClient.AccountUsage(true, 0, 7500));
+        when(store.reserve(eq(RequestKind.FIXTURE_DETAILS), any())).thenReturn(true);
+        when(client.fetchFixtureDetails(fixtureIds)).thenReturn(payload);
+        doThrow(new IllegalArgumentException("Invalid snapshot"))
+                .when(fixtures).refresh(eq(season), eq(fixtureIds), any(), eq(payload), eq(client));
+
+        worker.process();
+
+        verify(client).recordImportError("fixture_details");
+    }
+
+    @Test
     void reservesOnePreviewRequestAndRecordsScopeBeforeFetchingTheBundle() {
         var work = new ApiFootballProPreviewSchedule.Injuries(fixtureIds);
         var payload = mock(ApiFootballPayload.class);
@@ -388,5 +402,6 @@ class ApiFootballProRefreshWorkerTest {
         order.verify(careerSchedule).claim(eq(RequestKind.PLAYER_TRANSFERS), eq(278L), any());
         order.verify(client).fetchPlayerTransfers(278);
         order.verify(careers).importTransfers(eq(season.id()), eq(278L), any(), eq(payload));
+        verify(client).recordImportError("player_career_teams");
     }
 }

@@ -80,7 +80,7 @@ class ApiFootballCatalogImporterIT {
         run(2024, 7001, EARLY, "Catalog");
         var jdbc = org.springframework.jdbc.core.simple.JdbcClient.create(importerSql);
         owner.update("""
-                UPDATE lmuml.seasons SET ends_on = current_date + 1,
+                UPDATE lmuml.seasons SET ends_on = (now() AT TIME ZONE 'UTC')::date + 1,
                     coverage = '{"fixtures":{"events":true}}'
                 """);
         owner.update("""
@@ -88,7 +88,7 @@ class ApiFootballCatalogImporterIT {
                     api_round = 'League Stage - 1', provider_status = 'FT'
                 """);
         assertThat(ApiFootballArchiveConfiguration.missing(jdbc, 2, 2024, "all")).isEmpty();
-        owner.update("UPDATE lmuml.seasons SET ends_on = current_date - 1");
+        owner.update("UPDATE lmuml.seasons SET ends_on = (now() AT TIME ZONE 'UTC')::date - 1");
         assertThat(ApiFootballArchiveConfiguration.missing(jdbc, 2, 2024, "knockout")).isEmpty();
         assertThat(ApiFootballArchiveConfiguration.missing(jdbc, 2, 2024, "league")).hasSize(1);
         assertThat(ApiFootballArchiveConfiguration.missing(jdbc, 2, 2024, "all")).hasSize(1);
@@ -1417,6 +1417,54 @@ class ApiFootballCatalogImporterIT {
     }
 
     @Test
+    void malformedOptionalEventsDoNotDiscardAnyResultsInAFullLiveBatch() {
+        var ids = java.util.stream.LongStream.rangeClosed(7001, 7020).boxed().toList();
+        for (long id : ids) run(2024, id, EARLY.plusSeconds(id - 7001), "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        var season = proStore.activeSeason(LATE).orElseThrow();
+        var client = new ApiFootballClient(RestClient.create(), JSON);
+        var requested = String.join("-", ids.stream().map(Object::toString).toList());
+        var results = String.join(",", ids.stream().map(id ->
+                finishedFixture(id.intValue(), id == 7011 ? "\"events\":{}," : "")).toList());
+        var payload = providerPayload("""
+                {"get":"fixtures","parameters":{"ids":"%s"},"errors":[],"results":20,
+                 "paging":{"current":1,"total":1},"response":[%s]}
+                """.formatted(requested, results));
+
+        assertThat(proFixtures.refresh(season, ids, LATE, payload, client)).isEqualTo(20);
+        assertThat(owner.queryForObject("SELECT count(*) FROM lmuml.matches WHERE home_goals = 3",
+                Integer.class)).isEqualTo(20);
+    }
+
+    @Test
+    void liveUpdateKeepsGoalsWhenOneTeamIsMissingFromLineupsAndReportsTheFailureOnce() {
+        run(2024, 7001, EARLY, "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        var season = proStore.activeSeason(LATE).orElseThrow();
+        var client = new ApiFootballClient(RestClient.create(), JSON,
+                new FootballRequestJournal(importerSql.getDataSource(), true));
+        var sections = """
+                "events":[{"time":{"elapsed":27},"team":{"id":201},"player":{"id":7,"name":"Scorer"},
+                 "type":"Goal","detail":"Normal Goal"}],
+                "lineups":[{"team":{"id":201},"formation":"4-3-3",
+                 "startXI":[{"player":{"id":7,"name":"Scorer","number":9,"pos":"F"}}],"substitutes":[]}],
+                "players":"invalid","goals":""";
+        var payload = providerPayload(JSON.readTree(proResult(7001).json()).toString()
+                .replace("\"goals\":", sections));
+        try {
+            assertThat(proFixtures.refresh(season, List.of(7001L), LATE, payload, client)).isOne();
+            assertThat(owner.queryForObject("SELECT home_goals FROM lmuml.matches", Integer.class)).isEqualTo(3);
+            assertThat(owner.queryForList("SELECT provider_player_id FROM lmuml.match_events", Long.class))
+                    .containsExactly(7L);
+            assertThat(owner.queryForList("""
+                    SELECT endpoint FROM lmuml.football_request_log WHERE outcome = 'IMPORT_ERROR'
+                    """, String.class)).containsExactly("fixture_details");
+        } finally {
+            owner.update("DELETE FROM lmuml.football_request_log");
+        }
+    }
+
+    @Test
     void proUpdateSavesNewGoalAndPreservesPreviousStatisticsWhenMetricsAreMissing() {
         run(2024, 7001, EARLY, "Catalog");
         owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
@@ -1925,7 +1973,9 @@ class ApiFootballCatalogImporterIT {
                 {"get":"fixtures","parameters":{"league":"2","season":"2024"},"errors":[],
                  "results":0,"paging":{"current":1,"total":1},"response":[]}
                 """);
-        importer.importSnapshots(leagues(2024, LATE, "Original"), new ApiFootballSnapshot(FIXTURES, 2, 2024, LATE, raw));
+        assertThatThrownBy(() -> importer.importSnapshots(leagues(2024, LATE, "Original"),
+                new ApiFootballSnapshot(FIXTURES, 2, 2024, LATE, raw))).isInstanceOf(IllegalStateException.class);
+        assertThat(catalogCapturedAt()).isEqualTo(EARLY);
         assertCounts(1, 1, 2, 1, 2);
     }
 
@@ -1967,6 +2017,52 @@ class ApiFootballCatalogImporterIT {
         assertThat(owner.queryForObject("SELECT count(*) FROM lmuml.fixture_backfill_candidates", Integer.class)).isZero();
         owner.update("UPDATE lmuml.fixture_backfill_attempts SET attempted_at = now() - interval '25 hours'");
         assertThat(owner.queryForObject("SELECT count(*) FROM lmuml.fixture_backfill_candidates", Integer.class)).isOne();
+    }
+
+    @Test
+    void importsUsableReportsFromABackfillBatchAndPostponesTheUnusableOnes() {
+        run(2024, 7001, EARLY, "Catalog");
+        run(2024, 7002, EARLY.plusSeconds(1), "Catalog");
+        run(2024, 7003, EARLY.plusSeconds(2), "Catalog");
+        owner.update("UPDATE lmuml.matches SET kickoff_at = now() - interval '1 day'");
+        owner.update("UPDATE lmuml.seasons SET coverage = '{\"fixtures\":{\"events\":true}}'");
+        var source = importerSql.getDataSource();
+        var proQuota = new ApiFootballResponse.Quota(7500, 7499, null, null);
+        new FootballRequestJournal(source, true).track("fixtures", uri -> uri.queryParam("id", 7001),
+                () -> new ApiFootballPayload(proResult(7001).json(), proResult(7001).envelope(), proQuota));
+
+        var goal = """
+                "events":[{"time":{"elapsed":27,"extra":null},"team":{"id":201},
+                 "player":{"id":7,"name":"Scorer"},"type":"Goal","detail":"Normal Goal"}],""";
+        var lineupsOfOneTeam = """
+                "lineups":[{"team":{"id":201},"formation":"4-3-3",
+                 "startXI":[{"player":{"id":7,"name":"Scorer","number":9,"pos":"F","grid":null}}],"substitutes":[]}],""";
+        var reportForOtherTeams = finishedFixture(7003, goal).replace("\"id\":202", "\"id\":203");
+        var body = """
+                {"get":"fixtures","parameters":{"ids":"7001-7002-7003"},"errors":[],"results":3,
+                 "paging":{"current":1,"total":1},"response":[%s,%s,%s]}
+                """.formatted(finishedFixture(7001, goal + lineupsOfOneTeam), finishedFixture(7002, goal),
+                reportForOtherTeams);
+        var client = org.mockito.Mockito.mock(ApiFootballClient.class);
+        org.mockito.Mockito.when(client.fetchFixtureDetails(List.of(7001L, 7002L, 7003L)))
+                .thenReturn(providerPayload(body));
+        new FixtureBackfill(source, new JdbcTransactionManager(source)).run(claimManual("DETAILS"), manualSync, client, JSON);
+
+        assertThat(manualState()).isEqualTo("SUCCEEDED");
+        assertThat(owner.queryForList("""
+                SELECT m.api_football_id FROM lmuml.match_events e JOIN lmuml.matches m ON m.id = e.match_id
+                """, Long.class)).containsExactly(7002L);
+        org.mockito.Mockito.verify(client, org.mockito.Mockito.times(2)).recordImportError("details");
+        var candidates = "SELECT api_football_id FROM lmuml.fixture_backfill_candidates";
+        assertThat(owner.queryForList(candidates, Long.class)).isEmpty();
+        owner.update("UPDATE lmuml.fixture_backfill_attempts SET attempted_at = now() - interval '25 hours'");
+        assertThat(owner.queryForList(candidates, Long.class)).containsExactlyInAnyOrder(7001L, 7003L);
+        owner.update("DELETE FROM lmuml.football_request_log");
+    }
+
+    private String finishedFixture(int fixture, String sections) {
+        return JSON.readTree(proResult(fixture).json()).path("response").get(0).toString()
+                .replace("\"goals\":{\"home\":3", sections + "\"goals\":{\"home\":3");
     }
 
     @Test

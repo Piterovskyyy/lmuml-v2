@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -69,17 +71,35 @@ record ApiFootballFixtureDetailsSample(long fixtureId, long homeTeamId, long awa
 
     static ApiFootballFixtureDetailsSample decodeFixture(long fixtureId, Instant capturedAt,
             JsonNode fixture, JsonMapper json) {
+        return decodeFixture(fixtureId, capturedAt, fixture, json, (section, failure) -> { throw failure; });
+    }
+
+    // Only the live refresh accepts partial reports. Identity checks on the assembled
+    // sample still reject cross-fixture and cross-team data.
+    static ApiFootballFixtureDetailsSample decodeFixture(long fixtureId, Instant capturedAt,
+            JsonNode fixture, JsonMapper json, BiConsumer<String, IllegalArgumentException> onInvalid) {
         var teams = fixture.path("teams");
         long homeTeamId = positiveId(teams.path("home").path("id"));
         long awayTeamId = positiveId(teams.path("away").path("id"));
         return new ApiFootballFixtureDetailsSample(fixtureId, homeTeamId, awayTeamId,
-                decodeSection(fixture.path("events"), items ->
-                        ApiFootballFixtureEventsSample.decodeSection(fixtureId, capturedAt, items, json)),
-                decodeSection(fixture.path("lineups"), items ->
-                        ApiFootballFixtureLineupsSample.decodeSection(fixtureId, capturedAt, items, json)),
-                decodeStatistics(fixture.path("statistics"), fixtureId, homeTeamId, awayTeamId, capturedAt, json),
-                decodeSection(fixture.path("players"), items ->
-                        ApiFootballFixturePlayersSample.decodeSection(fixtureId, capturedAt, items, json)));
+                read("events", onInvalid, () -> decodeSection(fixture.path("events"), items ->
+                        ApiFootballFixtureEventsSample.decodeSection(fixtureId, capturedAt, items, json))),
+                read("lineups", onInvalid, () -> decodeSection(fixture.path("lineups"), items ->
+                        ApiFootballFixtureLineupsSample.decodeSection(fixtureId, capturedAt, items, json))),
+                read("statistics", onInvalid, () -> decodeStatistics(fixture.path("statistics"),
+                        fixtureId, homeTeamId, awayTeamId, capturedAt, json)),
+                read("players", onInvalid, () -> decodeSection(fixture.path("players"), items ->
+                        ApiFootballFixturePlayersSample.decodeSection(fixtureId, capturedAt, items, json))));
+    }
+
+    private static <T> Optional<T> read(String section, BiConsumer<String, IllegalArgumentException> onInvalid,
+            Supplier<Optional<T>> decode) {
+        try {
+            return decode.get();
+        } catch (IllegalArgumentException invalid) {
+            onInvalid.accept(section, invalid);
+            return Optional.empty();
+        }
     }
 
     private static Optional<ApiFootballFixtureStatisticsSample> decodeStatistics(JsonNode section,

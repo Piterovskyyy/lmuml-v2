@@ -39,13 +39,9 @@ final class ApiFootballProFixtureImporter {
     int refresh(Season season, List<Long> ids, Instant capturedAt, ApiFootballPayload payload,
                 ApiFootballClient client) {
         var raw = json.readTree(payload.json());
-        if (ids.size() == 1) {
-            ApiFootballFixturePayload.response(ids.getFirst(), ApiFootballClient.FIXTURES_ENDPOINT, "id", raw);
-        } else {
-            ApiFootballFixturePayload.batchResponse(ids, raw);
-        }
+        var response = ApiFootballFixturePayload.fixtureResponse(ids, raw);
         var unverified = new HashSet<>(ids);
-        var incoming = client.decodeFixtures(payload).items().stream().map(fixture -> {
+        var incoming = response.valueStream().map(client::decodeFixtureResult).map(fixture -> {
             if (fixture.league() == null || !Long.valueOf(season.leagueId()).equals(fixture.league().id())
                     || !Integer.valueOf(season.year()).equals(fixture.league().season())) {
                 throw new IllegalArgumentException("The fixture belongs to a different league or season.");
@@ -70,20 +66,26 @@ final class ApiFootballProFixtureImporter {
             if (!updated.isEmpty()) catalog.publishRevision(season.id(), capturedAt);
             return updated;
         });
-        if (!affected.isEmpty()) refreshDetails(affected, capturedAt, raw.path("response"));
+        if (!affected.isEmpty()) refreshDetails(affected, capturedAt, response, client);
         return affected.size();
     }
 
-    private void refreshDetails(Set<Long> affected, Instant capturedAt, tools.jackson.databind.JsonNode response) {
+    private void refreshDetails(Set<Long> affected, Instant capturedAt, tools.jackson.databind.JsonNode response,
+            ApiFootballClient client) {
         var samples = new ArrayList<ApiFootballFixtureDetailsSample>(affected.size());
         for (var fixture : response) {
             long id = fixture.path("fixture").path("id").asLong();
             if (!affected.contains(id)) continue;
+            var skipped = new ArrayList<String>();
             try {
-                samples.add(ApiFootballFixtureDetailsSample.decodeFixture(id, capturedAt, fixture, json));
+                samples.add(ApiFootballFixtureDetailsSample.decodeFixture(id, capturedAt, fixture, json,
+                        (section, failure) -> skipped.add(section)));
             } catch (IllegalArgumentException incomplete) {
-                // In-play payloads can be incomplete. The already committed score stays visible.
-                LOG.debug("API-Football details for fixture {} are not ready to import", id);
+                skipped.add("fixture");
+            }
+            if (!skipped.isEmpty()) {
+                LOG.warn("Skipped API-Football details for fixture {}: {}", id, skipped);
+                client.recordImportError("fixture_details");
             }
         }
         if (!samples.isEmpty()) details.importBatch(samples);

@@ -22,6 +22,12 @@ final class ApiFootballFixturePayload {
         return response;
     }
 
+    static JsonNode fixtureResponse(List<Long> ids, JsonNode payload) {
+        return ids.size() == 1
+                ? response(ids.getFirst(), ApiFootballClient.FIXTURES_ENDPOINT, "id", payload)
+                : batchResponse(ids, payload);
+    }
+
     static JsonNode batchResponse(List<Long> fixtureIds, JsonNode payload) {
         String requestedIds = batchIds(fixtureIds);
         JsonNode response = completeResponse(ApiFootballClient.FIXTURES_ENDPOINT, payload);

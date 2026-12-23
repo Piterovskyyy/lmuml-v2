@@ -137,6 +137,25 @@ final class ApiFootballProRefreshStore {
                 .query(Boolean.class).single();
     }
 
+    // A UTC quota reset is not a new matchday. Each feed has its own last successful import.
+    boolean refreshedAfterMatchday(Season season, Endpoint endpoint, Instant now) {
+        return jdbc.sql("""
+                SELECT EXISTS (
+                    SELECT 1 FROM lmuml.api_football_snapshots
+                    WHERE endpoint = :feed AND league_id = :league AND season = :year
+                      AND captured_at >= (
+                        SELECT max(kickoff_at) + interval '3 hours' FROM lmuml.matches
+                        WHERE season_id = :season AND kickoff_at <= :now
+                          AND provider_status IN ('FT', 'AET', 'PEN')
+                          AND (NOT :leagueOnly OR api_round ~ '^League Stage( - [0-9]+)?$')
+                      )
+                )
+                """).param("feed", endpoint.path()).param("league", season.leagueId())
+                .param("year", season.year()).param("season", season.id())
+                .param("now", now.atOffset(ZoneOffset.UTC)).param("leagueOnly", endpoint == Endpoint.STANDINGS)
+                .query(Boolean.class).single();
+    }
+
     boolean dailyCatalogDue(Season season, Instant now) {
         return jdbc.sql("""
                 SELECT NOT EXISTS (SELECT 1 FROM lmuml.api_football_snapshots

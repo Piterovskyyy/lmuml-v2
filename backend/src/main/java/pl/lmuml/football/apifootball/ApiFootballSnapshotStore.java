@@ -30,8 +30,10 @@ final class ApiFootballSnapshotStore {
                     VALUES (:endpoint, :league, :season, :capturedAt, CAST(:payload AS jsonb))
                     ON CONFLICT (endpoint, league_id, season) DO UPDATE
                     SET captured_at = EXCLUDED.captured_at, payload = EXCLUDED.payload
-                    WHERE EXCLUDED.captured_at > stored.captured_at
-                        OR (EXCLUDED.captured_at = stored.captured_at AND EXCLUDED.payload = stored.payload)
+                    WHERE (EXCLUDED.captured_at > stored.captured_at
+                        OR (EXCLUDED.captured_at = stored.captured_at AND EXCLUDED.payload = stored.payload))
+                      AND NOT (stored.endpoint = 'fixtures' AND jsonb_array_length(stored.payload->'response') > 0
+                               AND jsonb_array_length(EXCLUDED.payload->'response') = 0)
                     """)
                     .param("endpoint", snapshot.endpoint().path())
                     .param("league", snapshot.leagueId())

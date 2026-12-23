@@ -48,16 +48,17 @@ class ApiFootballArchiveConfiguration {
             for (int i = 0; i < calls && i * batch < candidates.size(); i++) {
                 var chunk = candidates.subList(i * batch, Math.min(candidates.size(), (i + 1) * batch));
                 if (i > 0) Thread.sleep(Duration.ofSeconds(batch == 1 ? 7 : 1));
-                ApiFootballResponse.Quota quota;
+                FixtureBackfill.BatchResult result;
                 try {
-                    quota = backfill.fetch(chunk, league, year, client, json,
+                    result = backfill.fetch(chunk, league, year, client, json,
                             write -> transaction.executeWithoutResult(status -> write.run()));
                 } catch (IllegalArgumentException invalid) {
                     client.recordImportError("details");
                     throw invalid;
                 }
-                System.out.printf("Archive: call %d, processed %d fixtures, remaining quota %s.%n", i + 1,
-                        i * batch + chunk.size(), quota == null ? null : quota.dailyRemaining());
+                var quota = result.quota();
+                System.out.printf("Archive: call %d, checked %d fixtures, skipped %d in this batch, remaining quota %s.%n",
+                        i + 1, i * batch + chunk.size(), result.skipped(), quota == null ? null : quota.dailyRemaining());
                 if (quota == null || quota.dailyRemaining() == null || quota.dailyRemaining() <= RESERVE) break;
                 if (Integer.valueOf(0).equals(quota.minuteRemaining())) Thread.sleep(Duration.ofMinutes(1));
             }
