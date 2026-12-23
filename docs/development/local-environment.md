@@ -1,6 +1,6 @@
 # Środowisko lokalne
 
-Status: narzędzia, lokalna baza, backend, migracje V1–V5, importer próbek i odczyt meczów sezonu skonfigurowane. Decyzje opisują [katalog w ADR 0008](../decisions/0008-football-catalog-schema.md), [snapshoty w ADR 0009](../decisions/0009-provider-metadata-and-snapshots.md) i [import w ADR 0010](../decisions/0010-offline-catalog-import.md). Działa również [responsywny frontend](frontend.md).
+Status: narzędzia, lokalna baza, backend z migracjami, importer próbek, odczyt meczów sezonu, konta i typowanie działają. Decyzje opisują [katalog w ADR 0008](../decisions/0008-football-catalog-schema.md), [snapshoty w ADR 0009](../decisions/0009-provider-metadata-and-snapshots.md) i [import w ADR 0010](../decisions/0010-offline-catalog-import.md). Działa również [responsywny frontend](frontend.md).
 
 ## Pierwsze uruchomienie
 
@@ -139,7 +139,9 @@ V6 dodaje `season_standings` z pozycjami drużyn i dopuszcza snapshot `standings
 
 V7 przygotowuje kolejki typowania, bloki i przypisania meczów. V8 udostępnia runtime zapis w tych trzech tabelach dla operacji panelu administratora. Uprawnienia do katalogu meczów pozostają w rolach odczytu i importu.
 
-Do przeglądania w DBeaver odśwież połączenie administracyjne i otwórz `Schemas → lmuml → Tables`. Zobaczysz cztery tabele katalogu, `season_standings`, `api_football_snapshots` oraz historię `flyway_schema_history`. Po samych migracjach tabele danych są puste. Zmiany rekordów w lokalnej bazie i wersjonowane zmiany struktury przez Flyway to odrębne operacje.
+Późniejsze zmiany, w tym konta, typy i sesje graczy, opisują nazwy plików w katalogu migracji.
+
+Do przeglądania w DBeaver odśwież połączenie administracyjne i otwórz `Schemas → lmuml → Tables`. Zobaczysz tabele katalogu, kont, typów i importu oraz historię `flyway_schema_history`. Po samych migracjach tabele danych są puste. Zmiany rekordów w lokalnej bazie i wersjonowane zmiany struktury przez Flyway to odrębne operacje.
 
 ## Synchronizacja sezonu
 
@@ -181,7 +183,11 @@ Każda paczka dostaje osobny katalog z odpowiedzią `details.json` i metadanymi 
 mise exec -- node scripts/import-api-football.mjs --directory .local/api-football/katalog-probki --fixture-details
 ```
 
-Importer sprawdza zgodność otrzymanych identyfikatorów i uczestników z katalogiem. Każda paczka jest zapisywana w jednej transakcji. Pusta lub nieobecna sekcja pozostawia wcześniej zapisane szczegóły. Błąd walidacji lub zapisu wycofuje całą paczkę. Wynik i terminarz aktualizuje osobna synchronizacja sezonu.
+Przy imporcie z pliku importer sprawdza identyfikatory i uczestników względem katalogu. Zapisuje całą paczkę w jednej transakcji. Pusta lub nieobecna sekcja pozostawia poprzednie dane. Błąd walidacji lub zapisu wycofuje całą paczkę. Wynik i terminarz aktualizuje osobna synchronizacja sezonu.
+
+Podczas odświeżania na żywo importer najpierw zatwierdza wynik. Jeśli dostawca przyśle np. skład tylko jednej drużyny, importer może zapisać poprawne zdarzenia i pozostawić poprzedni skład. W monitorze pojawi się jeden błąd importu szczegółów na raport z błędami. Log serwera zawiera identyfikator meczu i nazwy pominiętych sekcji. Pominięcie nie inicjuje dodatkowego zapytania do dostawcy.
+
+Przy uzupełnianiu archiwum wadliwy raport pojedynczego meczu trafia do ponownej próby po dobie. Pozostałe poprawne raporty z paczki mogą zostać zapisane. Konsola rozróżnia liczbę sprawdzonych spotkań i liczbę raportów pominiętych w bieżącej paczce. Niekompletna lista identyfikatorów nadal przerywa import paczki.
 
 ### Statystyki pojedynczego spotkania
 
@@ -427,7 +433,7 @@ mise exec -- node scripts/probe-api-football.mjs --league 2 --season 2024 --stan
 - `scripts/sync-api-football.mjs` — pobranie i import danych wskazanego sezonu w osobnych procesach.
 - `backend/src/main/resources/application-api-football-probe.yaml` — jednorazowy tryb diagnostyki dostawcy, bez HTTP i datasource.
 
-Katalog ma importer próbek i endpoint meczów sezonu. Nie ma jeszcze tabel graczy, typów ani rozliczania punktów. Wyniki źródłowe są przechowywane przy meczach.
+Katalog ma importer próbek i endpoint meczów sezonu. Wyniki źródłowe są przechowywane przy meczach. Konta graczy opisuje [ADR 0011](../decisions/0011-player-accounts.md), a zapis i punktację typów [ADR 0007](../decisions/0007-prediction-score-and-deadline.md).
 
 ## Pierwszy odczyt meczów
 
@@ -480,7 +486,7 @@ Kod wyjścia: `0` — wszystkie sprawdzane narzędzia odpowiedziały; `1` — co
 
 1. Przejrzeć działający odczyt sezonu: HTTP → kontroler → JdbcClient/SQL → własny model odpowiedzi. Importer i endpoint już korzystają z katalogu; własne kolejki pozostają osobnym mechanizmem.
 2. Uruchomić [frontend](frontend.md) z jego plikiem blokady i sprawdzić pierwszy widok z [planu implementacji](../planning/first-slice.md). Frontend jest już zaimplementowany; zgodnie z aktualną kolejnością można wrócić do przeglądu backendu po ocenie ekranu.
-3. Przed zapisem typów ustalić przełożenia, ujawnianie i egzekwowanie terminu. Wynik 90 minut z doliczonym czasem oraz indywidualny termin backendu są przyjęte w ADR 0007.
+3. Sprawdzić reguły [publikacji rundy](../decisions/0006-betting-rounds.md) oraz [terminu, ujawnienia i punktacji](../decisions/0007-prediction-score-and-deadline.md). [Próba lokalna](../operations/rehearsal.md) używa osobnej bazy i syntetycznych spotkań.
 
 Globalny Maven nie jest wymagany. Mise wybiera JDK i Node, a wrapper przypina Maven. Samo znalezienie narzędzia przez diagnozę nie potwierdza zgodności przyszłych bibliotek ani gotowości produkcyjnej.
 

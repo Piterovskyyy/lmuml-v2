@@ -118,8 +118,14 @@ async function run() {
     );
     assert.equal(settled, "UPDATE 1");
     const expectedProgress = await readRehearsalProgress(origin, credentials);
+    // The second account will close *after* the backup. Only its immutable ID leaves the source.
+    const closedId = randomUUID();
+    query(source, sourceDatabase, `
+      INSERT INTO lmuml.players (id, email, display_name, password_hash)
+      SELECT '${closedId}', 'closure@example.test', 'Recovery closure', password_hash FROM lmuml.players
+    `);
     const expectedDatabase = databaseState(source, sourceDatabase);
-    assert.equal(expectedDatabase.players, 1);
+    assert.equal(expectedDatabase.players, 2);
     assert.equal(expectedDatabase.predictions, 1);
     assert.match(expectedDatabase.flywayVersion, /^\d+(\.\d+)*$/);
 
@@ -145,6 +151,8 @@ async function run() {
         " s.",
     );
 
+    const close = `SELECT lmuml.close_player(id, credential_version) FROM lmuml.players WHERE id = '${closedId}'`;
+    assert.equal(query(source, sourceDatabase, close), "t");
     const restoreStarted = performance.now();
     compose(
       target,
@@ -193,6 +201,15 @@ async function run() {
       containerArchive,
     );
     assert.deepEqual(databaseState(target, restoredDatabase), expectedDatabase);
+
+    // Replay later closures before starting any process that can accept logins.
+    const inaccessible = `SELECT closed_at IS NOT NULL AND email IS NULL AND password_hash IS NULL
+      FROM lmuml.players WHERE id = '${closedId}'`;
+    assert.equal(query(target, restoredDatabase, inaccessible), "f");
+    assert.equal(query(target, restoredDatabase, close), "t");
+    assert.equal(query(target, restoredDatabase, inaccessible), "t");
+    assert.equal(query(target, restoredDatabase, close), "f");
+    console.log("Replayed a post-backup closure before reopening the restored database.");
 
     // Start the application on the restored database without running seed or Flyway.
     compose(
