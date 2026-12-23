@@ -13,7 +13,7 @@ const sessionSchema = z.discriminatedUnion("authenticated", [
   z.object({ authenticated: z.literal(true), csrfToken, player: playerSchema }),
 ]);
 
-export type PlayerSession = z.infer<typeof sessionSchema>;
+export type PlayerSession = z.infer<typeof sessionSchema> & { readOnly?: boolean };
 export type PlayerRegistration = {
   email: string;
   displayName: string;
@@ -36,6 +36,7 @@ async function request(
     | "session"
     | "login"
     | "register"
+    | "account/close"
     | "password"
     | "password-reset/request"
     | "password-reset/confirm"
@@ -57,6 +58,7 @@ async function request(
     path === "login" ||
     path === "logout" ||
     path === "logout-all" ||
+    path === "account/close" ||
     path === "password" ||
     path === "password-reset/confirm"
   )
@@ -67,7 +69,10 @@ async function request(
 export const playerAccountApi = {
   async session(signal?: AbortSignal): Promise<PlayerSession> {
     const response = await request("session", { headers: { Accept: "application/json" }, signal });
-    return sessionSchema.parse(await response.json());
+    const session = sessionSchema.parse(await response.json());
+    return response.headers.get("X-LMuML-Read-Only") === "true"
+      ? { ...session, readOnly: true }
+      : session;
   },
   login(token: string, email: string, password: string, rememberMe = false) {
     const body = new URLSearchParams({ username: email, password });
@@ -90,6 +95,13 @@ export const playerAccountApi = {
       method: "POST",
       headers: { "X-CSRF-TOKEN": token, "Content-Type": "application/json" },
       body: JSON.stringify(change),
+    });
+  },
+  closeAccount(token: string, expectedPlayerId: string, currentPassword: string) {
+    return request("account/close", {
+      method: "POST",
+      headers: { "X-CSRF-TOKEN": token, "Content-Type": "application/json" },
+      body: JSON.stringify({ expectedPlayerId, currentPassword }),
     });
   },
   requestPasswordReset(csrf: string, email: string) {

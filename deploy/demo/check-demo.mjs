@@ -24,6 +24,7 @@ async function readJson(path) {
 }
 
 const front = await request("/");
+assert.equal(front.headers.get("cache-control"), "no-cache");
 assert.equal(front.status, 200);
 assert.match(await front.text(), /<title>[^<]*LMuML/i);
 
@@ -78,7 +79,10 @@ try {
   socket.close();
 }
 
-assert.equal((await readJson(playerPath + "/session")).authenticated, false);
+const session = await request(playerPath + "/session");
+assert.equal(session.status, 200);
+assert.equal(session.headers.get("x-lmuml-read-only"), "true");
+assert.equal((await session.json()).authenticated, false);
 const blocked = [
   ["/api/admin/session", "GET"],
   ["/actuator/health", "GET"],

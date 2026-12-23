@@ -175,6 +175,83 @@ it.each([6, 100])("registers a password with %i emoji and returns to login", asy
   expect(fetchMock.mock.calls.some(([url]) => url === `${accountPath}/login`)).toBe(false);
 });
 
+it("keeps the completed registration when an expired session needs a new token", async () => {
+  const newToken = "csrf-after-expiry";
+  let finishRefresh!: (response: Response) => void;
+  const refreshedSession = new Promise<Response>((resolve) => {
+    finishRefresh = resolve;
+  });
+  const readSession = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(signedOut))
+    .mockReturnValueOnce(refreshedSession);
+  const register = vi.fn(async (init?: RequestInit) => {
+    return new Response(null, { status: submittedCsrf(init) === newToken ? 201 : 403 });
+  });
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url === `${accountPath}/register` ? register(init) : readSession(),
+  );
+  render(<PlayerAccountPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Rejestracja" }));
+  fireEvent.change(screen.getByLabelText("Adres e-mail"), {
+    target: { value: signedIn.player.email },
+  });
+  fireEvent.change(screen.getByLabelText("Nazwa gracza"), {
+    target: { value: signedIn.player.displayName },
+  });
+  fireEvent.change(screen.getByLabelText("Hasło"), { target: { value: testPassword } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Załóż konto" }));
+
+  await waitFor(() => expect(readSession).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    finishRefresh(Response.json({ ...signedOut, csrfToken: newToken }));
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent("Odświeżono sesję");
+  expect(screen.getByLabelText("Nazwa gracza")).toHaveValue(signedIn.player.displayName);
+  expect(screen.getByLabelText("Hasło")).toHaveValue(testPassword);
+  expect(screen.getByRole("checkbox")).toBeChecked();
+
+  fireEvent.click(screen.getByRole("button", { name: "Załóż konto" }));
+  expect(await screen.findByText(/Konto zostało utworzone/)).toBeVisible();
+  expect(register).toHaveBeenCalledTimes(2);
+});
+
+it("closes only the current account and clears only its local drafts after confirmation", async () => {
+  const account = signedIn.player!;
+  const key = `lmuml.round-drafts.v1.${account.id}.round`;
+  const other = "lmuml.round-drafts.v1.someone-else.round";
+  localStorage.setItem(key, "draft");
+  localStorage.setItem(other, "other draft");
+  let closed = false;
+  const requests = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === accountPath + "/session") return Response.json(closed ? signedOut : signedIn);
+    if (url !== accountPath + "/account/close") return new Response(null, { status: 404 });
+    expect(submittedCsrf(init)).toBe(signedIn.csrfToken);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      expectedPlayerId: account.id,
+      currentPassword: testPassword,
+    });
+    closed = true;
+    return new Response(null, { status: 204 });
+  });
+  vi.stubGlobal("fetch", requests);
+  try {
+    render(<PlayerAccountPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Usuń konto" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(requests).toHaveBeenCalledOnce();
+    fireEvent.change(dialog.getByLabelText("Obecne hasło"), { target: { value: testPassword } });
+    fireEvent.click(dialog.getByRole("button", { name: "Usuń konto na zawsze" }));
+    expect(await screen.findByText(/Konto zostało usunięte/)).toBeVisible();
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(localStorage.getItem(other)).toBe("other draft");
+  } finally {
+    localStorage.removeItem(key);
+    localStorage.removeItem(other);
+  }
+});
+
 it("remembers a device only by choice and asks for confirmation before ending all sessions", async () => {
   let session: PlayerSession = signedOut;
   const requests = vi.fn(async (url: string, init?: RequestInit) => {
@@ -238,7 +315,8 @@ it("keeps a wrong password generic, then uses the refreshed CSRF token to sign o
   expect(screen.getByLabelText("Hasło")).toHaveAccessibleDescription(
     "Nieprawidłowy e-mail lub hasło.",
   );
-  expect(screen.getByLabelText("Hasło")).toHaveFocus();
+  // The alert is committed before the effect that returns focus to the field.
+  await waitFor(() => expect(screen.getByLabelText("Hasło")).toHaveFocus());
 
   fireEvent.change(screen.getByLabelText("Hasło"), { target: { value: testPassword } });
   fireEvent.click(login);
@@ -378,7 +456,7 @@ it("requests a reset link without exposing whether the account exists", async ()
   fireEvent.click(screen.getByRole("button", { name: "Wyślij link do ustawienia hasła" }));
 
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Jeśli ten adres jest przypisany do konta, otrzymasz link do ustawienia nowego hasła.",
+    "Sprawdź pocztę i folder spam. Jeśli masz konto, użyj najnowszego linku do zmiany hasła.",
   );
   const [, request] = fetchMock.mock.calls.find(([url]) => url.endsWith("password-reset/request"))!;
   expect(submittedCsrf(request)).toBe(signedOut.csrfToken);
@@ -448,4 +526,34 @@ it("allows requesting another link after an expired or used token is rejected", 
   fireEvent.click(screen.getByRole("button", { name: "Poproś o nowy link" }));
   expect(screen.getByRole("heading", { name: "Odzyskaj dostęp" })).toBeInTheDocument();
   expect(window.location.hash).toBe("#konto");
+});
+
+it("offers practice instead of account forms behind the read-only gateway", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json(signedOut, { headers: { "X-LMuML-Read-Only": "true" } }),
+  );
+  render(<PlayerAccountPage />);
+  expect(await screen.findByRole("link", { name: "Wypróbuj typowanie" })).toHaveAttribute(
+    "href",
+    "?season=portfolio-2026&demo=1#typy",
+  );
+  expect(screen.queryByLabelText("Hasło")).toBeNull();
+});
+
+it("unmounts the password confirmation before a delayed session check completes", async () => {
+  let first = true;
+  vi.stubGlobal("fetch", async () => {
+    if (!first) return new Promise<Response>(() => {});
+    first = false;
+    return Response.json(signedIn);
+  });
+  render(<PlayerAccountPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Usuń konto" }));
+  const password = await screen.findByLabelText("Obecne hasło");
+  fireEvent.change(password, { target: { value: testPassword } });
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(password).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

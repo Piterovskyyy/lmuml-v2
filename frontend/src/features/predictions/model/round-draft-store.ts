@@ -17,6 +17,7 @@ type DraftSnapshot = { raw: string | null; drafts: RoundDrafts };
 
 const emptyDrafts: RoundDrafts = {};
 const snapshots = new Map<string, DraftSnapshot>();
+const memoryOnly = new Set<string>();
 const activeWrites = new Set<string>();
 const updateEvent = "lmuml:round-drafts";
 
@@ -62,15 +63,49 @@ function updateDrafts(key: string, change: (drafts: RoundDrafts) => RoundDrafts)
       localStorage.setItem(key, raw);
       snapshots.set(key, { raw, drafts });
     }
+    memoryOnly.delete(key);
   } catch {
+    memoryOnly.add(key);
     // Keep edits shared across views even when browser storage is unavailable.
     snapshots.set(key, { raw: snapshots.get(key)?.raw ?? null, drafts });
   }
   notify(key);
 }
 
+function playerPrefix(playerId: string) {
+  return `lmuml.round-drafts.v1.${playerId}.`;
+}
+
+function playerDraftKeys(playerId: string) {
+  const prefix = playerPrefix(playerId);
+  const keys = new Set(snapshots.keys());
+  try {
+    for (const key of Object.keys(localStorage)) keys.add(key);
+  } catch {
+    // The browser may only allow drafts in memory.
+  }
+  return [...keys].filter((key) => key.startsWith(prefix) && !key.endsWith(".saved"));
+}
+
+export function hasPlayerDrafts(playerId: string) {
+  return playerDraftKeys(playerId).some((key) => Object.keys(readDrafts(key)).length > 0);
+}
+
+export function clearPlayerDrafts(playerId: string) {
+  for (const key of playerDraftKeys(playerId)) {
+    memoryOnly.delete(key);
+    snapshots.delete(key);
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Storage access can be revoked while the page is open.
+    }
+    notify(key);
+  }
+}
+
 export function useRoundDrafts(playerId: string, roundId: string) {
-  const key = `lmuml.round-drafts.v1.${playerId}.${roundId}`;
+  const key = playerPrefix(playerId) + roundId;
   const subscribe = useCallback(
     (listener: () => void) => {
       function onLocalChange(event: Event) {
@@ -96,6 +131,8 @@ export function useRoundDrafts(playerId: string, roundId: string) {
   const isWriting = useCallback(() => activeWrites.has(key), [key]);
   const drafts = useSyncExternalStore(subscribe, read);
   const writing = useSyncExternalStore(subscribe, isWriting);
+  const temporary = useSyncExternalStore(subscribe, () => memoryOnly.has(key));
+  const savedKey = key + ".saved";
 
   function beginWrite() {
     if (isWriting()) return false;
@@ -106,8 +143,15 @@ export function useRoundDrafts(playerId: string, roundId: string) {
 
   function finishWrite() {
     activeWrites.delete(key);
+    // Other tabs need a fresh server revision even for a withdrawal with no local draft.
+    try {
+      localStorage.setItem(savedKey, String(Date.now()));
+      localStorage.removeItem(savedKey);
+    } catch {
+      // Visibility and session checks also refresh the server state.
+    }
     notify(key);
   }
 
-  return { drafts, read, update, writing, isWriting, beginWrite, finishWrite };
+  return { drafts, savedKey, temporary, read, update, writing, isWriting, beginWrite, finishWrite };
 }
