@@ -91,23 +91,34 @@ function GroupChoice({
   );
 }
 
+export type RoundSelection = { customNumber?: string; selectedKeys: string[] };
+
 export function RoundBuilder({
+  selection,
+  onSelectionChange,
   workspace,
   busy,
   onSave,
 }: {
   workspace: RoundWorkspace;
+  selection: RoundSelection;
+  onSelectionChange: (selection: RoundSelection) => void;
   busy: boolean;
   onSave: (draft: SaveDraft) => void;
 }) {
-  const [number, setNumber] = useState(String(workspace.nextNumber));
-  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const { customNumber, selectedKeys } = selection;
+  const number = customNumber ?? String(workspace.nextNumber);
+  function setSelectedKeys(keys: string[]) {
+    onSelectionChange({ ...selection, selectedKeys: keys });
+  }
   const [phaseFilter, setPhaseFilter] = useState("");
   const phase = workspace.calendar.find((item) => item.tournamentRound === phaseFilter);
   const visibleGroups = phase
     ? workspace.groups.filter((group) => group.tournamentRound === phase.tournamentRound)
     : workspace.groups;
-  const groups = workspace.groups.filter((group) => selectedKeys.includes(group.key));
+  const groups = workspace.groups.filter(
+    (group) => selectedKeys.includes(group.key) && !group.assignedRoundId,
+  );
   const hiddenSelectionCount = phase
     ? groups.filter((group) => group.tournamentRound !== phase.tournamentRound).length
     : 0;
@@ -118,10 +129,13 @@ export function RoundBuilder({
     selectedNumber >= minimumRoundNumber &&
     selectedNumber <= maximumRoundNumber;
   const numberTaken = workspace.rounds.some((round) => round.number === selectedNumber);
-  const canSave = !busy && validNumber && !numberTaken && matchCount > 0;
+  const missingSelection = groups.length !== selectedKeys.length;
+  const canSave = !busy && !missingSelection && validNumber && !numberTaken && matchCount > 0;
 
   function selectGroup(key: string, selected: boolean) {
-    setSelectedKeys((keys) => (selected ? [...keys, key] : keys.filter((item) => item !== key)));
+    setSelectedKeys(
+      selected ? [...selectedKeys, key] : selectedKeys.filter((item) => item !== key),
+    );
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -146,6 +160,18 @@ export function RoundBuilder({
       <h2 id="round-builder-title">
         <CalendarDays size={20} aria-hidden="true" /> Nowa runda
       </h2>
+      {missingSelection && (
+        <p role="alert">
+          Część wybranych bloków jest już niedostępna.
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setSelectedKeys(groups.map((group) => group.key))}
+          >
+            Zostaw dostępne bloki
+          </Button>
+        </p>
+      )}
       <p className="admin-muted">
         Wybierz jeden lub kilka całych bloków. Możesz przejrzeć mecze przed zapisem. Bloki dwumeczów
         pojawiają się, gdy terminarz zawiera wszystkie pary i oba spotkania.
@@ -161,7 +187,9 @@ export function RoundBuilder({
           disabled={busy}
           aria-invalid={numberTaken || undefined}
           aria-describedby={numberTaken ? "round-number-error" : undefined}
-          onChange={(event) => setNumber(event.target.value)}
+          onChange={(event) =>
+            onSelectionChange({ ...selection, customNumber: event.target.value })
+          }
         />
       </label>
       {numberTaken && (

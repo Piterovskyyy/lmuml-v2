@@ -16,9 +16,16 @@ import {
 import { RoundActionKind, type RoundAction } from "../model/round-action";
 import { ActiveSeasonControl } from "./ActiveSeasonControl";
 import { AdminRankingShare } from "./AdminRankingShare";
-import { RoundBuilder } from "./RoundBuilder";
+import { RoundBuilder, type RoundSelection } from "./RoundBuilder";
 import { SavedRounds } from "./SavedRounds";
 import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
+
+const conflictMessages: Record<RoundConflictCode, string> = {
+  [RoundConflictCode.StaleDraft]:
+    "Skład bloku zmienił się od zapisu. Odśwież dane, usuń szkic i wybierz aktualne bloki ponownie.",
+  [RoundConflictCode.MatchStarted]:
+    "Mecz już się rozpoczął lub minął jego termin. Nie dodano żadnego meczu do typowania. Odśwież dane i wybierz nadchodzące spotkania.",
+};
 
 export function RoundsWorkspace({
   csrfToken,
@@ -29,6 +36,10 @@ export function RoundsWorkspace({
 }) {
   const [seasons, setSeasons] = useState<AdminSeason[] | null>(null);
   const [seasonCode, setSeasonCode] = useState("");
+  const [selections, setSelections] = useState<Record<string, RoundSelection>>({});
+  function keepSelection(selection: RoundSelection) {
+    setSelections((previous) => ({ ...previous, [seasonCode]: selection }));
+  }
   const [data, setData] = useState<RoundWorkspace | null>(null);
   const [reload, setReload] = useState(0);
   const [seasonReload, setSeasonReload] = useState(0);
@@ -63,7 +74,10 @@ export function RoundsWorkspace({
     void adminApi
       .rounds(seasonCode, controller.signal)
       .then((workspace) => {
-        if (!controller.signal.aborted) setData(workspace);
+        if (!controller.signal.aborted) {
+          setData(workspace);
+          setRefreshRequired(false);
+        }
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -74,13 +88,12 @@ export function RoundsWorkspace({
   }, [onSessionExpired, reload, seasonCode]);
 
   function reloadWorkspace() {
-    setData(null);
     setError("");
-    setRefreshRequired(false);
+    setRefreshRequired(true);
     setReload((value) => value + 1);
   }
 
-  async function run(operation: () => Promise<Response>, success: string) {
+  async function run(operation: () => Promise<Response>, success: string, resetBuilder = false) {
     if (pendingWrite.current) return;
     pendingWrite.current = true;
     setBusy(true);
@@ -88,6 +101,10 @@ export function RoundsWorkspace({
     setMessage("");
     try {
       await operation();
+      if (resetBuilder) {
+        keepSelection({ selectedKeys: [] });
+        setData(null);
+      }
       setMessage(success);
       reloadWorkspace();
     } catch (error) {
@@ -98,8 +115,8 @@ export function RoundsWorkspace({
       ) {
         setRefreshRequired(true);
         setError(
-          error.code === RoundConflictCode.StaleDraft
-            ? "Skład bloku zmienił się od zapisu. Odśwież dane, usuń szkic i wybierz aktualne bloki ponownie."
+          error.code
+            ? conflictMessages[error.code]
             : "Dane rundy się zmieniły albo blok jest już zajęty. Odśwież widok przed kolejną próbą.",
         );
       } else if (error instanceof AdminApiError && error.status === HttpStatus.BadRequest) {
@@ -115,7 +132,7 @@ export function RoundsWorkspace({
   }
 
   function save(draft: SaveDraft) {
-    void run(() => adminApi.save(csrfToken, draft), "Szkic został zapisany.");
+    void run(() => adminApi.save(csrfToken, draft), "Szkic został zapisany.", true);
   }
 
   function changeRound(action: RoundAction) {
@@ -215,7 +232,13 @@ export function RoundsWorkspace({
         <>
           <AdminRankingShare workspace={data} onSessionExpired={onSessionExpired} />
           <div className="admin-workspace">
-            <RoundBuilder workspace={data} busy={busy || refreshRequired} onSave={save} />
+            <RoundBuilder
+              selection={selections[seasonCode] ?? { selectedKeys: [] }}
+              onSelectionChange={keepSelection}
+              workspace={data}
+              busy={busy || refreshRequired}
+              onSave={save}
+            />
             <SavedRounds workspace={data} busy={busy || refreshRequired} onAction={changeRound} />
           </div>
         </>

@@ -19,6 +19,7 @@ export enum RoundStatus {
 
 export enum RoundConflictCode {
   StaleDraft = "STALE_DRAFT",
+  MatchStarted = "MATCH_STARTED",
 }
 
 export enum SyncAttemptOutcome {

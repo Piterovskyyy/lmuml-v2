@@ -13,6 +13,8 @@ const day = new Intl.DateTimeFormat("pl-PL", { timeZone: "UTC", day: "numeric", 
 const number = new Intl.NumberFormat("pl-PL");
 const operations = new Map([
   ["details", "Szczegóły meczu"],
+  ["fixture_details", "Szczegóły meczu"],
+  ["fixtures", "Terminarz"],
   ["results", "Wyniki"],
   ["standings", "Tabela"],
   ["sync", "Synchronizacja"],

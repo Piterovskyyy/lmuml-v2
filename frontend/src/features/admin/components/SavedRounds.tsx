@@ -25,6 +25,10 @@ export function SavedRounds({
         {workspace.rounds.map((round) => {
           const final = round.pendingFinalMatch;
           const draft = round.status === RoundStatus.Draft;
+          const startedCount = workspace.groups
+            .filter((group) => round.groupKeys.includes(group.key))
+            .flatMap((group) => group.matches)
+            .filter(({ kickoffAt }) => kickoffAt && Date.parse(kickoffAt) <= Date.now()).length;
           return (
             <li key={round.id} className="admin-saved-round">
               <div className="admin-saved-heading">
@@ -49,7 +53,12 @@ export function SavedRounds({
                   <>
                     <ConfirmAction
                       label="Opublikuj rundę"
-                      description={`Opublikujesz rundę ${round.number} z ${round.matchCount} spotkaniami. Wybrane bloki i mecze zostaną zapisane jako jej skład.`}
+                      description={
+                        `${workspace.season.name}. Opublikujesz rundę ${round.number}. Liczba spotkań w rundzie: ${round.matchCount}. Publikacji nie można cofnąć.` +
+                        (startedCount > 0
+                          ? ` Według zegara urządzenia minął termin rozpoczęcia ${startedCount} z ${round.matchCount} ${round.matchCount === 1 ? "spotkania" : "spotkań"}. Jeśli serwer to potwierdzi, cała runda pozostanie szkicem.`
+                          : "")
+                      }
                       busy={busy}
                       onConfirm={() => onAction({ kind: RoundActionKind.Publish, id: round.id })}
                     />
