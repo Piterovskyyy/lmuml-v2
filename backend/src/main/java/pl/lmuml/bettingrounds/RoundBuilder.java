@@ -107,12 +107,16 @@ final class RoundBuilder {
                 }
                 var matchIds = selected.stream().flatMap(group -> group.matchIds().stream())
                         .collect(Collectors.toSet());
-                boolean canPublish = fixtures.stream().anyMatch(
-                        fixture -> matchIds.contains(fixture.match().id()) && fixture.confirmed());
-                if (!canPublish) {
+                var included = fixtures.stream().filter(fixture -> matchIds.contains(fixture.match().id())).toList();
+                var publishedAt = store.publicationTime();
+                if (included.stream().anyMatch(fixture -> fixture.startedBy(publishedAt.toInstant()))) {
+                    throw new Rejected(Failure.MATCH_STARTED, "Nie można opublikować rundy. Co najmniej jeden mecz już się rozpoczął "
+                            + "lub minął jego termin. Wybierz bloki z nadchodzącymi meczami.");
+                }
+                if (included.stream().noneMatch(Fixture::confirmed)) {
                     throw conflict("Do publikacji potrzebny jest co najmniej jeden mecz z potwierdzonym terminem.");
                 }
-                round = store.publish(round);
+                round = store.publish(round, publishedAt);
             }
             return summary(round, saved, fixtures);
         });
@@ -124,6 +128,7 @@ final class RoundBuilder {
         }
         return write.execute(transaction -> {
             var round = lockRound(id);
+            store.lockSeasonFixtures(round.seasonId());
             var saved = store.groups(round.seasonId());
             var fixtures = store.fixtures(round.seasonId());
             var reservation = groupsFor(round, saved).stream()
@@ -137,6 +142,12 @@ final class RoundBuilder {
                 throw conflict("Ten mecz finałowy nie jest dostępny do przypisania. Odśwież listę.");
             }
 
+            if (round.publishedAt() != null) {
+                var now = store.publicationTime().toInstant();
+                if (fixtures.stream().anyMatch(f -> f.match().id().equals(matchId) && f.startedBy(now))) {
+                    throw new Rejected(Failure.MATCH_STARTED, "Nie można dołączyć finału po terminie rozpoczęcia meczu.");
+                }
+            }
             store.insertMatch(round.seasonId(), FINAL_KEY, matchId);
             return summary(round, store.groups(round.seasonId()), fixtures);
         });
@@ -166,7 +177,7 @@ final class RoundBuilder {
 
     private static Round summary(RoundStore.RoundRow round, List<SavedGroup> saved, List<Fixture> fixtures) {
         var groups = groupsFor(round, saved);
-        boolean awaitingFinal = groups.stream().anyMatch(group -> FINAL_KEY.equals(group.key()) && group.matchIds().isEmpty());
+        boolean awaitingFinal = !FixtureGroups.finalOmitted(fixtures) && groups.stream().anyMatch(group -> FINAL_KEY.equals(group.key()) && group.matchIds().isEmpty());
         return new Round(round.id(), round.number(), round.name(),
                 round.publishedAt() == null ? Status.DRAFT : Status.PUBLISHED,
                 groups.stream().map(SavedGroup::key).toList(),
@@ -204,7 +215,7 @@ final class RoundBuilder {
 
     private static Rejected conflict(String detail) { return new Rejected(Failure.CONFLICT, detail); }
 
-    enum Failure { INVALID, MISSING, CONFLICT, STALE_DRAFT }
+    enum Failure { INVALID, MISSING, CONFLICT, STALE_DRAFT, MATCH_STARTED }
 
     static final class Rejected extends RuntimeException {
         final Failure failure;

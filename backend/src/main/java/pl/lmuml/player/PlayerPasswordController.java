@@ -29,8 +29,21 @@ final class PlayerPasswordController {
     @PostMapping(path = "/api/v1/player/password", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ProblemDetail> changePassword(@AuthenticationPrincipal PlayerPrincipal player,
             @RequestBody PasswordChangeRequest request) {
-        return switch (players.changePassword(player.id(), player.credentialVersion(),
-                text(request.currentPassword()), text(request.newPassword()))) {
+        return result(players.changePassword(player.id(), player.credentialVersion(),
+                text(request.currentPassword()), text(request.newPassword())));
+    }
+
+    @PostMapping(path = "/api/v1/player/account/close", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<ProblemDetail> close(@AuthenticationPrincipal PlayerPrincipal player,
+            @RequestBody JsonNode request) {
+        if (!player.id().toString().equals(text(request.path("expectedPlayerId")))) {
+            return reject(HttpStatus.CONFLICT, "Zmieniono konto gracza. Odśwież sesję.");
+        }
+        return result(players.closeAccount(player.id(), player.credentialVersion(), text(request.path("currentPassword"))));
+    }
+
+    private ResponseEntity<ProblemDetail> result(PlayerAccounts.PasswordChangeResult result) {
+        return switch (result) {
             case CHANGED -> ResponseEntity.noContent().build();
             case INVALID_NEW_PASSWORD -> reject(HttpStatus.BAD_REQUEST, "Sprawdź nowe hasło.");
             case WRONG_CURRENT_PASSWORD -> reject(HttpStatus.UNPROCESSABLE_CONTENT, "Obecne hasło jest nieprawidłowe.");
@@ -45,12 +58,12 @@ final class PlayerPasswordController {
 
     @ExceptionHandler({DataAccessResourceFailureException.class, TransientDataAccessException.class})
     ProblemDetail databaseUnavailable() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Zmiana hasła jest chwilowo niedostępna.");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Zmiana danych konta jest chwilowo niedostępna.");
     }
 
     @ExceptionHandler(DataAccessException.class)
     ProblemDetail databaseFailure() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Nie udało się zmienić hasła.");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Nie udało się zmienić danych konta.");
     }
 
     private static ResponseEntity<ProblemDetail> reject(HttpStatus status, String message) {

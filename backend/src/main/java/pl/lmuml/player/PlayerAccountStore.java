@@ -43,7 +43,7 @@ class PlayerAccountStore {
         return jdbc.sql("""
                 INSERT INTO lmuml.players (id, email, display_name, password_hash)
                 VALUES (:id, :email, :displayName, :passwordHash)
-                ON CONFLICT (email) DO NOTHING
+                ON CONFLICT DO NOTHING
                 """)
                 .param("id", id)
                 .param("email", email)
@@ -52,9 +52,14 @@ class PlayerAccountStore {
                 .update() == 1;
     }
 
+    boolean closeAccount(UUID id, long version) {
+        return jdbc.sql("SELECT lmuml.close_player(:id, :version)")
+                .param("id", id).param("version", version).query(Boolean.class).single();
+    }
+
     Optional<String> findPasswordHash(UUID id, long credentialVersion) {
         return jdbc.sql("""
-                SELECT password_hash FROM lmuml.players WHERE id = :id AND credential_version = :version
+                SELECT password_hash FROM lmuml.players WHERE id = :id AND credential_version = :version AND closed_at IS NULL
                 """)
                 .param("id", id)
                 .param("version", credentialVersion)

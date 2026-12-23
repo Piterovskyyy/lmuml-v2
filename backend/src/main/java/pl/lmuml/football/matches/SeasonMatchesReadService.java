@@ -103,7 +103,7 @@ final class SeasonMatchesReadService {
 
     private static String key(CatalogRevision revision) {
         var standings = revision.standingsCapturedAt();
-        return "lmuml:season-matches:v2:" + revision.seasonId() + ":" + revision.fixturesRevision()
+        return "lmuml:season-matches:v3:" + revision.seasonId() + ":" + revision.fixturesRevision()
                 + ":" + revision.fixturesCapturedAt()
                 + ":" + (standings == null ? "none" : standings);
     }

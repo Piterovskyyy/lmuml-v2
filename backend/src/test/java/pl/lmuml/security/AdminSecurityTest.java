@@ -301,6 +301,7 @@ class AdminSecurityTest {
         @Bean
         PlayerDeviceSessions playerDeviceSessions() {
             var sessions = mock(PlayerDeviceSessions.class);
+            when(sessions.start(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenReturn(true);
             when(sessions.resolve(any())).thenAnswer(invocation -> java.util.Optional.of(
                     new PlayerPrincipal(TEST_PLAYER_ID, TEST_EMAIL, "Kibic", "", 0L)));
             return sessions;

@@ -41,9 +41,20 @@ final class PlayerPredictionsController {
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
     private final PlayerPredictionsStore store;
+    private final PredictionChanges changes;
 
-    PlayerPredictionsController(PlayerPredictionsStore store) {
+    PlayerPredictionsController(PlayerPredictionsStore store, PredictionChanges changes) {
         this.store = store;
+        this.changes = changes;
+    }
+
+    @GetMapping("/history")
+    List<PredictionChanges.Change> history(@AuthenticationPrincipal PlayerPrincipal player, @PathVariable UUID roundId,
+            @RequestHeader("X-Expected-Player") UUID expectedPlayer) {
+        if (!player.id().equals(expectedPlayer)) {
+            throw requestError(HttpStatus.CONFLICT, "Zmieniono konto gracza. Odśwież sesję.");
+        }
+        return changes.forPlayer(player.id(), roundId);
     }
 
     @GetMapping

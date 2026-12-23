@@ -13,7 +13,7 @@ final class LoginAttemptWindow {
 
     private static final long WINDOW_NANOS = Duration.ofMinutes(1).toNanos();
     private static final int LOGIN_LIMIT = 5;
-    private static final int ADDRESS_LIMIT = 30;
+    private final int addressLimit;
     private static final int CAPACITY = 4096;
 
     private final LongSupplier ticker;
@@ -22,6 +22,12 @@ final class LoginAttemptWindow {
     private final Map<String, Deque<Attempt>> byAddress = new HashMap<>();
 
     LoginAttemptWindow(LongSupplier ticker) {
+        this(ticker, 30);
+    }
+
+    LoginAttemptWindow(LongSupplier ticker, int addressLimit) {
+        if (addressLimit < 1 || addressLimit > CAPACITY) throw new IllegalArgumentException("Invalid address limit");
+        this.addressLimit = addressLimit;
         this.ticker = ticker;
     }
 
@@ -33,7 +39,7 @@ final class LoginAttemptWindow {
         }
 
         long wait = Math.max(remaining(byLogin.get(login), LOGIN_LIMIT, now),
-                remaining(byAddress.get(address), ADDRESS_LIMIT, now));
+                remaining(byAddress.get(address), addressLimit, now));
         if (active.size() >= CAPACITY) {
             wait = Math.max(wait, active.getFirst().remaining(now));
         }

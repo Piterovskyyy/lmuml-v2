@@ -78,6 +78,8 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       LMUML_CATALOG_CACHE_ENABLED: "true"
       LMUML_PLAYER_AUTH_ENABLED: "true"
+      # The isolated load test creates 52 players through the same gateway.
+      LMUML_REGISTRATION_ADDRESS_LIMIT: "60"
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
     healthcheck:

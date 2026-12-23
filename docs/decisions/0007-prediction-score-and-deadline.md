@@ -18,7 +18,9 @@ Każdy zapisany typ ma identyfikator wersji. Odczyt własnych typów i wynik zap
 
 Gracz może zapisać dowolny komplet uzupełnionych typów z opublikowanej kolejki. Backend odczytuje jego identyfikator z sesji. PostgreSQL przechowuje jeden wynik dla pary gracz i mecz. W razie blokady pojedynczego spotkania serwer zapisuje pozostałe dopuszczone typy i zwraca informację o odrzuconym meczu.
 
-Zapis wymaga statusu `NS` oraz terminu w przyszłości. Przy przełożeniu istniejący typ pozostaje w bazie. Edycja staje się ponownie dostępna, gdy dostawca potwierdzi nowy termin w przyszłości i przywróci status `NS`.
+Zapis wymaga statusu `NS`, terminu w przyszłości i braku wcześniejszego ujawnienia. Przy przełożeniu istniejący typ pozostaje w bazie. Jeśli przed pierwszym ujawnieniem dostawca potwierdzi nowy termin w przyszłości i przywróci status `NS`, gracz znów może edytować typ.
+
+Po ujawnieniu typów w opublikowanej rundzie zmiana terminu nie przywraca możliwości dodania, zmiany ani wycofania typu. Liczy się chwila, od której serwer mógł zwrócić typy innym graczom, niezależnie od liczby odczytów. Przy zmianie danych [V53](../../backend/src/main/resources/db/migration/V53__retain_prediction_deadlines.sql) sprawdza poprzedni stan meczu tą samą funkcją, której używa publiczny odczyt. Trwała flaga `predictions_locked` działa również przy zmianie przez status `PST`. Kiedy nowy termin jeszcze nie nadszedł, publiczny widok ponownie ukrywa typy. Rozliczenie czeka na rozegranie meczu. Migracja nie odtwarza terminów nadpisanych przed jej wdrożeniem.
 
 Typ zachowuje uporządkowaną parę gospodarza i gościa. Jeśli para pod tym samym identyfikatorem meczu się zmieni, typ pozostaje widoczny właścicielowi i wypada z rozliczeń oraz publicznych odczytów. W otwartym meczu gracz może wpisać wynik dla nowej obsady. Jeśli dostawca przywróci pierwotną parę w tej samej kolejności, zapis znów odpowiada obsadzie. V26 przypisuje historycznym typom parę widoczną podczas migracji. Starszy schemat przechowywał wyłącznie powiązanie z meczem, więc taka migracja nie odtworzy obsady sprzed wcześniejszej korekty.
 
@@ -63,7 +65,8 @@ Dwa mecze w jednej kolejce mogą zaczynać się o 18:45 i 21:00. Zamknięcie pie
 ## Granice
 
 - Nieznany lub prowizoryczny termin blokuje zapis typu.
-- Mecze przerwane, odwołane i rozstrzygnięcia administracyjne wymagają osobnych reguł rozliczenia. Nie wybieramy automatycznie zastępczego wyniku, kiedy brakuje kompletnego wyniku regulaminowego.
+- Odwołanie (`CANC`) i rozstrzygnięcie administracyjne (`AWD`, `WO`) kończą oczekiwanie na wynik. Pomijamy te mecze w punktacji i statystykach typów. Wynik przyznany administracyjnie nie jest wynikiem z boiska. Runda z samymi takimi meczami kończy się bez zwycięzcy.
+- Przełożenie, zawieszenie, przerwanie i brak pełnego wyniku w zakończonym meczu nadal wstrzymują podsumowanie rundy do czasu rozstrzygnięcia.
 - Sam import terminarza nie wymaga rozstrzygnięcia wszystkich powyższych przypadków: zapisuje stan i osobne wyniki, bez tworzenia typów i punktów.
 
 [Dane i ograniczenia próbki](../research/2026-10-31-api-football.md#pierwsza-próbka-z-konta-free--2-listopada-2026-r), [propozycja modelu](../planning/football-data-model.md).

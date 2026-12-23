@@ -838,14 +838,14 @@ class SeasonMatchesIT {
         owner.update("""
                 INSERT INTO lmuml.matches (id, season_id, api_football_id, api_round, provider_status,
                     home_team_id, away_team_id, kickoff_at)
-                SELECT gen_random_uuid(), s.id, f.provider_id, f.stage, f.status, h.id, a.id, f.kickoff::timestamptz
+                SELECT gen_random_uuid(), s.id, f.provider_id, f.stage, f.status, h.id, a.id, now() + f.days * interval '1 day'
                 FROM (VALUES
-                    (7100, 'Semi-finals', 'NS', 201, 202, '2027-04-20T20:00:00Z'),
-                    (7101, 'Semi-finals', 'NS', 202, 201, '2027-04-27T20:00:00Z'),
-                    (7102, 'Semi-finals', 'NS', 203, 204, '2027-04-21T20:00:00Z'),
-                    (7103, 'Semi-finals', 'NS', 204, 203, '2027-04-28T20:00:00Z'),
-                    (7104, 'Final', 'TBD', 201, 203, '2027-05-29T20:00:00Z')
-                ) f(provider_id, stage, status, home_id, away_id, kickoff)
+                    (7100, 'Semi-finals', 'NS', 201, 202, 1),
+                    (7101, 'Semi-finals', 'NS', 202, 201, 8),
+                    (7102, 'Semi-finals', 'NS', 203, 204, 2),
+                    (7103, 'Semi-finals', 'NS', 204, 203, 9),
+                    (7104, 'Final', 'TBD', 201, 203, 30)
+                ) f(provider_id, stage, status, home_id, away_id, days)
                 JOIN lmuml.teams h ON h.api_football_id = f.home_id
                 JOIN lmuml.teams a ON a.api_football_id = f.away_id
                 JOIN lmuml.seasons s ON s.code = ?
@@ -863,6 +863,12 @@ class SeasonMatchesIT {
                 .andExpect(jsonPath("$.matchCount").value(4)).andReturn().getResponse();
         String finalePath = rounds + "/" + json.readTree(finaleResponse.getContentAsByteArray()).path("id").asString();
         mvc.perform(post(finalePath + "/publish").session(browser)).andExpect(status().isForbidden());
+        owner.update("UPDATE lmuml.matches SET provider_status = '1H' WHERE api_football_id = 7100");
+        mvc.perform(post(finalePath + "/publish").session(browser).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_STARTED"));
+        mvc.perform(MockMvcRequestBuilders.get(PATH + season + "/betting-rounds"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rounds").isEmpty());
+        owner.update("UPDATE lmuml.matches SET provider_status = 'NS' WHERE api_football_id = 7100");
         mvc.perform(post(finalePath + "/publish").session(browser).header("X-CSRF-TOKEN", csrf))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PUBLISHED"))
                 .andExpect(jsonPath("$.publishedAt").isString());

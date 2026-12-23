@@ -9,7 +9,7 @@ Start i Rozgrywki korzystają z tego samego katalogu sezonu. Po sygnale z WebSoc
 
 ## Decyzja
 
-Wspólny odczyt `GET /api/v1/seasons/{seasonCode}/matches` korzysta z klucza `lmuml:season-matches:v2` zawierającego UUID sezonu, numer wersji meczów oraz czasy pobrania meczów i tabeli. Brak migawki meczów kieruje odczyt bezpośrednio do PostgreSQL.
+Wspólny odczyt `GET /api/v1/seasons/{seasonCode}/matches` korzysta z klucza `lmuml:season-matches:v3` zawierającego UUID sezonu, numer wersji meczów oraz czasy pobrania meczów i tabeli. Brak migawki meczów kieruje odczyt bezpośrednio do PostgreSQL.
 
 Od migracji V49 pełny zapis katalogu i każda partia Pro z co najmniej jednym zaakceptowanym meczem zwiększają licznik sezonu w tej samej transakcji co wyniki. Wycofanie transakcji wycofuje również zmianę licznika. Czas obserwacji chroni poszczególne mecze przed starszą odpowiedzią. Numer wersji pozwala wykryć zapis dla innego meczu, nawet jeśli maksymalny czas obserwacji sezonu pozostał taki sam. [Przykład w kontrakcie WebSocket](../development/season-matches-api.md#aktualizacje-wyników)
 

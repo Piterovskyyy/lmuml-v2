@@ -25,17 +25,19 @@ class PlayerDeviceSessions {
     }
 
     @Transactional
-    public void start(PlayerPrincipal player, byte[] digest, boolean remember, byte[] previous) {
+    public boolean start(PlayerPrincipal player, byte[] digest, boolean remember, byte[] previous) {
         if (previous != null) end(previous);
         jdbc.sql("DELETE FROM lmuml.player_device_sessions WHERE expires_at <= CURRENT_TIMESTAMP").update();
-        jdbc.sql("""
+        return jdbc.sql("""
                 INSERT INTO lmuml.player_device_sessions
                     (token_digest, player_id, credential_version, remembered, expires_at)
-                VALUES (:digest, :player, :version, :remember, CURRENT_TIMESTAMP + make_interval(secs => :seconds))
+                SELECT :digest, id, credential_version, :remember, CURRENT_TIMESTAMP + make_interval(secs => :seconds)
+                FROM lmuml.players WHERE id = :player AND credential_version = :version AND closed_at IS NULL
+                FOR SHARE
                 """)
                 .param("digest", digest).param("player", player.id()).param("version", player.credentialVersion())
                 .param("remember", remember).param("seconds", (remember ? REMEMBER_FOR : idleTimeout).toSeconds())
-                .update();
+                .update() == 1;
     }
 
     Optional<PlayerPrincipal> resolve(byte[] digest) {

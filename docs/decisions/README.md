@@ -23,10 +23,8 @@ ADR zapisuje istotny wybór, jego powód i konsekwencje. Dokument badawczy lub p
 
 | Wybór | Kiedy jest potrzebny |
 | --- | --- |
-| Członkostwo we własnej kolejce i kontrakt odczytu | Przed odpowiednią funkcją typowania i endpointem |
-| Punktacja, przełożenia, ponowne otwarcie i ujawnianie typów; sposób egzekwowania terminu | Przed zapisem i rozliczaniem typów |
-| Weryfikacja e-maili, odzyskiwanie dostępu i powiązanie starych kont | Przed udostępnieniem graczom |
-| Dostawca danych i semantyka jego wyników | Przed prawdziwym importerem |
+| Rozliczanie meczów przerwanych, odwołanych i rozstrzygniętych administracyjnie ([granice ADR 0007](0007-prediction-score-and-deadline.md#granice)) | Przed pierwszą rundą z takim meczem |
+| Potwierdzanie e-maila przy rejestracji i powiązanie starych kont ([ADR 0011](0011-player-accounts.md)) | Przed udostępnieniem graczom |
 | Hosting, kopie, domena i przełączenie danych | Przed udostępnieniem nowej wersji użytkownikom |
 
-Pierwszy odczyt danych syntetycznych nie wymaga zamknięcia wszystkich powyższych tematów. [Zakres pierwszego przepływu](../planning/first-slice.md) i [plan wdrożenia](../operations/deployment-plan.md) oddzielają propozycje od ustaleń.
+[Zakres pierwszego przepływu](../planning/first-slice.md) i [plan wdrożenia](../operations/deployment-plan.md) oddzielają propozycje od ustaleń.

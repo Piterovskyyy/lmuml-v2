@@ -52,13 +52,14 @@ class RoundRecapQuery {
                     LEFT JOIN lmuml.betting_round_matches rm
                       ON rm.season_id = g.season_id AND rm.group_key = g.group_key
                     WHERE g.betting_round_id = m.round_id AND g.season_id = :seasonId
-                      AND g.group_key = 'final' AND rm.match_id IS NULL
+                      AND %s
                 )
                 GROUP BY m.round_id, m.round_number, m.round_name
-                HAVING BOOL_AND((m.started AND m.has_regulation_result) IS TRUE)
+                HAVING BOOL_AND(m.provider_status IN ('CANC', 'AWD', 'WO')
+                                OR (m.started AND m.has_regulation_result) IS TRUE)
                 ORDER BY m.round_number DESC
                 LIMIT 1
-                """)
+                """.formatted(pl.lmuml.bettingrounds.FinalReservation.PENDING))
                 .query((row, index) -> new Round(row.getObject("round_id", UUID.class),
                         row.getInt("round_number"), row.getString("round_name")))
                 .optional();
@@ -75,7 +76,7 @@ class RoundRecapQuery {
                 JOIN lmuml.players p ON p.id = prediction.player_id
                 JOIN lmuml.teams home ON home.id = m.home_team_id
                 JOIN lmuml.teams away ON away.id = m.away_team_id
-                WHERE m.started AND m.round_number <= :roundNumber
+                WHERE m.started AND m.has_regulation_result AND m.round_number <= :roundNumber
                 ORDER BY m.kickoff_at, m.id
                 """).param("roundNumber", round.number()).query(totals);
     }

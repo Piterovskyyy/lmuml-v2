@@ -18,7 +18,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import pl.lmuml.football.seasons.SeasonFixturesLock;
 
 @Repository
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -50,7 +53,7 @@ class PlayerPredictionsStore {
 
     private static final String ROUND_WRITE_CTES = """
             round_matches AS (
-                SELECT rm.match_id, m.provider_status, m.kickoff_at, m.home_team_id, m.away_team_id
+                SELECT rm.match_id, m.provider_status, m.kickoff_at, m.predictions_locked, m.home_team_id, m.away_team_id
                 FROM lmuml.betting_round_groups g
                 JOIN lmuml.betting_round_matches rm USING (season_id, group_key)
                 JOIN lmuml.matches m ON m.id = rm.match_id
@@ -62,7 +65,7 @@ class PlayerPredictionsStore {
             open_matches AS (
                 SELECT match_id, home_team_id, away_team_id
                 FROM round_matches CROSS JOIN checked_at
-                WHERE provider_status = 'NS' AND kickoff_at > server_now
+                WHERE NOT predictions_locked AND provider_status = 'NS' AND kickoff_at > server_now
             ),
             stored AS (
                 SELECT p.match_id, p.revision
@@ -93,7 +96,15 @@ class PlayerPredictionsStore {
                         revision = EXCLUDED.revision
                     WHERE prediction.revision = (SELECT expected_revision FROM submitted
                                                  WHERE match_id = EXCLUDED.match_id)
-                RETURNING match_id, revision
+                RETURNING player_id, match_id, home_team_id, away_team_id, home_goals, away_goals, revision
+            ),
+            recorded AS (
+                INSERT INTO lmuml.prediction_changes
+                    (player_id, match_id, home_team_id, away_team_id, home_goals, away_goals,
+                     revision, action, recorded_at)
+                SELECT s.player_id, s.match_id, s.home_team_id, s.away_team_id, s.home_goals, s.away_goals,
+                       s.revision, CASE WHEN stored.revision IS NULL THEN 'SAVED' ELSE 'CHANGED' END, server_now
+                FROM saved s LEFT JOIN stored USING (match_id) CROSS JOIN checked_at
             )
             SELECT submitted.match_id, submitted.home_goals, submitted.away_goals, checked_at.server_now,
                 saved.revision,
@@ -126,7 +137,15 @@ class PlayerPredictionsStore {
                 WHERE prediction.match_id = submitted.match_id
                   AND prediction.match_id = open_matches.match_id AND prediction.player_id = :playerId
                   AND prediction.revision = submitted.expected_revision
-                RETURNING prediction.match_id
+                RETURNING prediction.*
+            ),
+            recorded AS (
+                INSERT INTO lmuml.prediction_changes
+                    (player_id, match_id, home_team_id, away_team_id, home_goals, away_goals,
+                     revision, action, recorded_at)
+                SELECT player_id, match_id, home_team_id, away_team_id, home_goals, away_goals,
+                       revision, 'WITHDRAWN', server_now
+                FROM withdrawn CROSS JOIN checked_at
             )
             SELECT submitted.match_id, checked_at.server_now, CASE
                 WHEN round_matches.match_id IS NULL THEN 'NOT_IN_ROUND'
@@ -150,7 +169,9 @@ class PlayerPredictionsStore {
         write = new TransactionTemplate(transactions);
     }
 
+    @Transactional(readOnly = true)
     Optional<ReadResult> find(UUID playerId, UUID roundId) {
+        SeasonFixturesLock.shareForRound(jdbc, roundId);
         return jdbc.sql(FIND_PREDICTIONS)
                 .param("playerId", playerId)
                 .param("roundId", roundId)
@@ -223,14 +244,17 @@ class PlayerPredictionsStore {
     private <T> Optional<T> withinPublishedRound(UUID playerId, UUID roundId, Supplier<T> operation) {
         return write.execute(transaction -> {
             // Finish this player's previous write before checking any deadlines.
-            jdbc.sql("SELECT id FROM lmuml.players WHERE id = :playerId FOR NO KEY UPDATE")
-                    .param("playerId", playerId).query(UUID.class).single();
+            var active = jdbc.sql("SELECT id FROM lmuml.players WHERE id = :playerId AND closed_at IS NULL FOR NO KEY UPDATE")
+                    .param("playerId", playerId).query(UUID.class).optional();
+            if (active.isEmpty()) return Optional.empty();
 
             var published = jdbc.sql("""
                     SELECT id FROM lmuml.betting_rounds
                     WHERE id = :roundId AND published_at IS NOT NULL FOR SHARE
                     """).param("roundId", roundId).query(UUID.class).optional();
-            return published.map(ignored -> operation.get());
+            if (published.isEmpty()) return Optional.empty();
+            SeasonFixturesLock.shareForRound(jdbc, roundId);
+            return Optional.of(operation.get());
         });
     }
 

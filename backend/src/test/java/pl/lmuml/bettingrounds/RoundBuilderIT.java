@@ -57,10 +57,26 @@ class RoundBuilderIT {
         catalog = new JdbcTemplate(owner);
         catalog.execute("TRUNCATE lmuml.competitions, lmuml.teams CASCADE");
         new ResourceDatabasePopulator(new ClassPathResource("db/fixtures/match-schedule.sql")).execute(owner);
+        catalog.update("UPDATE lmuml.matches SET kickoff_at = now() + interval '1 day' WHERE api_football_id = 7001");
         catalog.update("UPDATE lmuml.competitions SET api_football_id = 2 WHERE api_football_id = 9001");
         var runtime = connection("lmuml_app_test", "test-only-app-password");
         builder = new RoundBuilder(new RoundStore(runtime, JsonMapper.builder().build()),
                 new DataSourceTransactionManager(runtime));
+    }
+
+    @Test
+    void oneStartedMatchBlocksPublicationWithoutChangingTheDraft() {
+        var late = addLeagueMatch();
+        var draft = create(builder, 1, group(builder, "round:League Stage - 1"));
+        catalog.update("UPDATE lmuml.matches SET kickoff_at = now() WHERE id = ?", late);
+        assertThatThrownBy(() -> builder.publish(draft.id())).isInstanceOf(RoundBuilder.Rejected.class)
+                .hasMessageContaining("Nie można opublikować rundy");
+        assertThat(round(builder, draft.id()).publishedAt()).isNull();
+        catalog.update("UPDATE lmuml.matches SET kickoff_at = now() + interval '1 day', provider_status = '1H' WHERE id = ?", late);
+        assertThatThrownBy(() -> builder.publish(draft.id())).isInstanceOf(RoundBuilder.Rejected.class);
+        assertThat(round(builder, draft.id()).publishedAt()).isNull();
+        catalog.update("UPDATE lmuml.matches SET provider_status = 'NS' WHERE id = ?", late);
+        assertThat(builder.publish(draft.id()).matchCount()).isEqualTo(2);
     }
 
     @Test
@@ -154,7 +170,7 @@ class RoundBuilderIT {
         var firstRound = create(builder, 1, firstLegs);
         assertThat(firstRound.name()).isEqualTo("Runda 1");
         var movedMatch = firstLegs.matches().getFirst().id();
-        catalog.update("UPDATE lmuml.matches SET kickoff_at = '2027-03-30T20:00:00Z' WHERE id = ?", movedMatch);
+        catalog.update("UPDATE lmuml.matches SET kickoff_at = kickoff_at + interval '26 days' WHERE id = ?", movedMatch);
         assertThat(group(builder, secondLegs.key()).matches()).isEqualTo(secondLegs.matches());
         assertThatThrownBy(() -> create(builder, 2, firstLegs)).isInstanceOf(RoundBuilder.Rejected.class);
         var draftToDelete = create(builder, 2, secondLegs);
@@ -180,11 +196,19 @@ class RoundBuilderIT {
         assertThat(finale.matchCount()).isEqualTo(4);
         builder.publish(finale.id());
 
+        for (String status : List.of("CANC", "WO", "AWD", "PST")) {
+            catalog.update("UPDATE lmuml.matches SET provider_status = ? WHERE id = ?", status, finalMatch);
+            assertThat(round(builder, finale.id()).awaitingFinal()).isEqualTo(status.equals("PST"));
+            assertThat(round(builder, finale.id()).matchCount()).isEqualTo(4);
+        }
         assertThat(round(builder, finale.id()).pendingFinalMatch()).isNull();
         assertThatThrownBy(() -> builder.attachFinal(finale.id(), finalMatch)).isInstanceOf(RoundBuilder.Rejected.class);
         catalog.update("UPDATE lmuml.matches SET provider_status = 'NS' WHERE id = ?", finalMatch);
         assertThat(round(builder, finale.id()).pendingFinalMatch().id()).isEqualTo(finalMatch);
         assertThatThrownBy(() -> builder.attachFinal(finale.id(), movedMatch)).isInstanceOf(RoundBuilder.Rejected.class);
+        catalog.update("UPDATE lmuml.matches SET kickoff_at = now() WHERE id = ?", finalMatch);
+        assertThatThrownBy(() -> builder.attachFinal(finale.id(), finalMatch)).hasMessageContaining("finału");
+        catalog.update("UPDATE lmuml.matches SET kickoff_at = now() + interval '1 day' WHERE id = ?", finalMatch);
         var attached = builder.attachFinal(finale.id(), finalMatch);
         assertThat(attached.status()).isEqualTo(Status.PUBLISHED);
         assertThat(attached.awaitingFinal()).isFalse();
@@ -212,7 +236,7 @@ class RoundBuilderIT {
         var teams = catalog.query("SELECT id FROM lmuml.teams ORDER BY api_football_id DESC LIMIT 2",
                 (row, index) -> row.getObject(1, UUID.class));
         return insertMatch(catalog, 7500, "League Stage - 1", teams.getFirst(), teams.getLast(),
-                OffsetDateTime.parse("2027-03-04T20:00:00Z"), "NS");
+                OffsetDateTime.now().plusDays(2), "NS");
     }
 
     private static UUID createPair(JdbcTemplate catalog, int pair, String round, String kickoff) {
@@ -220,7 +244,7 @@ class RoundBuilderIT {
         UUID away = UUID.randomUUID();
         catalog.update("INSERT INTO lmuml.teams (id, name, api_football_id) VALUES (?, ?, ?), (?, ?, ?)",
                 home, "Gospodarz " + pair, 1000 + pair * 2, away, "Gość " + pair, 1001 + pair * 2);
-        var firstKickoff = OffsetDateTime.parse(kickoff);
+        var firstKickoff = OffsetDateTime.parse(kickoff).withYear(LocalDate.now().getYear() + 1);
         insertMatch(catalog, 7100 + pair * 2, round, home, away, firstKickoff, "NS");
         insertMatch(catalog, 7101 + pair * 2, round, away, home, firstKickoff.plusWeeks(1), "NS");
         return home;
