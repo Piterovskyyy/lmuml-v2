@@ -8,7 +8,7 @@ type ReadState = { seasonCode: string } & (
   | { status: "error"; data?: PublishedRounds; seasonMissing: boolean }
 );
 
-export function usePublishedRounds(seasonCode: string) {
+export function usePublishedRounds(seasonCode: string, resultsRevision = 0) {
   const [state, setState] = useState<ReadState>({ seasonCode, status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -35,7 +35,7 @@ export function usePublishedRounds(seasonCode: string) {
         }
       });
     return () => controller.abort();
-  }, [attempt, seasonCode]);
+  }, [attempt, seasonCode, resultsRevision]);
 
   const current = state.seasonCode === seasonCode ? state : undefined;
   return {

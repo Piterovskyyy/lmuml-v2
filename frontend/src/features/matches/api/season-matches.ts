@@ -14,7 +14,7 @@ const matchStateSchema = z.enum(MatchState);
 const finishTypeSchema = z.enum(FinishType);
 const teamSchema = z.object({
   id: idSchema,
-  name: z.string().min(1),
+  name: z.string().trim().min(1),
   logoUrl: logoUrlSchema,
 });
 
@@ -51,6 +51,7 @@ const matchSchema = z.object({
   id: idSchema,
   tournamentRound: z.string().nullable(),
   kickoffAt: dateTimeSchema.nullable(),
+  predictionsLocked: z.boolean().optional(),
   status: z.object({
     // A new backend status must remain renderable instead of breaking the season.
     state: z

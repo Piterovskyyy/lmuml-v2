@@ -8,8 +8,13 @@ const hiddenStates = new Set([
   MatchState.Unknown,
 ]);
 
+export function isExcludedFromScoring(match: FootballMatch) {
+  return match.status.state === MatchState.Cancelled || match.status.state === MatchState.Awarded;
+}
+
 export function canEditPrediction(match: FootballMatch, serverTime: number) {
   return (
+    !match.predictionsLocked &&
     match.status.state === MatchState.Scheduled &&
     match.kickoffAt !== null &&
     Date.parse(match.kickoffAt) > serverTime

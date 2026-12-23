@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readableItems } from "@/lib/readable-items";
 import { recentTeamMatchesSchema } from "@/features/matches/api/recent-team-matches";
 import {
   fetchSeasonData,
@@ -28,16 +29,28 @@ const matchModelForecastSchema = z.object({
   away: percent,
 });
 
-const publishedRoundSchema = z.object({
-  id: z.guid(),
-  number: z.number().int().positive(),
-  name: z.string().min(1),
-  publishedAt: z.iso.datetime({ offset: true }),
-  awaitingFinal: z.boolean(),
-  matches,
-  previewSummaries: z.array(matchPreviewSummarySchema).catch([]).optional(),
-  modelForecasts: z.array(matchModelForecastSchema).catch([]).optional(),
-});
+const publishedRoundSchema = z
+  .object({
+    id: z.guid(),
+    number: z.number().int().positive(),
+    name: z.string().min(1),
+    publishedAt: z.iso.datetime({ offset: true }),
+    awaitingFinal: z.boolean(),
+    matches: readableItems(matches.element),
+    previewSummaries: readableItems(matchPreviewSummarySchema)
+      .transform(({ valid }) => valid)
+      .catch([])
+      .optional(),
+    modelForecasts: readableItems(matchModelForecastSchema)
+      .transform(({ valid }) => valid)
+      .catch([])
+      .optional(),
+  })
+  .transform(({ matches, ...round }) => ({
+    ...round,
+    matches: matches.valid,
+    ...(matches.omitted && { unavailableMatchCount: matches.omitted }),
+  }));
 
 const publishedRoundsSchema = z.object({
   season,
