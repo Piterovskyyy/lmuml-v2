@@ -74,7 +74,7 @@ const actionMessages: Record<
     fallback: "Nie udało się potwierdzić rejestracji. Spróbuj się zalogować lub ponów próbę.",
     byStatus: {
       [HttpStatus.Conflict]:
-        "Nie udało się utworzyć konta dla tego adresu. Jeśli masz konto, zaloguj się.",
+        "Adres e-mail lub nazwa gracza są już zajęte. Zmień nazwę lub zaloguj się na swoje konto.",
       [HttpStatus.BadRequest]: "Sprawdź e-mail, nazwę gracza i hasło.",
     },
   },
@@ -120,7 +120,6 @@ export function actionError(action: AccountAction, status?: number): string {
 
 const errorFields: Partial<Record<AccountAction, Partial<Record<number, AccountField>>>> = {
   [AccountAction.Login]: { [HttpStatus.Unauthorized]: AccountField.Password },
-  [AccountAction.Register]: { [HttpStatus.Conflict]: AccountField.Email },
   [AccountAction.ChangePassword]: {
     [HttpStatus.BadRequest]: AccountField.NewPassword,
     [HttpStatus.UnprocessableContent]: AccountField.CurrentPassword,

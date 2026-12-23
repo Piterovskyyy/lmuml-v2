@@ -43,9 +43,11 @@ export function PlayerPrivacyNotice({
               <h3>Konto i logowanie</h3>
               <p>
                 Adres e-mail służy do logowania i odzyskiwania hasła. Hasło przechowujemy w postaci
-                skrótu. Zwykła sesja wygasa po 30 minutach bezczynności. Jeśli wybierzesz
-                „Zapamiętaj mnie”, zapiszemy w tej przeglądarce ciasteczko logowania na 30 dni. W
-                zakładce Konto możesz wylogować się tutaj lub na wszystkich urządzeniach.
+                skrótu. Zwykła sesja wygasa po 30 minutach bez połączenia z serwerem. Automatyczne
+                odświeżanie wyników też może ją przedłużyć. Na wspólnym urządzeniu wyloguj się po
+                grze. Wylogowanie usuwa lokalne szkice tego konta w tej przeglądarce. Jeśli
+                wybierzesz „Zapamiętaj mnie”, zapiszemy w tej przeglądarce ciasteczko logowania na
+                30 dni. W zakładce Konto możesz wylogować się tutaj lub na wszystkich urządzeniach.
               </p>
             </section>
             <section>
@@ -53,7 +55,18 @@ export function PlayerPrivacyNotice({
               <p>
                 Nazwa gracza może być widoczna publicznie w rankingu i w typach graczy. Typy
                 udostępniamy po rozpoczęciu poszczególnych meczów. Punkty wynikają z zapisanych
-                typów i rezultatów spotkań.
+                typów i rezultatów spotkań. W historii swojej rundy zobaczysz zapisane wyniki,
+                poprawki i wycofania. Inni gracze nie widzą tej historii.
+              </p>
+            </section>
+            <section>
+              <h3>Usunięcie konta</h3>
+              <p>
+                W zakładce Konto wybierz „Usuń konto” i potwierdź hasłem. Usuniemy e-mail, nazwę,
+                dane logowania i historię zmian. Zapisane typy i punkty pozostaną pod losową nazwą,
+                powiązane jednym identyfikatorem gracza. Po zakończeniu meczów nadal naliczymy
+                punkty za te typy. Dane w starszych kopiach zapasowych mogą pozostać do czasu
+                wygaśnięcia tych kopii.
               </p>
             </section>
           </div>
