@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { FinishType, MatchState } from "@/features/matches/model/match-status";
+import { matchdayRefreshIntervalMs } from "@/features/matches/model/use-matchday-refresh";
 import type { PublishedRounds } from "@/features/predictions/api/published-rounds";
 import { AppPage } from "@/lib/player-routes";
 import type { PlayersPredictions } from "./api/players-predictions";
@@ -134,6 +135,8 @@ function installFetch(
 }
 
 afterEach(() => {
+  sessionStorage.clear();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
 });
@@ -156,7 +159,8 @@ it("shows per-match picks and points, hidden future picks and the current player
       "Oczekuje na rozliczenie",
     ),
   ).toBeInTheDocument();
-  for (const number of [3, 4, 5, 6, 7, 9]) {
+  expect(screen.getByText(/Za odwołany mecz nie przyznajemy punktów/)).toBeInTheDocument();
+  for (const number of [3, 4, 6, 7, 9]) {
     const hidden = screen.getByRole("article", { name: `Gospodarze ${number} — Goście ${number}` });
     expect(within(hidden).getByText("Typy dostępne po rozpoczęciu meczu")).toBeInTheDocument();
     expect(within(hidden).queryByText("Brak typu")).not.toBeInTheDocument();
@@ -369,6 +373,64 @@ it("opens a linked duel round and compares two players using that round's data",
   ).not.toBeInTheDocument();
 });
 
+it("keeps the compared players when a signed-in player changes the round", async () => {
+  const thirdId = "70000000-0000-4000-8000-000000000003";
+  const response = structuredClone(predictions);
+  response.players.push({
+    id: thirdId,
+    displayName: "Celina",
+    isCurrentPlayer: false,
+    predictions: [{ matchId: matchId(1), homeGoals: 1, awayGoals: 0, points: 9 }],
+  });
+  installFetch(async (path) =>
+    Response.json({
+      ...response,
+      roundId: path === endpoint(previousRoundId) ? previousRoundId : roundId,
+    }),
+  );
+  render(<PlayersPredictionsPage seasonCode={seasonCode} page={AppPage.PlayerDuel} />);
+
+  chooseOption(await screen.findByRole("combobox", { name: "Drugi gracz" }), "Celina");
+  chooseOption(screen.getByRole("combobox", { name: "Wybierz rundę" }), /Runda 2/);
+  expect(await screen.findByRole("combobox", { name: "Drugi gracz" })).toHaveValue(thirdId);
+  expect(screen.getByRole("combobox", { name: "Pierwszy gracz" })).toHaveValue(playerId);
+});
+
+it("remembers a group across rounds and remounts without putting names in storage", async () => {
+  const group = [
+    ...predictions.players,
+    {
+      ...predictions.players[1],
+      id: matchId(100),
+      displayName: "Celina",
+    },
+  ];
+  installFetch(async (path) => {
+    const previous = path === endpoint(previousRoundId);
+    return Response.json({
+      ...predictions,
+      players: previous
+        ? group.map((player) => ({
+            ...player,
+            predictions: [{ ...player.predictions[0], matchId: matchId(10) }],
+          }))
+        : group,
+      roundId: previous ? previousRoundId : roundId,
+    });
+  });
+  const duel = <PlayersPredictionsPage seasonCode={seasonCode} page={AppPage.PlayerDuel} />;
+  const view = render(duel);
+  chooseOption(await screen.findByRole("combobox", { name: "Dodaj gracza" }), "Celina");
+  chooseOption(screen.getByRole("combobox", { name: "Wybierz rundę" }), /Runda 2/);
+  await screen.findByRole("heading", { name: /Gospodarze 10.*Goście 10/ });
+  const groupList = () => screen.findByRole("list", { name: "Wybrani gracze" });
+  expect(await groupList()).toHaveTextContent("Celina");
+  view.unmount();
+  render(duel);
+  expect(await groupList()).toHaveTextContent("Celina");
+  expect(JSON.stringify(sessionStorage)).not.toContain("Celina");
+});
+
 it("compares four distinct players, shows tied leaders and returns to a duel after removing players", async () => {
   const thirdId = "70000000-0000-4000-8000-000000000003";
   const fourthId = "70000000-0000-4000-8000-000000000004";
@@ -420,6 +482,29 @@ it("compares four distinct players, shows tied leaders and returns to a duel aft
   expect(screen.getByRole("heading", { name: "Wynik pojedynku" })).toBeVisible();
   expect(screen.queryByRole("button", { name: /Usuń z porównania/ })).not.toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("reveals picks during a match without a manual refresh", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(new Date("2030-01-11T20:00:00Z"));
+  const beforeKickoff = {
+    ...predictions,
+    players: predictions.players.map((player) => ({ ...player, predictions: [] })),
+  };
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(beforeKickoff))
+    .mockResolvedValueOnce(Response.json(predictions));
+  installFetch(read);
+  await act(async () => {
+    render(<PlayersPredictionsPage seasonCode={seasonCode} />);
+  });
+  const player = () => screen.getByRole("button", { name: /Żółw z trybun/ });
+  expect(player()).toHaveTextContent("Ujawnione typy: 0");
+
+  await act(async () => vi.advanceTimersByTimeAsync(matchdayRefreshIntervalMs));
+  expect(player()).toHaveTextContent("Ujawnione typy: 2");
+  expect(read).toHaveBeenCalledTimes(2);
 });
 
 it("clears displayed picks when the server denies a refresh", async () => {

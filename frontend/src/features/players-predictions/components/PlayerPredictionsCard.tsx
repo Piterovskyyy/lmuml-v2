@@ -16,7 +16,10 @@ import {
   statusLabel,
 } from "@/features/matches/model/match-presentation";
 import type { PlayersPredictions, SharedPrediction } from "../api/players-predictions";
-import { canRevealPrediction } from "@/features/predictions/model/prediction-availability";
+import {
+  canRevealPrediction,
+  isExcludedFromScoring,
+} from "@/features/predictions/model/prediction-availability";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 
 const pointsFormat = new Intl.NumberFormat("pl-PL");
@@ -83,13 +86,21 @@ function SharedPredictionMatch({
           </dd>
         </div>
       </dl>
-      {!prediction && (
+      {isExcludedFromScoring(match) ? (
+        <p className="shared-match-note">
+          {match.status.state === MatchState.Awarded
+            ? predictionCopy.awarded
+            : predictionCopy.cancelled}
+        </p>
+      ) : !prediction ? (
         <p className="shared-match-note">
           {revealed ? predictionCopy.noPick : "Typy dostępne po rozpoczęciu meczu"}
         </p>
-      )}
-      {prediction && prediction.points === null && provisionalPoints === undefined && (
-        <p className="shared-match-note">Oczekuje na rozliczenie</p>
+      ) : (
+        prediction.points === null &&
+        provisionalPoints === undefined && (
+          <p className="shared-match-note">Oczekuje na rozliczenie</p>
+        )
       )}
     </article>
   );

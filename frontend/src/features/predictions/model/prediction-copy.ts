@@ -10,6 +10,7 @@ export const predictionCopy = {
   postponedDraft: "Nie zapisano zmian. Szkic wróci po ponownym otwarciu typowania.",
   cancelled: "Za odwołany mecz nie przyznajemy punktów.",
   cancelledDraft: "Nie zapisano zmian. Za odwołany mecz nie przyznajemy punktów.",
+  awarded: "Walkower pomijamy w punktacji i statystykach typów.",
   lockedDraft: "Mecz został zamknięty przed zapisaniem zmian.",
   matchDetails: "Szczegóły meczu",
   noPick: "Brak typu",

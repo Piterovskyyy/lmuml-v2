@@ -53,13 +53,14 @@ it("compares only revealed round picks for the selected players", () => {
   const matches = [
     fixture("future", MatchState.Scheduled, "2030-01-10T20:01:00Z"),
     fixture("postponed", MatchState.Postponed),
+    fixture("walkover", MatchState.Awarded),
     fixture("without-picks"),
     fixture("revealed", MatchState.Scheduled, serverNow),
   ];
   const result = duel(
     matches,
     [pick("future", 9), pick("postponed", 9), pick("outside-round", 9), pick("revealed", null)],
-    [pick("revealed", null)],
+    [pick("revealed", null), pick("walkover", null)],
   );
 
   expect(result.rows.map(({ match }) => match.id)).toEqual(["revealed"]);

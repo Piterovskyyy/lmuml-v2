@@ -5,7 +5,9 @@ import { Input } from "@/components/ui/input";
 import { FieldSelect } from "@/components/ui/field-select";
 import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
+import { PORTFOLIO_SEASON_CODE } from "@/features/matches/model/season-selection";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
+import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { commonCopy } from "@/lib/common-copy";
 import { normalizedSearch } from "@/lib/normalize-search";
@@ -23,6 +25,7 @@ import { PlayersPredictionsReadStatus, usePlayersPredictions } from "./api/use-p
 import { MatchPredictionDistributions } from "./components/MatchPredictionDistributions";
 import { ModelComparison } from "./components/ModelComparison";
 import { PlayerDuel } from "./components/PlayerDuel";
+import { useDuelSelection } from "./model/use-duel-selection";
 import { PlayerPredictionsCard } from "./components/PlayerPredictionsCard";
 import "./players-predictions.css";
 
@@ -71,6 +74,20 @@ export function PlayersPredictionsPage({
   const data = current?.data;
   const loading = current?.status === PlayersPredictionsReadStatus.Loading;
   const isDuel = page === AppPage.PlayerDuel;
+  const previousRound =
+    isDuel &&
+    round &&
+    data &&
+    data.players.filter((player) => player.predictions.length > 0).length < 2
+      ? rounds.find(
+          (candidate) =>
+            candidate.number < round.number &&
+            candidate.matches.some(
+              (match) => match.kickoffAt && Date.parse(match.kickoffAt) <= Date.now(),
+            ),
+        )
+      : undefined;
+  const duel = useDuelSelection(seasonCode, isDuel ? data : undefined);
   const Icon = isDuel ? Swords : UsersRound;
 
   function refresh() {
@@ -164,6 +181,12 @@ export function PlayersPredictionsPage({
               <RefreshCw aria-hidden="true" size={17} /> {commonCopy.refresh}
             </Button>
           </div>
+          <IncompleteRoundsNotice rounds={[round]} />
+          {isDuel && !!round.unavailableMatchCount && (
+            <p className="shared-predictions-message">
+              Wynik pojedynku obejmuje tylko dostępne mecze.
+            </p>
+          )}
           {(!current || (loading && !data)) && (
             <p className="shared-predictions-message" role="status">
               Wczytuję typy graczy…
@@ -194,7 +217,21 @@ export function PlayersPredictionsPage({
               </Button>
             </div>
           )}
-          {data && isDuel && <PlayerDuel key={round.id} matches={round.matches} data={data} />}
+          {previousRound && (
+            <Button asChild variant="outline">
+              <a href={roundHash(AppPage.PlayerDuel, previousRound.id)}>
+                Sprawdź poprzednią rundę · {previousRound.name}
+              </a>
+            </Button>
+          )}
+          {data && isDuel && (
+            <PlayerDuel
+              matches={round.matches}
+              data={data}
+              playerIds={duel.playerIds}
+              onPlayersChange={duel.choose}
+            />
+          )}
           {data && !isDuel && (
             <div
               className="players-predictions-views"
@@ -225,7 +262,7 @@ export function PlayersPredictionsPage({
               matches={round.matches}
               data={data}
               forecasts={round.modelForecasts ?? []}
-              demo={seasonCode === "demo-2026"}
+              demo={seasonCode === "demo-2026" || seasonCode === PORTFOLIO_SEASON_CODE}
               ownComparison={ownComparison}
             />
           )}
