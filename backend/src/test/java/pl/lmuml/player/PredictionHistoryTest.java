@@ -56,7 +56,7 @@ class PredictionHistoryTest {
     }
 
     private void add(int round, UUID match, int time, UUID player, int home) {
-        history.add(round, match, Instant.ofEpochSecond(time), player, player.toString(), home, 1,
+        history.add(round, match, Instant.ofEpochSecond(time), player, player.toString(), home, 1, 2, 1,
                 PredictionScoring.settle(home, 1, "FT", 2, 1).orElseThrow());
     }
 }
