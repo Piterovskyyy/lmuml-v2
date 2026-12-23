@@ -50,9 +50,7 @@ final class PublishedPredictionMatches {
             ), revealed_matches AS (
                 SELECT m.*
                 FROM round_matches m CROSS JOIN checked_at
-                WHERE m.kickoff_at <= checked_at.server_now
-                  AND m.provider_status IN ('NS', '1H', '2H', 'ET', 'P', 'LIVE', 'HT', 'BT', 'SUSP', 'INT',
-                                            'FT', 'AET', 'PEN', 'ABD', 'AWD', 'WO')
+                WHERE lmuml.predictions_visible(m.kickoff_at, m.provider_status, checked_at.server_now)
             )
             """;
 

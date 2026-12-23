@@ -74,10 +74,10 @@ final class AdminRoundsController {
         var status = switch (error.failure) {
             case INVALID -> HttpStatus.BAD_REQUEST;
             case MISSING -> HttpStatus.NOT_FOUND;
-            case CONFLICT, STALE_DRAFT -> HttpStatus.CONFLICT;
+            case CONFLICT, STALE_DRAFT, MATCH_STARTED -> HttpStatus.CONFLICT;
         };
         var problem = ProblemDetail.forStatusAndDetail(status, error.getMessage());
-        if (error.failure == RoundBuilder.Failure.STALE_DRAFT) problem.setProperty("code", error.failure.name());
+        if (status == HttpStatus.CONFLICT) problem.setProperty("code", error.failure.name());
         return problem;
     }
 

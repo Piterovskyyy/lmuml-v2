@@ -36,7 +36,9 @@ Administrator zapisuje całe bloki jako szkic, a publikację zatwierdza osobno. 
 
 Pierwsza publikacja porównuje zapisane identyfikatory z bieżącym składem wybranych bloków. Przy rozbieżności administrator odświeża widok, usuwa szkic i wybiera bieżące bloki ponownie. Import meczów i publikacja używają tej samej blokady transakcyjnej dla sezonu, więc sprawdzenie i zatwierdzenie dotyczą jednego składu.
 
-Jeśli finał jeszcze czeka na parę, administrator może zarezerwować jego blok przy półfinałach. Po pojawieniu się spotkania potwierdza jego dopięcie. Tę operację można wykonać także po publikacji i dotyczy ona tylko zarezerwowanego finału.
+Przy pierwszej publikacji PostgreSQL wyznacza jeden czas dla całej rundy. Jeśli upłynął termin choć jednego meczu lub dostawca zgłosił jego rozpoczęcie, cała runda pozostaje szkicem. Administrator dostaje odpowiedź HTTP 409 z kodem `MATCH_STARTED`. Powtórzenie udanej publikacji zwraca wcześniej opublikowaną rundę.
+
+Jeśli finał jeszcze czeka na parę, administrator może zarezerwować jego blok przy półfinałach. Po pojawieniu się spotkania potwierdza jego dopięcie. Po publikacji można dodać tylko zarezerwowany finał i tylko przed jego rozpoczęciem.
 
 Panel działa pod `/admin/`. Spring Security kontroluje rolę `ADMIN` dla odczytu i zmian w `/api/admin/`, utrzymuje sesję w ciasteczku i sprawdza token CSRF dla operacji zmieniających stan. Konto administracyjne jest konfigurowane skrótem hasła i służy temu panelowi. Mechanizm kont graczy pozostaje osobnym etapem. [Ochrona CSRF w Spring Security](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html)
 

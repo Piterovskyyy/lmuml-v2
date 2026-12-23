@@ -93,7 +93,11 @@ final class FixtureGroups {
             if (championsLeague && stage != null) {
                 groups.addAll(split(stage, matches, assigned));
             } else if (!championsLeague || LEAGUE_ROUND.matcher(round).matches()) {
-                groups.add(group("round:" + round, round, matches));
+                var key = "round:" + round;
+                // Keep published assignments stable when the provider relabels a single fixture.
+                var eligible = matches.stream()
+                        .filter(fixture -> key.equals(assigned.getOrDefault(fixture.match().id(), key))).toList();
+                if (!eligible.isEmpty()) groups.add(group(key, round, eligible));
             }
         });
         return groups;
@@ -101,6 +105,11 @@ final class FixtureGroups {
 
     private static List<Fixture> finalFixtures(List<Fixture> fixtures) {
         return fixtures.stream().filter(fixture -> FINAL_ROUND.equals(fixture.tournamentRound())).toList();
+    }
+
+    static boolean finalOmitted(List<Fixture> fixtures) {
+        var finals = finalFixtures(fixtures);
+        return finals.size() == 1 && Set.of("CANC", "WO", "AWD").contains(finals.getFirst().providerStatus());
     }
 
     static Match confirmedFinal(List<Fixture> fixtures) {
@@ -205,6 +214,14 @@ final class FixtureGroups {
 
         boolean confirmed() {
             return match.kickoffAt() != null && CONFIRMED.contains(providerStatus);
+        }
+
+        boolean startedBy(Instant now) {
+            return (match.kickoffAt() != null && !match.kickoffAt().isAfter(now))
+                    || switch (providerStatus) {
+                        case "1H", "2H", "ET", "P", "LIVE", "HT", "BT", "SUSP", "INT", "FT", "AET", "PEN", "ABD" -> true;
+                        default -> false;
+                    };
         }
     }
 

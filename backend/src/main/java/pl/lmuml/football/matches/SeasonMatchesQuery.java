@@ -38,7 +38,7 @@ final class SeasonMatchesQuery {
                 c.logo_url AS competition_logo_url""";
 
     private static final String MATCH_COLUMNS = """
-            m.id AS match_id, m.api_round, m.kickoff_at, m.provider_status,
+            m.id AS match_id, m.api_round, m.kickoff_at, m.provider_status, m.predictions_locked,
                 m.elapsed_minutes, m.extra_minutes, m.home_winner, m.away_winner,
                 m.home_goals, m.away_goals, m.halftime_home, m.halftime_away,
                 m.fulltime_home, m.fulltime_away, m.extratime_home, m.extratime_away,
@@ -76,7 +76,7 @@ final class SeasonMatchesQuery {
     private static final String SELECT_PUBLISHED_ROUNDS = """
             SELECT %s, snapshot.captured_at AS fixtures_captured_at, snapshot.fixtures_revision,
                 br.id AS round_id, br.number AS round_number, br.name AS round_name, br.published_at,
-                (g.group_key = 'final' AND rm.match_id IS NULL) AS pending_final_group, %s,
+                %s AS pending_final_group, %s,
                 home_form.recent_form AS home_form, away_form.recent_form AS away_form,
                 CAST(home_recent.items AS text) AS home_recent_matches,
                 CAST(away_recent.items AS text) AS away_recent_matches,
@@ -110,7 +110,7 @@ final class SeasonMatchesQuery {
             ) availability ON absences.match_id IS NOT NULL
             WHERE s.code = :seasonCode
             ORDER BY br.number DESC, m.kickoff_at ASC NULLS LAST, m.id ASC
-            """.formatted(SEASON_COLUMNS, MATCH_COLUMNS, TEAM_JOINS,
+            """.formatted(SEASON_COLUMNS, pl.lmuml.bettingrounds.FinalReservation.PENDING, MATCH_COLUMNS, TEAM_JOINS,
                     MatchPreviewQuery.CONTEXT_JOINS.formatted(UPCOMING_PREVIEW), RECENT_MATCHES_JOINS);
 
     private static final String SELECT_STANDINGS = """
@@ -311,7 +311,8 @@ final class SeasonMatchesQuery {
                 new Scores(score(row, "home_goals", "away_goals"), score(row, "halftime_home", "halftime_away"),
                         score(row, "fulltime_home", "fulltime_away"), score(row, "extratime_home", "extratime_away"),
                         score(row, "penalty_home", "penalty_away")),
-                row.getObject("home_winner", Boolean.class), row.getObject("away_winner", Boolean.class));
+                row.getObject("home_winner", Boolean.class), row.getObject("away_winner", Boolean.class),
+                row.getBoolean("predictions_locked"));
     }
 
     private Score score(ResultSet row, String homeColumn, String awayColumn) throws SQLException {

@@ -14,7 +14,9 @@ import javax.sql.DataSource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import pl.lmuml.football.seasons.SeasonFixturesLock;
 import pl.lmuml.player.PlayerPredictionsStore.ScoredPrediction;
 
 @Repository
@@ -52,7 +54,9 @@ class PlayersPredictionsQuery {
         jdbc = JdbcClient.create(source);
     }
 
+    @Transactional(readOnly = true)
     Optional<ReadResult> find(UUID roundId, UUID currentPlayerId) {
+        SeasonFixturesLock.shareForRound(jdbc, roundId);
         return jdbc.sql(SELECT_PLAYERS_PREDICTIONS)
                 .param("roundId", roundId)
                 .param("signedIn", currentPlayerId != null)

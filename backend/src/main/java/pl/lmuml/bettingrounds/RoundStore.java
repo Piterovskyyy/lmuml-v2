@@ -190,12 +190,17 @@ class RoundStore {
                 .update();
     }
 
-    RoundRow publish(RoundRow round) {
+    OffsetDateTime publicationTime() {
+        return jdbc.sql("SELECT clock_timestamp()").query(OffsetDateTime.class).single();
+    }
+
+    RoundRow publish(RoundRow round, OffsetDateTime publishedAt) {
         return jdbc.sql("""
-                UPDATE lmuml.betting_rounds SET published_at = CURRENT_TIMESTAMP WHERE id = :id
+                UPDATE lmuml.betting_rounds SET published_at = :publishedAt WHERE id = :id
                 RETURNING id, season_id, number, name, published_at
                 """)
                 .param("id", round.id())
+                .param("publishedAt", publishedAt)
                 .query(RoundStore::roundRow)
                 .single();
     }

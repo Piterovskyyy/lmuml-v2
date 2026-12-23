@@ -86,8 +86,8 @@ class SeasonMatchesCacheIT {
         for (var read : simultaneousReads) assertThat(readBody(read.join())).isEqualTo(initial);
         assertThat(redis("INFO", "commandstats")).contains("cmdstat_set:calls=1,");
         assertThat(initial.path("standings").isNull()).isTrue();
-        String initialKey = redis("KEYS", "lmuml:season-matches:v2:*");
-        assertThat(initialKey).startsWith("lmuml:season-matches:v2:10000000-0000-0000-0000-000000000001:0:");
+        String initialKey = redis("KEYS", "lmuml:season-matches:v3:*");
+        assertThat(initialKey).startsWith("lmuml:season-matches:v3:10000000-0000-0000-0000-000000000001:0:");
         assertThat(Long.parseLong(redis("TTL", initialKey))).isBetween(1L, 30L);
 
         var cacheHit = initial.deepCopy();
@@ -132,7 +132,7 @@ class SeasonMatchesCacheIT {
         assertThat(delayed.path("fixturesCapturedAt")).isEqualTo(fresh.path("fixturesCapturedAt"));
         assertThat(delayed.path("fixturesRevision").asLong()).isOne();
         assertThat(delayed.path("matches").get(0).path("scores").path("regulationTime").path("home").asInt()).isEqualTo(3);
-        assertThat(redis("KEYS", "lmuml:season-matches:v2:*:1:*")).isNotBlank();
+        assertThat(redis("KEYS", "lmuml:season-matches:v3:*:1:*")).isNotBlank();
         REDIS.stop();
         assertThat(catalogue()).isEqualTo(delayed);
     }
