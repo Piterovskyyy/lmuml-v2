@@ -1,10 +1,11 @@
+import { formatMatchCount } from "@/features/matches/model/match-presentation";
 import { useState } from "react";
 import { m } from "motion/react";
 import { CalendarDays, Check, FlaskConical, LockKeyhole, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MatchState } from "@/features/matches/model/match-status";
 import { DemoScenario, demoRounds, type DemoMatch, type DemoRound } from "../model/demo-round";
-import { formatPredictionMatchCount, predictionCopy } from "../model/prediction-copy";
+import { predictionCopy } from "../model/prediction-copy";
 import {
   draftChanged,
   draftFromScore,
@@ -136,7 +137,7 @@ export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
         <div className="round-heading-label">
           <span>Runda</span>
           <strong>{round.number}</strong>
-          <span>{formatPredictionMatchCount(round.matches.length)} · Wynik po 90 min</span>
+          <span>{formatMatchCount(round.matches.length)} · Wynik po 90 min</span>
         </div>
       </m.div>
       <div className="predictions-layout">

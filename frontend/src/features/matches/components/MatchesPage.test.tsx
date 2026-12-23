@@ -507,6 +507,31 @@ it("shows coach tenures and expands career trophies from the same club profile",
 });
 
 describe("MatchBrowser", () => {
+  it("shows nearby Warsaw dates before distant fixtures, even before pagination", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-10-24T22:30:00Z"));
+      render(
+        <MatchBrowser
+          data={season([
+            ...Array.from({ length: 30 }, (_, n) =>
+              fixture(n + 10, { kickoffAt: "2027-01-11T19:00:00Z" }),
+            ),
+            fixture(2, { kickoffAt: "2026-10-24T18:00:00Z" }),
+            fixture(1, { kickoffAt: "2026-10-25T18:00:00Z" }),
+            fixture(3, { kickoffAt: null }),
+          ])}
+        />,
+      );
+      const rows = screen.getAllByRole("article");
+      expect(rows[0]).toHaveAccessibleName("FC Północ 1 — Goście 1");
+      expect(rows[1]).toHaveAccessibleName("FC Północ 2 — Goście 2");
+      expect(rows).toHaveLength(24);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("searches Polish team names and recovers from no results by clearing all filters", () => {
     render(<MatchBrowser data={season([fixture(1), matchWithState(2, MatchState.Scheduled)])} />);
     const search = screen.getByRole("searchbox", { name: "Szukaj drużyny lub rundy" });
@@ -514,6 +539,7 @@ describe("MatchBrowser", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nadchodzące" }));
     fireEvent.change(search, { target: { value: "POLNOC" } });
     expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.getByText("2 mecze po filtrowaniu")).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "FC Północ 2 — Goście 2" })).toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: "nieistniejąca drużyna" } });
