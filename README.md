@@ -2,6 +2,10 @@
 
 A full-stack football prediction app for playing through a season with friends. Submit picks by round, follow matches live, and compare your results with other players.
 
+[Run a writable demo](#run-the-demo) · [Explore the architecture](#architecture) · [Review the quality checks](#quality-checks)
+
+The local demo runs with Docker Compose and fictional data. It requires no API-Football key.
+
 ## See it in action
 
 <table>
@@ -243,6 +247,11 @@ Open the active round from Home, jump to the next missing score, and save the pi
       <td><a href="docs/demo/gallery/desktop/player-predictions.webp"><img src="docs/demo/gallery/desktop/player-predictions.webp" width="510" alt="My predictions on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/player-predictions.webp"><img src="docs/demo/gallery/mobile/player-predictions.webp" width="200" alt="My predictions on mobile"></a></td>
     </tr>
+    <tr><td colspan="2"><strong>Private prediction history</strong> · Check when you saved or changed a pick in the selected round. These examples use a fictional demo account.</td></tr>
+    <tr>
+      <td><a href="docs/demo/changes/prediction-history-desktop.webp"><img src="docs/demo/changes/prediction-history-desktop.webp" width="510" alt="Desktop history showing a score corrected from 1–0 to 3–0"></a></td>
+      <td><a href="docs/demo/changes/prediction-history-mobile.webp"><img src="docs/demo/changes/prediction-history-mobile.webp" width="200" alt="Private prediction history on a phone"></a></td>
+    </tr>
     <tr><td colspan="2"><strong>Restored draft</strong> · An unsaved score remains editable in the same round after reloading the page.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/player-draft.webp"><img src="docs/demo/gallery/desktop/player-draft.webp" width="510" alt="Restored draft on desktop"></a></td>
@@ -298,7 +307,7 @@ The prediction charts use a local replay with 60 simulated players and 10,708 se
 | --- | --- |
 | [![Score accuracy and prediction trends](docs/demo/gallery/desktop/player-stats-overview.webp)](docs/demo/gallery/desktop/player-stats-overview.webp) | [![Personal ranking history and recent form](docs/demo/gallery/desktop/player-stats-personal.webp)](docs/demo/gallery/desktop/player-stats-personal.webp) |
 
-Compare players by round or season, then explore player results, club progress and competition statistics. Regulation time plus stoppage time determines the points for each pick. [Scoring and deadlines](docs/decisions/0007-prediction-score-and-deadline.md)
+Compare players by round or season, then explore player results, club progress and competition statistics. Regulation time plus stoppage time determines the points for each pick. Once revealed, picks stay locked even if kickoff moves. Cancelled matches and walkovers are excluded from scoring and prediction statistics. [Scoring and deadlines](docs/decisions/0007-prediction-score-and-deadline.md)
 
 <details>
 <summary>Leaderboards, revealed predictions, and charts</summary>
@@ -415,7 +424,7 @@ Account forms have optional password visibility and put errors beside the affect
       <td><a href="docs/demo/gallery/desktop/account-devices.webp"><img src="docs/demo/gallery/desktop/account-devices.webp" width="510" alt="Sign out everywhere on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/account-devices.webp"><img src="docs/demo/gallery/mobile/account-devices.webp" width="200" alt="Sign out everywhere on mobile"></a></td>
     </tr>
-    <tr><td colspan="2"><strong>Signed-in profile</strong> · Account details, password changes and per-device sign-out.</td></tr>
+    <tr><td colspan="2"><strong>Signed-in profile</strong> · Account details, password changes and sign-out on this device or all devices.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/account-profile.webp"><img src="docs/demo/gallery/desktop/account-profile.webp" width="510" alt="Signed-in profile on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/account-profile.webp"><img src="docs/demo/gallery/mobile/account-profile.webp" width="200" alt="Signed-in profile on mobile"></a></td>
@@ -499,7 +508,7 @@ Manage the active season, check import health, and publish rounds from a dedicat
 
 ## Run the demo
 
-**Explore without an account.** In the [read-only portfolio demo](deploy/demo/README.md), choose **Wypróbuj typowanie** (Try predictions) on Home. Practice picks stay in the current tab until reload and never affect the ranking.
+**Explore without an account.** Start the read-only portfolio demo from the release images ([setup](deploy/demo/README.md)) and choose **Wypróbuj typowanie** (Try predictions) on Home. Practice picks stay in the current tab until reload and never affect the ranking.
 
 **Save a prediction.** To register and persist picks in PostgreSQL, start the local rehearsal with Docker Compose from the repository root.
 
@@ -508,7 +517,7 @@ docker compose -f deploy/rehearsal/compose.yaml build
 docker compose -f deploy/rehearsal/compose.yaml up --detach --wait
 ```
 
-Open [localhost:8443](https://localhost:8443). The demo has an isolated database, fictional fixtures, and a local HTTPS certificate. Register an address under `example.test`, select **Moje typy** (My predictions), and save a score. The walkthrough covers local certificate trust and an automated end-to-end check. [Deployment rehearsal](docs/operations/rehearsal.md).
+Open [localhost:8443](https://localhost:8443). The demo has an isolated database, fictional fixtures, and a local HTTPS certificate. Register an address under `example.test`, sign in, select **Moje typy** (My predictions), and save a score. The walkthrough covers local certificate trust and an automated end-to-end check. [Deployment rehearsal](docs/operations/rehearsal.md).
 
 ## Architecture
 
