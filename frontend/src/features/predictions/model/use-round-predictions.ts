@@ -46,6 +46,7 @@ type RoundEditor = {
   loadError: boolean;
   saving: boolean;
   withdrawing: string | null;
+  recovering?: boolean;
   pendingSave?: readonly SubmittedPrediction[];
   feedback?: PredictionFeedback;
 };
@@ -211,6 +212,7 @@ export function useRoundPredictions(
             feedback: previous[roundId].pendingSave
               ? checkPendingSave(previous[roundId].pendingSave, saved, matches)
               : previous[roundId].feedback,
+            recovering: false,
             pendingSave: undefined,
             outcomeCounts,
             // Only the actual read timestamp tells us which picks the server revealed.
@@ -333,7 +335,8 @@ export function useRoundPredictions(
   }
 
   function beginWrite(withdrawing: string | null = null) {
-    if (!active || !editor.clock || pendingWrites.current.has(roundId)) return false;
+    if (!active || !editor.clock || editor.recovering || pendingWrites.current.has(roundId))
+      return false;
     pendingWrites.current.add(roundId);
     if (!draftStore.beginWrite()) {
       pendingWrites.current.delete(roundId);
@@ -380,8 +383,8 @@ export function useRoundPredictions(
         saving: false,
         withdrawing: null,
         loading: true,
-        // Hide the previous score until a fresh read confirms what counted at kickoff.
-        clock: null,
+        // Preserve the clock for layout only. Keep the form inert until the server confirms the save.
+        recovering: true,
         pendingSave: recovery.kind === "check-save" ? recovery.predictions : undefined,
         feedback: recovery.kind === "check-save" ? undefined : recovery,
       },

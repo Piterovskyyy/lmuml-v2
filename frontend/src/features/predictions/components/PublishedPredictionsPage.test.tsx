@@ -293,6 +293,98 @@ it("refreshes the round during a match without a live connection", async () => {
   expect(screen.getByRole("article", { name: "Bayern po korekcie — Inter" })).toBeInTheDocument();
 });
 
+it("opens a round published between visits and keeps the draft and the chosen round", async () => {
+  const published = editableRounds();
+  const [, round] = published.rounds;
+  const nextRound = {
+    ...round,
+    id: "40000000-0000-0000-0000-000000000003",
+    number: 5,
+    name: "Runda 5",
+    matches: round.matches.splice(2),
+  };
+  let reads = 0;
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === sessionPath)
+      return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+    if (path !== apiPath) return Response.json({ predictions: [], serverNow });
+    reads++;
+    return Response.json(published);
+  });
+  const { rerender } = render(<PublishedPredictionsPage seasonCode={season.code} />);
+  const visit = (active: boolean) =>
+    rerender(<PublishedPredictionsPage seasonCode={season.code} active={active} />);
+  fireEvent.change(await screen.findByRole("textbox", { name: /^Gole: Bayern/ }), {
+    target: { value: "3" },
+  });
+
+  visit(false);
+  published.rounds.push(nextRound);
+  window.history.replaceState(null, "", `/#typy?round=${nextRound.id}`);
+  visit(true);
+  expect(screen.getByText("Wczytuję rundy…")).toBeVisible();
+  expect(screen.queryByText(/Runda z linku/)).toBeNull();
+  expect(await screen.findByRole("heading", { name: "Runda 5" })).toBeVisible();
+  expect(screen.queryByText("Wczytuję rundy…")).toBeNull();
+  expect(await screen.findByRole("textbox", { name: /^Gole: Milan/ })).toBeVisible();
+
+  const selector = screen.getByRole("combobox", { name: "Wybierz rundę" });
+  chooseOption(selector, /Runda 4/);
+  expect(await screen.findByRole("textbox", { name: /^Gole: Bayern/ })).toHaveValue("3");
+  visit(false);
+  visit(true);
+  await waitFor(() => expect(reads).toBe(3));
+  expect(await screen.findByRole("textbox", { name: /^Gole: Bayern/ })).toHaveValue("3");
+  expect(selector).toHaveValue(newerId);
+});
+
+it("calls a linked round unavailable only after a successful read", async () => {
+  let offline = false;
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === sessionPath)
+      return Response.json({ authenticated: false, player: null, csrfToken: "guest-csrf" });
+    if (offline) throw new TypeError("Offline");
+    return Response.json(publishedRounds());
+  });
+  window.history.replaceState(null, "", "/#typy?round=40000000-0000-0000-0000-000000000003");
+  const { rerender } = render(<PublishedPredictionsPage seasonCode={season.code} />);
+  expect(await screen.findByText(/Runda z linku jest niedostępna/)).toBeVisible();
+
+  offline = true;
+  rerender(<PublishedPredictionsPage seasonCode={season.code} active={false} />);
+  rerender(<PublishedPredictionsPage seasonCode={season.code} active />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się odświeżyć danych");
+  expect(screen.queryByText(/Runda z linku/)).toBeNull();
+  expect(screen.getByRole("heading", { name: "Runda 4" })).toBeVisible();
+});
+
+it("opens the linked round once the connection is back after an offline return", async () => {
+  const published = publishedRounds();
+  const [round] = published.rounds;
+  const linkedId = "40000000-0000-0000-0000-000000000003";
+  let offline = false;
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (offline) throw new TypeError("Offline");
+    if (path === sessionPath)
+      return Response.json({ authenticated: false, player: null, csrfToken: "guest-csrf" });
+    return Response.json(published);
+  });
+  const { rerender } = render(<PublishedPredictionsPage seasonCode={season.code} />);
+  expect(await screen.findByRole("heading", { name: "Runda 4" })).toBeVisible();
+
+  rerender(<PublishedPredictionsPage seasonCode={season.code} active={false} />);
+  published.rounds.push({ ...round, id: linkedId, number: 5, name: "Runda 5" });
+  window.history.replaceState(null, "", `/#typy?round=${linkedId}`);
+  offline = true;
+  rerender(<PublishedPredictionsPage seasonCode={season.code} active />);
+  expect(await screen.findByText(/Nie udało się odświeżyć danych/)).toBeVisible();
+
+  offline = false;
+  act(() => window.dispatchEvent(new Event("online")));
+  expect(await screen.findByRole("heading", { name: "Runda 5" })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
 it("keeps a postponed draft separate from the saved pick until the new kickoff is confirmed", async () => {
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   const sockets = mockWebSocket();
@@ -523,6 +615,23 @@ it("starts on all days when switching between previously loaded rounds that shar
   );
 });
 
+it("shows editable days before completed days and includes the date for future picks", async () => {
+  const rounds = editableRounds();
+  rounds.rounds[1].matches.unshift(fixture(5, "2025-04-28T19:00:00Z", "Arsenal"));
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === sessionPath)
+      return Response.json({ authenticated: true, player, csrfToken: "token" });
+    if (path === apiPath) return Response.json(rounds);
+    return Response.json({ predictions: [], serverNow });
+  });
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+  const form = within(await screen.findByRole("form", { name: "Typy w kolejce" }));
+  const cards = form.getAllByRole("article");
+  expect(cards[0]).toHaveAccessibleName(/Bayern/);
+  expect(cards.at(-1)).toHaveAccessibleName(/Arsenal/);
+  expect(form.getAllByText(/Możesz zmienić typ do 30 kwietnia/).length).toBeGreaterThan(0);
+});
+
 it("moves to the next missing score across match days and focuses its first empty field", async () => {
   const rounds = editableRounds();
   vi.stubGlobal(
@@ -597,7 +706,15 @@ it("shows the round's revealed outcome counts without fetching data for each car
     }
     if (path === predictionsPath) {
       return Response.json({
-        predictions: [],
+        predictions: [
+          {
+            matchId: bayern.id,
+            homeGoals: 2,
+            awayGoals: 0,
+            points: null,
+            revision: originalRevision,
+          },
+        ],
         outcomeCounts: [bayern, barcelona, milan].map(({ id }) => ({
           matchId: id,
           home: 2,
@@ -613,7 +730,9 @@ it("shows the round's revealed outcome counts without fetching data for each car
   render(<PublishedPredictionsPage seasonCode={season.code} />);
 
   const chart = await screen.findByRole("region", { name: "Jak typowali gracze" });
-  expect(within(chart).getByText("4 typy łącznie")).toBeInTheDocument();
+  expect(within(chart).getByText(/^4 typy łącznie/)).not.toBeVisible();
+  fireEvent.click(within(chart).getByText("Jak Ty: 50%"));
+  expect(within(chart).getByText(/^4 typy łącznie/)).toBeVisible();
   expect(within(chart).getByText("50%")).toBeInTheDocument();
   expect(within(chart).getAllByText("25%")).toHaveLength(2);
   for (const match of ["Barcelona — Inter", "Milan — Inter"]) {
@@ -663,6 +782,8 @@ it("shows next-goal scenarios for a live pick with a matching score snapshot", a
   const preview = await screen.findByText("Co da następny gol?");
   const card = within(screen.getByRole("article", { name: "Bayern — Inter" }));
   expect(card.getByText("10 pkt na żywo")).toBeVisible();
+  expect(card.getByText("Twój typ").nextElementSibling).toHaveTextContent("2 : 1");
+  expect(card.queryByRole("textbox")).not.toBeInTheDocument();
   expect(preview).toBe(card.getByText("Co da następny gol?"));
   fireEvent.click(preview);
 
@@ -934,6 +1055,8 @@ it("overwrites ready changes in one request and preserves a newer draft and the 
   expect(locked.getByText("1 : 0")).toBeInTheDocument();
   expect(locked.getByText(/Za odwołany mecz nie przyznajemy punktów/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Zapisz typy" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Do potwierdzenia: 1" }));
+  expect(screen.getByRole("button", { name: "Potwierdź swój szkic" })).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "Potwierdź swój szkic" }));
   expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toBeEnabled();
 });

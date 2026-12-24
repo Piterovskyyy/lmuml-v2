@@ -318,6 +318,37 @@ it("advances the closest round at kickoff and preserves unsaved picks in the ope
   }
 });
 
+it("keeps the open match details at kickoff in the missing filter until they are closed", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-01T10:00:00Z"));
+  serveQuickPicks();
+  try {
+    await act(async () => render(<QuickPicksWithSession />));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Uzupełnij typy · zostało 1" }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Do uzupełnienia (1)" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Szczegóły meczu: Barcelona — Milan" }));
+    });
+    const dialog = screen.getByRole("dialog", { name: "Barcelona — Milan" });
+
+    await act(async () => vi.advanceTimersByTimeAsync(49 * 60 * 60_000));
+    expect(screen.getByText("Do uzupełnienia (0)")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBe(dialog);
+
+    await act(async () => {
+      fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Barcelona — Milan" })).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("points to an unsaved correction after collapsing a round with every pick saved", async () => {
   serveQuickPicks();
   try {

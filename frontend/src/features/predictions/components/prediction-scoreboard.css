@@ -1,0 +1,88 @@
+.prediction-scoreboard {
+  margin-bottom: 0.875rem;
+  display: grid;
+  gap: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.prediction-scoreboard-teams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5rem, 26%) minmax(0, 1fr);
+  gap: 0.4rem;
+  align-items: center;
+}
+.prediction-scoreboard-team,
+.prediction-scoreboard-result {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  font-weight: 650;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.prediction-scoreboard-result span,
+.prediction-scoreboard-pick dt {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.prediction-scoreboard-result strong {
+  font-size: clamp(1.5rem, 6vw, 2.25rem);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.prediction-scoreboard-pick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding-block: 0.55rem;
+}
+.prediction-scoreboard-pick div {
+  padding-inline: 0.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 0.6rem;
+}
+.prediction-scoreboard-pick div + div {
+  border-left: 1px solid var(--border);
+}
+.prediction-scoreboard-pick dd {
+  font-weight: 650;
+}
+@media (max-width: 35rem) {
+  .prediction-scoreboard-pick div {
+    flex-direction: column;
+  }
+  .prediction-scoreboard-team {
+    font-size: 0.875rem;
+  }
+}
+
+.prediction-scoreboard-pick [data-provisional] {
+  color: var(--foreground);
+  border-bottom: 1px dashed var(--muted-foreground);
+}
+.prediction-card-footer.prediction-scoreboard-footer {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block: 0.5rem;
+}
+.prediction-scoreboard-footer .prediction-results > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
+}
+.prediction-scoreboard-footer .prediction-results dt {
+  font-size: 0.8125rem;
+}
+.prediction-scoreboard-footer .prediction-results dd {
+  font-size: 0.9375rem;
+}
+.prediction-scoreboard-footer .prediction-card-details {
+  padding-inline: 0.25rem;
+}

@@ -6,7 +6,7 @@ import {
 } from "@/components/football/PredictionOutcomeBar";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Input } from "@/components/ui/input";
-import { formatKickoffTime } from "@/features/matches/model/match-presentation";
+import { formatKickoffTime, predictionDeadline } from "@/features/matches/model/match-presentation";
 import { cn } from "@/lib/utils";
 import type { NextGoalScenario } from "../api/prediction-contract";
 import type { MatchPreviewSummary } from "../api/published-rounds";
@@ -21,10 +21,9 @@ import {
   type PredictionEntry,
   type PredictionScore,
 } from "../model/prediction-score";
+import { PredictionScoreboard, type ScoreboardMatch } from "./PredictionScoreboard";
 import { PredictionTeamContext } from "./PredictionTeamContext";
 import { NextGoalPreview } from "./NextGoalPreview";
-
-type CardTeam = { name: string; logoUrl: string | null };
 
 const pointsFormat = new Intl.NumberFormat("pl-PL");
 
@@ -61,15 +60,13 @@ function selectScoreOnEntry(input: HTMLInputElement | null) {
   };
 }
 
-type PredictionCardMatch = {
+type PredictionCardMatch = ScoreboardMatch & {
+  started?: boolean;
   id: string;
-  homeTeam: CardTeam;
-  awayTeam: CardTeam;
   kickoffAt: string | null;
   context: readonly string[];
   statusLabel: string;
-  score: PredictionScore | null;
-  scoreLabel: string;
+  correction?: string;
   halfTimeScore: PredictionScore | null;
 };
 
@@ -80,6 +77,7 @@ export function PredictionCard({
   outcomeCounts,
   previewSummary,
   onChange,
+  now,
   savedLabel = "Typ zapisany",
   points,
   provisionalPoints,
@@ -94,6 +92,7 @@ export function PredictionCard({
   outcomeCounts?: PredictionOutcomeCounts;
   previewSummary?: MatchPreviewSummary;
   onChange: (draft: PredictionDraft) => void;
+  now?: number;
   savedLabel?: string;
   points?: number | null;
   provisionalPoints?: number;
@@ -116,6 +115,21 @@ export function PredictionCard({
   const time = formatKickoffTime(match.kickoffAt);
   const label = `${match.homeTeam.name} — ${match.awayTeam.name}`;
   const hintId = `${match.id}-hint`;
+  const scoreboard = !editable && match.started;
+  const awardedPoints =
+    provisionalPoints !== undefined ? (
+      <span className="prediction-points" data-provisional="true">
+        {pointsFormat.format(provisionalPoints)} pkt na żywo
+      </span>
+    ) : points !== undefined ? (
+      <span
+        className="prediction-points"
+        data-pending={points === null}
+        data-negative={points !== null && points < 0}
+      >
+        {points === null ? "Oczekuje na punkty" : pointsFormat.format(points) + " pkt"}
+      </span>
+    ) : null;
   const preview = editable ? previewSummary : undefined;
 
   function change(side: keyof PredictionDraft, value: string) {
@@ -140,79 +154,67 @@ export function PredictionCard({
             <span>{match.statusLabel}</span>
           </div>
         </div>
-        <div className="prediction-matchup">
-          <div className="prediction-team prediction-home">
-            <div className="prediction-team-label">
-              <span>{match.homeTeam.name}</span>
-              {preview && (
-                <PredictionTeamContext name={match.homeTeam.name} summary={preview.home} />
-              )}
-            </div>
-            <TeamCrest name={match.homeTeam.name} logoUrl={match.homeTeam.logoUrl} />
-          </div>
-          <div className="prediction-score">
-            <span className="prediction-score-label">Twój typ</span>
-            {editable ? (
-              <div className="prediction-inputs">
-                <Input
-                  id={`${match.id}-home`}
-                  aria-label={`Gole: ${match.homeTeam.name}, mecz ${label}`}
-                  aria-describedby={incomplete || rejection ? hintId : undefined}
-                  inputMode="numeric"
-                  pattern={PREDICTION_GOAL_PATTERN}
-                  maxLength={PREDICTION_GOAL_DIGITS}
-                  autoComplete="off"
-                  placeholder="–"
-                  value={entry.draft.home}
-                  ref={selectScoreOnEntry}
-                  onChange={(event) => change("home", event.target.value)}
-                />
-                <span aria-hidden="true">:</span>
-                <Input
-                  aria-label={`Gole: ${match.awayTeam.name}, mecz ${label}`}
-                  aria-describedby={incomplete || rejection ? hintId : undefined}
-                  inputMode="numeric"
-                  pattern={PREDICTION_GOAL_PATTERN}
-                  maxLength={PREDICTION_GOAL_DIGITS}
-                  autoComplete="off"
-                  placeholder="–"
-                  value={entry.draft.away}
-                  ref={selectScoreOnEntry}
-                  onChange={(event) => change("away", event.target.value)}
-                />
+        {scoreboard ? (
+          <PredictionScoreboard match={match} saved={entry.saved} points={awardedPoints} />
+        ) : (
+          <div className="prediction-matchup">
+            <div className="prediction-team prediction-home">
+              <div className="prediction-team-label">
+                <span>{match.homeTeam.name}</span>
+                {preview && (
+                  <PredictionTeamContext name={match.homeTeam.name} summary={preview.home} />
+                )}
               </div>
-            ) : (
-              <strong className="prediction-readonly">
-                {entry.saved ? `${entry.saved.home} : ${entry.saved.away}` : "– : –"}
-              </strong>
-            )}
-            {provisionalPoints !== undefined && (
-              <span className="prediction-points" data-pending="true">
-                {pointsFormat.format(provisionalPoints)} pkt na żywo
-              </span>
-            )}
-            {provisionalPoints === undefined && points !== undefined && (
-              <span
-                className="prediction-points"
-                data-pending={points === null}
-                data-negative={points !== null && points < 0}
-              >
-                {points === null ? "Oczekuje na punkty" : `${pointsFormat.format(points)} pkt`}
-              </span>
-            )}
-          </div>
-          <div className="prediction-team prediction-away">
-            <TeamCrest name={match.awayTeam.name} logoUrl={match.awayTeam.logoUrl} />
-            <div className="prediction-team-label">
-              <span>{match.awayTeam.name}</span>
-              {preview && (
-                <PredictionTeamContext name={match.awayTeam.name} summary={preview.away} />
+              <TeamCrest name={match.homeTeam.name} logoUrl={match.homeTeam.logoUrl} />
+            </div>
+            <div className="prediction-score">
+              <span className="prediction-score-label">Twój typ</span>
+              {editable ? (
+                <div className="prediction-inputs">
+                  <Input
+                    id={`${match.id}-home`}
+                    aria-label={`Gole: ${match.homeTeam.name}, mecz ${label}`}
+                    aria-describedby={incomplete || rejection ? hintId : undefined}
+                    inputMode="numeric"
+                    pattern={PREDICTION_GOAL_PATTERN}
+                    maxLength={PREDICTION_GOAL_DIGITS}
+                    autoComplete="off"
+                    placeholder="–"
+                    value={entry.draft.home}
+                    ref={selectScoreOnEntry}
+                    onChange={(event) => change("home", event.target.value)}
+                  />
+                  <span aria-hidden="true">:</span>
+                  <Input
+                    aria-label={`Gole: ${match.awayTeam.name}, mecz ${label}`}
+                    aria-describedby={incomplete || rejection ? hintId : undefined}
+                    inputMode="numeric"
+                    pattern={PREDICTION_GOAL_PATTERN}
+                    maxLength={PREDICTION_GOAL_DIGITS}
+                    autoComplete="off"
+                    placeholder="–"
+                    value={entry.draft.away}
+                    ref={selectScoreOnEntry}
+                    onChange={(event) => change("away", event.target.value)}
+                  />
+                </div>
+              ) : (
+                <strong className="prediction-readonly">
+                  {entry.saved ? `${entry.saved.home} : ${entry.saved.away}` : "– : –"}
+                </strong>
               )}
+              {awardedPoints}
+            </div>
+            <div className="prediction-team prediction-away">
+              <TeamCrest name={match.awayTeam.name} logoUrl={match.awayTeam.logoUrl} />
+              <div className="prediction-team-label">
+                <span>{match.awayTeam.name}</span>
+                {preview && (
+                  <PredictionTeamContext name={match.awayTeam.name} summary={preview.away} />
+                )}
+              </div>
             </div>
           </div>
-        </div>
-        {outcomeCounts && (
-          <PredictionOutcomeBar counts={outcomeCounts} label="Jak typowali gracze" />
         )}
         {nextGoal && provisionalPoints !== undefined && (
           <NextGoalPreview
@@ -222,11 +224,26 @@ export function PredictionCard({
             awayTeam={match.awayTeam.name}
           />
         )}
-        <div className="prediction-card-footer">
-          <div className="prediction-feedback">
+        {outcomeCounts && (
+          <PredictionOutcomeBar
+            counts={outcomeCounts}
+            label="Jak typowali gracze"
+            compact={scoreboard}
+            pick={entry.saved}
+          />
+        )}
+        {match.correction && <p className="text-sm">{match.correction}</p>}
+        <div className={cn("prediction-card-footer", scoreboard && "prediction-scoreboard-footer")}>
+          <div
+            className={cn(
+              "prediction-feedback",
+              scoreboard && !rejection && !closedHint && "sr-only",
+            )}
+          >
             <span
               className={cn(
                 "prediction-state",
+                scoreboard && "sr-only",
                 dirty && editable && "is-dirty",
                 entry.saved && !dirty && editable && "is-saved",
               )}
@@ -239,22 +256,26 @@ export function PredictionCard({
               </span>
             ) : editable ? (
               <span id={hintId}>
-                {incomplete ? "Uzupełnij oba pola wyniku." : `Możesz zmienić typ do ${time}.`}
+                {incomplete
+                  ? "Uzupełnij oba pola wyniku."
+                  : `Możesz zmienić typ do ${now === undefined ? time : predictionDeadline(match.kickoffAt, now)}.`}
               </span>
             ) : (
-              (closedHint || !match.score) && (
+              (closedHint || (!scoreboard && !match.score)) && (
                 <span>{closedHint ?? "Wynik jeszcze niedostępny"}</span>
               )
             )}
           </div>
-          {!editable && match.score && (
+          {!editable && match.score && (!scoreboard || match.halfTimeScore) && (
             <dl className="prediction-results">
-              <div>
-                <dt>{match.scoreLabel}</dt>
-                <dd>
-                  {match.score.home} : {match.score.away}
-                </dd>
-              </div>
+              {!scoreboard && (
+                <div>
+                  <dt>{match.scoreLabel}</dt>
+                  <dd>
+                    {match.score.home} : {match.score.away}
+                  </dd>
+                </div>
+              )}
               {match.halfTimeScore && (
                 <div>
                   <dt>Do przerwy</dt>

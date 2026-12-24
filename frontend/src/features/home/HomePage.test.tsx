@@ -163,7 +163,7 @@ it("links guests to the exact round and suppresses personal information", async 
   expect(recap.queryByText("Twoje punkty w rundzie")).not.toBeInTheDocument();
   expect(recap.getByRole("link", { name: "Zobacz ranking rundy" })).toHaveAttribute(
     "href",
-    `/?season=${seasonCode}#ranking?round=${sampleRecap.round.id}`,
+    `#ranking?round=${sampleRecap.round.id}`,
   );
 });
 
@@ -176,7 +176,7 @@ it("keeps the previous recap during a live results refresh, then updates the per
   const recap = within(await screen.findByRole("region", { name: "Podsumowanie rundy" }));
   expect(recap.getByRole("link", { name: /Najlepszy typ.*Bayern.*Inter.*10 pkt/ })).toHaveAttribute(
     "href",
-    `/?season=${seasonCode}#mecze?match=${sampleRecap.personal?.bestMatch.matchId}`,
+    `#mecze?match=${sampleRecap.personal?.bestMatch.matchId}`,
   );
   expect(recap.getByText("33 pkt")).toBeVisible();
   const defaultFetch = fetchHome.getMockImplementation();

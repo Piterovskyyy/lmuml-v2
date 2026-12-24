@@ -51,7 +51,7 @@ export function formatPredictionFeedback(feedback: PredictionFeedback): string {
       if (feedback.total === 1) {
         return feedback.matching === 1
           ? "Twój typ jest zapisany."
-          : "Tej zmiany nie ma w zapisanych typach. Sprawdź kartę meczu.";
+          : "Tej zmiany nie ma w zapisanych typach. Jeśli mecz jest otwarty, zapisz szkic ponownie.";
       }
       return `Potwierdzono ${feedback.matching} z ${feedback.total} wysłanych typów.`;
     case "saved":

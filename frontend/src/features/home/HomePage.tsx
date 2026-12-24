@@ -17,7 +17,7 @@ export function HomePage({
   reduceMotion: boolean;
 }) {
   const session = usePredictionSession(seasonCode !== null);
-  const playerId = session.state.status === "ready" ? session.player?.player.id : undefined;
+  const playerId = session.state.status === "error" ? undefined : session.player?.player.id;
   const [resultsRevision, setResultsRevision] = useState(0);
   const refreshGameOverview = useCallback(() => setResultsRevision((previous) => previous + 1), []);
 
@@ -45,15 +45,15 @@ export function HomePage({
       </div>
       {seasonCode && (
         <div className="home-content">
-          {session.state.status !== "checking" && (
-            <HomeRoundRecap
-              key={`recap-${seasonCode}`}
-              seasonCode={seasonCode}
-              playerId={playerId}
-              resultsRevision={resultsRevision}
-            />
-          )}
+          <HomeRoundRecap
+            checking={session.state.status === "checking"}
+            key={`recap-${seasonCode}`}
+            seasonCode={seasonCode}
+            playerId={playerId}
+            resultsRevision={resultsRevision}
+          />
           <HomeGameOverview
+            checking={session.state.status === "checking"}
             key={seasonCode}
             seasonCode={seasonCode}
             playerId={playerId}

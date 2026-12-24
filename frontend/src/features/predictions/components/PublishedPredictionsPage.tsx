@@ -44,7 +44,11 @@ export function PublishedPredictionsPage({
   const hash = usePlayerHash();
   const selectedId = readPlayerRouteId(hash, PLAYER_PAGES[AppPage.Predictions].href, "round");
   const roundSelectId = useId();
-  const { data, loading, failed, seasonMissing, reload } = usePublishedRounds(seasonCode);
+  const { data, loading, failed, seasonMissing, reload } = usePublishedRounds(
+    seasonCode,
+    0,
+    active,
+  );
   const rounds = useMemo(
     () => (data ? [...data.rounds].sort((a, b) => b.number - a.number) : EMPTY_PREDICTION_ROUNDS),
     [data],
@@ -102,9 +106,11 @@ export function PublishedPredictionsPage({
 
       {data && (
         <section aria-labelledby="published-current-heading">
-          {selectedId !== undefined && !selectedRound && (
+          {selectedId !== undefined && !selectedRound && !failed && (
             <p className="published-message" role="status">
-              Runda z linku jest niedostępna w tym sezonie.
+              {loading
+                ? predictionCopy.loadingRounds
+                : "Runda z linku jest niedostępna w tym sezonie."}
             </p>
           )}
           <div className="published-controls">
