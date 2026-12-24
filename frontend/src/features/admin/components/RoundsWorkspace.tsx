@@ -24,7 +24,7 @@ const conflictMessages: Record<RoundConflictCode, string> = {
   [RoundConflictCode.StaleDraft]:
     "Skład bloku zmienił się od zapisu. Odśwież dane, usuń szkic i wybierz aktualne bloki ponownie.",
   [RoundConflictCode.MatchStarted]:
-    "Mecz już się rozpoczął lub minął jego termin. Nie dodano żadnego meczu do typowania. Odśwież dane i wybierz nadchodzące spotkania.",
+    "Mecz już się rozpoczął lub minął jego termin. Nie dodano żadnego meczu do typowania. Bloku z takim meczem nie można opublikować nawet częściowo. Odśwież dane. Szkic z kilkoma blokami możesz usunąć i zapisać na nowo bez tego bloku.",
 };
 
 export function RoundsWorkspace({
@@ -48,6 +48,16 @@ export function RoundsWorkspace({
   const [busy, setBusy] = useState(false);
   const [refreshRequired, setRefreshRequired] = useState(false);
   const pendingWrite = useRef(false);
+  const notice = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if ((!message && !error) || busy) return;
+    const frame = requestAnimationFrame(() => {
+      notice.current?.focus({ preventScroll: true });
+      notice.current?.scrollIntoView?.({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [message, error, busy]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -219,12 +229,12 @@ export function RoundsWorkspace({
         </>
       )}
       {message && (
-        <p className="admin-success" role="status">
+        <p ref={notice} tabIndex={-1} className="admin-success" role="status">
           {message}
         </p>
       )}
       {error && (
-        <p className="admin-error" role="alert">
+        <p ref={notice} tabIndex={-1} className="admin-error" role="alert">
           {error}
         </p>
       )}
