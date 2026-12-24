@@ -1,4 +1,4 @@
-import { ChevronDown, Trophy } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useId } from "react";
 import type { CareerTrophy } from "../api/career-trophies";
 import "./career-trophies.css";
@@ -37,7 +37,7 @@ export function CareerTrophies({
   return (
     <section className={className} aria-labelledby={headingId}>
       <Heading id={headingId} className="career-trophy-heading">
-        <Trophy aria-hidden="true" size={16} /> Trofea w karierze
+        Trofea w karierze
       </Heading>
       <CareerTrophyList items={items.slice(0, visibleTrophyCount)} />
       {remaining.length > 0 && (

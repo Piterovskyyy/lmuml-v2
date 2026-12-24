@@ -109,15 +109,8 @@
   height: clamp(20rem, 31vw, 27rem);
   position: relative;
   min-width: 0;
-  padding: 1rem 0.85rem 0.65rem 0.5rem;
+  padding-block: 1rem 0.65rem;
   margin-block: 0.6rem 0.9rem;
-  background: linear-gradient(
-    160deg,
-    var(--surface-locked),
-    color-mix(in srgb, var(--glass-start) 30%, var(--background))
-  );
-  border-radius: 1rem;
-  border: 1px solid var(--border);
 }
 .race-plot canvas {
   touch-action: pan-y;
@@ -138,21 +131,23 @@
 }
 .race-highlights {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.6rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 2.25rem;
   margin-block: 1.3rem;
 }
 .race-highlights > div {
-  background: linear-gradient(145deg, var(--glass-start), var(--surface-tint));
-  border-radius: 0.75rem;
-  padding: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
   min-width: 0;
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--border);
 }
 .race-highlights > div > span {
-  display: block;
+  flex: none;
   color: var(--muted-foreground);
   font-size: 0.85rem;
-  margin-bottom: 0.5rem;
 }
 .race-highlights strong {
   overflow-wrap: anywhere;
@@ -177,8 +172,7 @@
 .race-scroll {
   max-height: min(65dvh, 34rem);
   overflow: auto;
-  border-radius: 0.85rem;
-  border: 1px solid var(--border-strong);
+  border-block: 1px solid var(--border-strong);
   margin: 0.7rem 0;
 }
 .race-scroll table {
@@ -200,7 +194,7 @@
   font-weight: 550;
   position: sticky;
   top: 0;
-  background: var(--surface-locked);
+  background: var(--card);
   z-index: 1;
 }
 .race-scroll th:nth-child(2) {
@@ -220,9 +214,6 @@
   background: var(--accent);
 }
 @media (max-width: 62rem) {
-  .race-highlights {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .race-opponent {
     display: none;
   }
@@ -242,7 +233,7 @@
   }
   .race-plot {
     height: 18rem;
-    padding: 0.65rem 0.4rem 0.3rem 0.1rem;
+    padding-block: 0.65rem 0.3rem;
   }
   .race-pins {
     width: 100%;
@@ -270,12 +261,13 @@
   .race-scroll button {
     gap: 0.32rem;
   }
-  .race-highlights > div {
-    padding: 0.68rem;
+  .race-highlights {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .race-highlights strong {
-    flex-wrap: wrap;
-    font-size: 0.875rem;
+  .race-highlights > div {
+    display: grid;
+    justify-content: start;
+    gap: 0.25rem;
   }
 }
 @media (max-width: 34rem) {
@@ -300,12 +292,6 @@
   }
   .race-days:not(:has(button:nth-child(5))) {
     display: flex;
-  }
-  .race-highlights {
-    gap: 0.4rem;
-  }
-  .race-highlights > div > span {
-    font-size: 0.79rem;
   }
 }
 @media (max-width: 23rem) {
@@ -363,9 +349,6 @@
   .race-scroll button {
     gap: 0.15rem;
   }
-  .race-highlights > div {
-    padding: 0.52rem;
-  }
   .race-scroll .race-dot {
     display: none;
   }
@@ -404,9 +387,7 @@
   --lane: 3.15rem;
   max-height: calc(var(--lane) * 8 + 2px);
   overflow: auto;
-  border: 1px solid var(--border-strong);
-  background: var(--surface-locked);
-  border-radius: 1rem;
+  border-block: 1px solid var(--border-strong);
   margin: 0.75rem 0;
 }
 .race-bars ol {
@@ -430,7 +411,7 @@
   font-size: 0.92rem;
   font-variant-numeric: tabular-nums;
   text-align: left;
-  background: var(--surface-locked);
+  background: var(--card);
   border-bottom: 1px solid var(--border);
 }
 .race-bars [data-pinned="true"] {
@@ -467,7 +448,6 @@
   position: absolute;
   inset-block: 0;
   border-radius: inherit;
-  background-image: linear-gradient(90deg, rgba(0, 0, 65, 0.36), transparent);
   transition:
     width 640ms ease,
     left 640ms ease;
@@ -505,15 +485,13 @@
 .race-cutoffs ol {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 0.6rem;
+  column-gap: 2.25rem;
 }
 .race-cutoffs li {
   display: grid;
-  padding: 0.75rem;
+  padding-block: 0.65rem;
   gap: 0.4rem;
-  border: 1px solid var(--border);
-  background: var(--surface-locked);
-  border-radius: 0.8rem;
+  border-top: 1px solid var(--border);
   font-size: 0.87rem;
 }
 .race-cutoffs li > span {

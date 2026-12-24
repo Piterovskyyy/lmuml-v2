@@ -1,46 +1,15 @@
 .published-rounds {
-  padding-block: clamp(1.5rem, 4vw, 3rem);
+  padding-block-end: clamp(1.5rem, 4vw, 3rem);
 }
 
-.published-heading,
 .published-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1.25rem;
 }
 
-.published-heading {
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 1.75rem;
-}
-
-.published-heading h1 {
-  margin-block: 0.65rem 0.35rem;
-  font-size: clamp(2.25rem, 4.5vw, 3.5rem);
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -0.055em;
-}
-
-.published-heading h1 > span,
-.published-final > svg,
-.published-empty > svg {
-  color: var(--primary);
-}
-
-.published-heading p,
 .published-empty p {
   color: var(--muted-foreground);
-}
-
-.published-season {
-  max-width: 100%;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  background: var(--card);
-  overflow-wrap: anywhere;
 }
 
 .published-controls {
@@ -67,12 +36,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0.4rem 0.75rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: 1rem;
 }
 
 .published-round-title {
+  margin-inline-end: auto;
   overflow-wrap: anywhere;
 }
 
@@ -117,16 +86,15 @@
   visibility: hidden;
 }
 
-.published-final,
-.published-empty {
+.published-final {
   display: flex;
   align-items: flex-start;
   gap: 0.65rem;
 }
 
-.published-final > svg,
-.published-empty > svg {
+.published-final > svg {
   flex-shrink: 0;
+  color: var(--primary);
   margin-top: 0.2em;
 }
 
@@ -302,5 +270,79 @@
     padding-inline: 0.45rem;
     line-height: 1.2;
     white-space: normal;
+  }
+}
+
+/* A phone keeps the round controls in short rows, so the first match shows without scrolling.
+   The picker already names the round. The readable view keeps every label in full. */
+@media (max-width: 640px) {
+  html:not([data-comfort="true"]) .published-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+  }
+
+  html:not([data-comfort="true"]) :is(.published-controls > div > label, .published-round-title) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  html:not([data-comfort="true"]) .published-controls .field-select[data-slot="select-trigger"] {
+    padding-inline: 0.65rem;
+    font-size: 0.875rem;
+  }
+
+  html:not([data-comfort="true"]) :is(.published-share, .published-share > div) {
+    display: contents;
+  }
+
+  html:not([data-comfort="true"]) .published-share > div > :not(button) {
+    grid-column: 1 / -1;
+  }
+
+  /* Only the icon is drawn. The text stays as the accessible name. */
+  html:not([data-comfort="true"])
+    .published-controls
+    :is(.published-share button, .published-refresh) {
+    width: 2.75rem;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+
+  html:not([data-comfort="true"]) .published-controls .published-refresh {
+    grid-area: 1 / 3;
+  }
+
+  html:not([data-comfort="true"]) .published-round-header {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+  }
+
+  html:not([data-comfort="true"]) .published-round-header > .ui-button {
+    gap: 0.35rem;
+    padding-inline: 0.5rem;
+    font-size: 0.8125rem;
+  }
+
+  .prediction-round-progress {
+    margin-bottom: 0.6rem;
+    font-size: 0.875rem;
+  }
+
+  .prediction-form-legend {
+    margin-bottom: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .published-rounds .match-day-select-separated {
+    margin-bottom: 0.6rem;
   }
 }

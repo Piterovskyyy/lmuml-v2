@@ -1,7 +1,4 @@
 .career-trophy-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   padding-block-end: 0.35rem;
   font-size: 0.9rem;
   font-weight: 650;
@@ -58,7 +55,6 @@
   display: none;
 }
 
-.career-trophy-heading > svg,
 .career-trophy-more > summary > svg {
   flex: none;
   color: var(--primary);

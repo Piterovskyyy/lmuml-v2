@@ -11,13 +11,10 @@
   padding: clamp(1rem, 2.5vw, 1.5rem);
   border: 1px solid var(--border-strong);
   border-radius: 1rem;
-  background: linear-gradient(145deg, var(--surface-tint), transparent 75%), var(--card);
+  background: var(--card);
 }
 
 .home-preview-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
   margin-bottom: 0.9rem;
   color: var(--foreground);
   font-size: clamp(1.15rem, 2.2vw, 1.4rem);
@@ -25,10 +22,8 @@
   letter-spacing: -0.025em;
 }
 
-.home-preview-heading svg,
 .home-preview-link svg {
   flex: none;
-  color: var(--primary);
 }
 
 .home-preview-season {
@@ -50,6 +45,29 @@
 .home-preview-empty,
 .home-preview-message {
   color: var(--muted-foreground);
+}
+
+.home-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.home-stats > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.home-stats dt {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.home-stats dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .home-fixture-list {
@@ -163,16 +181,15 @@
 }
 
 .home-bracket-list {
-  display: grid;
-  gap: 0.4rem;
   margin-bottom: 0.45rem;
 }
 
-.home-bracket-list li {
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  background: var(--surface-tint);
+.home-bracket-list > li {
+  padding-block: 0.7rem;
+}
+
+.home-bracket-list > li + li {
+  border-top: 1px solid var(--border);
 }
 
 .home-bracket-team {
@@ -211,5 +228,21 @@
 @media (max-width: 690px) {
   .home-competition-preview {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 540px) {
+  .home-stats {
+    display: grid;
+    gap: 0;
+  }
+
+  .home-stats > div {
+    justify-content: space-between;
+    padding-block: 0.5rem;
+  }
+
+  .home-stats > div + div {
+    border-top: 1px solid var(--border);
   }
 }

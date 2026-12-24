@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Crosshair, Goal, ScanLine } from "lucide-react";
 import {
   PredictedOutcome,
   type PredictionAnalysis,
@@ -19,10 +18,7 @@ export function HitRing({ counts }: { counts: PredictionCounts }) {
   const correct = (correctOutcomes / total) * 100 + "%";
   return (
     <section className="prediction-tile">
-      <h4>
-        <Crosshair aria-hidden="true" />
-        Skuteczność typów
-      </h4>
+      <h4>Skuteczność typów</h4>
       <div className="prediction-split">
         <div
           className="prediction-ring"
@@ -65,10 +61,7 @@ export function ChoiceGrid({ analysis }: { analysis: PredictionAnalysis }) {
   const choices = choiceBreakdown(analysis);
   return (
     <section className="prediction-tile">
-      <h4>
-        <ScanLine aria-hidden="true" />
-        Co najłatwiej trafić?
-      </h4>
+      <h4>Co najłatwiej trafić?</h4>
       <div className="prediction-mode" role="group" aria-label="Analiza typów 1/X/2">
         <button type="button" aria-pressed={!matrix} onClick={() => setMatrix(false)}>
           Skuteczność
@@ -152,10 +145,7 @@ export function ScoreDistance({
   const max = Math.max(...buckets.map(({ count }) => count));
   return (
     <section className="prediction-tile">
-      <h4>
-        <Goal aria-hidden="true" />
-        Jak blisko wyniku?
-      </h4>
+      <h4>Jak blisko wyniku?</h4>
       <p>O ile bramek różnił się typ od wyniku?</p>
       <div className="prediction-distance">
         {buckets.map(({ label, count }) => (

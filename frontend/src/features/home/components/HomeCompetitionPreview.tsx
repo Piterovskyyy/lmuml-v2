@@ -1,6 +1,6 @@
 import { commonCopy } from "@/lib/common-copy";
 import { CompetitionView, COMPETITION_HREFS } from "@/lib/player-routes";
-import { ArrowRight, CalendarDays, Trophy } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { SeasonMatchesStatus, useSeasonMatches } from "@/features/matches/api/use-season-matches";
@@ -88,7 +88,7 @@ export function HomeCompetitionPreview({
       )}
       <section className="home-preview-panel" aria-labelledby="home-fixtures-title">
         <h2 id="home-fixtures-title" className="home-preview-heading">
-          <CalendarDays aria-hidden="true" size={21} /> {preview.title}
+          {preview.title}
         </h2>
         <p className="home-preview-season">{data.season.name}</p>
         {preview.matches.length > 0 ? (
@@ -110,7 +110,7 @@ export function HomeCompetitionPreview({
       </section>
       <section className="home-preview-panel" aria-labelledby="home-standings-title">
         <h2 id="home-standings-title" className="home-preview-heading">
-          <Trophy aria-hidden="true" size={21} /> {round ? "Drabinka" : "Czołówka tabeli"}
+          {round ? "Drabinka" : "Czołówka tabeli"}
         </h2>
         {round ? (
           <>

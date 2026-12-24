@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Flag, Target, TrendingUp, Trophy } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 import { commonCopy } from "@/lib/common-copy";
@@ -78,10 +78,10 @@ export function HomeRoundRecap({
   const climber = recap?.biggestClimbers[0];
 
   return (
-    <section className="home-preview-panel home-recap" aria-labelledby="home-recap-title">
+    <section className="home-preview-panel" aria-labelledby="home-recap-title">
       <header className="home-recap-header">
         <h2 className="home-preview-heading" id="home-recap-title">
-          <Flag size={21} aria-hidden="true" /> Podsumowanie rundy
+          Podsumowanie rundy
         </h2>
         {recap && <span className="home-recap-round">{recap.round.name}</span>}
       </header>
@@ -89,10 +89,7 @@ export function HomeRoundRecap({
         <>
           <dl className="home-recap-metrics">
             <div>
-              <dt>
-                <Trophy aria-hidden="true" size={17} />
-                {recap.winners.length > 1 ? "Zwycięzcy rundy" : "Zwycięzca rundy"}
-              </dt>
+              <dt>{recap.winners.length > 1 ? "Zwycięzcy rundy" : "Zwycięzca rundy"}</dt>
               {winner ? (
                 <dd>
                   <strong>{displayPlayers(recap.winners)}</strong>
@@ -104,9 +101,7 @@ export function HomeRoundRecap({
             </div>
             {climber && (
               <div>
-                <dt>
-                  <TrendingUp aria-hidden="true" size={17} /> Największy awans po tej rundzie
-                </dt>
+                <dt>Największy awans po tej rundzie</dt>
                 <dd>
                   <strong>{displayPlayers(recap.biggestClimbers)}</strong>
                   <span>Awans o {places(climber.placesGained)}</span>
@@ -115,9 +110,7 @@ export function HomeRoundRecap({
             )}
             {personal && (
               <div>
-                <dt>
-                  <Target aria-hidden="true" size={17} /> Twoje punkty w rundzie
-                </dt>
+                <dt>Twoje punkty w rundzie</dt>
                 <dd>
                   <strong>{numberFormat.format(personal.points)} pkt</strong>
                   <a
@@ -136,7 +129,7 @@ export function HomeRoundRecap({
             )}
           </dl>
           <a
-            className="home-preview-link home-recap-link"
+            className="home-preview-link"
             href={roundHref(AppPage.Ranking, seasonCode, recap.round.id)}
           >
             Zobacz ranking rundy <ArrowRight size={16} aria-hidden="true" />

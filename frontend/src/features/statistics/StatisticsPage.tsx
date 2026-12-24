@@ -3,15 +3,7 @@ import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
 import { useSeasonMatches, SeasonMatchesStatus } from "@/features/matches/api/use-season-matches";
 import { TeamRankings } from "./components/TeamRankings";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import {
-  Shield,
-  Users,
-  ChartSpline,
-  ClipboardPenLine,
-  BarChart3,
-  LogIn,
-  RefreshCw,
-} from "lucide-react";
+import { Shield, Users, ChartSpline, ClipboardPenLine, LogIn, RefreshCw } from "lucide-react";
 import { commonCopy } from "@/lib/common-copy";
 import { isAccessDeniedStatus } from "@/lib/http-status";
 import {
@@ -311,14 +303,9 @@ export function StatisticsPage({
 
   return (
     <main tabIndex={-1} className="ranking-page page-container" aria-labelledby="statistics-title">
-      <header className="ranking-hero">
-        <span className="ranking-hero-icon">
-          <BarChart3 aria-hidden="true" />
-        </span>
-        <div>
-          <h1 id="statistics-title">Statystyki</h1>
-          {seasonName && <p>{seasonName}</p>}
-        </div>
+      <header className="page-heading">
+        <h1 id="statistics-title">Statystyki</h1>
+        {seasonName && <p>{seasonName}</p>}
       </header>
       {navigation}
       <div className="statistics-nav" role="group" aria-label="Zakres statystyk">

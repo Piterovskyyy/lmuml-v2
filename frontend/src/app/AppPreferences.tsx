@@ -37,11 +37,8 @@ export function AppPreferences({
         </Button>
       </DialogTrigger>
       <DialogContent className="preferences-dialog">
-        <DialogHeader>
-          <span className="dialog-emblem">
-            <Accessibility aria-hidden="true" />
-          </span>
-          <DialogTitle>Ustawienia czytelności</DialogTitle>
+        <DialogHeader className="text-left">
+          <DialogTitle className="pe-8">Ustawienia czytelności</DialogTitle>
           <DialogDescription>Dopasuj rozmiar tekstu i animację tła.</DialogDescription>
         </DialogHeader>
         <label className="preference-row" htmlFor="comfort-mode">

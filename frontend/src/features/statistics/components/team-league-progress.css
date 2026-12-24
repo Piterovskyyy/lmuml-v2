@@ -8,13 +8,9 @@
 }
 
 .team-progress-header > h2 {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
   margin-bottom: 0;
 }
 
-.team-progress-header > h2 svg,
 .team-progress-link svg {
   flex: none;
   width: 1.3rem;
@@ -43,17 +39,7 @@
 }
 
 .team-progress-figure {
-  margin-top: 0.7rem;
-  padding: clamp(0.6rem, 2vw, 1.1rem);
-  border: 1px solid var(--border);
-  border-radius: 0.85rem;
-  background:
-    radial-gradient(
-      ellipse at top right,
-      color-mix(in srgb, var(--feature-glow) 16%, transparent),
-      transparent 55%
-    ),
-    color-mix(in srgb, var(--card) 72%, var(--background));
+  margin-top: 1.1rem;
 }
 
 .team-progress-club {
@@ -106,8 +92,8 @@
 
 .team-progress-values {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
-  gap: 0.45rem;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  column-gap: 1.5rem;
   margin-top: 0.75rem;
 }
 
@@ -116,20 +102,24 @@
   [data-mode="placement"],
   [data-mode="official-placement"]
 ) {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
 }
 
 .team-progress-values li {
-  display: grid;
-  justify-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
   min-width: 0;
-  padding: 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: 0.55rem;
+  padding-block: 0.45rem;
+  border-top: 1px solid var(--border);
   color: var(--muted-foreground);
-  font-size: 0.75rem;
-  text-align: center;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
+}
+
+.team-progress-values li > :first-child {
+  margin-inline-end: auto;
 }
 
 .team-progress-values strong {
@@ -141,17 +131,14 @@
   color: var(--muted-foreground);
 }
 
-.team-progress-goal-values {
-  display: grid;
-  gap: 0.1rem;
-  width: 100%;
-  margin-top: 0.25rem;
-}
-
+.team-progress-goal-values,
 .team-progress-goal-values > div {
   display: flex;
-  justify-content: space-between;
-  gap: 0.25rem;
+  gap: 0.3rem;
+}
+
+.team-progress-goal-values {
+  column-gap: 0.75rem;
 }
 
 .team-progress-goal-values dd {

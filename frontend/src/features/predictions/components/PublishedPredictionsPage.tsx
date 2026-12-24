@@ -1,5 +1,5 @@
 import { useId, useMemo } from "react";
-import { ChartNoAxesColumn, Clock, ListOrdered, RefreshCw, UserRound } from "lucide-react";
+import { ChartNoAxesColumn, Clock, RefreshCw, UserRound } from "lucide-react";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
 import { FieldSelect } from "@/components/ui/field-select";
@@ -73,17 +73,9 @@ export function PublishedPredictionsPage({
       className="page-container published-rounds"
       aria-labelledby="published-rounds-title"
     >
-      <header className="published-heading">
-        <div>
-          <div className="section-kicker">
-            <span className="line-accent" /> {data?.competition.name ?? "Rundy typowania"}
-          </div>
-          <h1 id="published-rounds-title">
-            Moje <span>typy</span>
-          </h1>
-          <p>Typuj wyniki meczów z opublikowanych rund.</p>
-        </div>
-        {data && <p className="published-season">{data.season.name}</p>}
+      <header className="page-heading">
+        <h1 id="published-rounds-title">Moje typy</h1>
+        <p>{data ? `${data.competition.name} · ${data.season.name}` : "Rundy typowania"}</p>
       </header>
 
       {loading && !data && (
@@ -135,13 +127,25 @@ export function PublishedPredictionsPage({
               </div>
             )}
             {round && (
-              <CopyLinkButton
-                href={roundHref(AppPage.Predictions, seasonCode, round.id)}
-                label="Kopiuj link do rundy"
-              />
+              <div className="published-share">
+                <CopyLinkButton
+                  href={roundHref(AppPage.Predictions, seasonCode, round.id)}
+                  label="Kopiuj link do rundy"
+                />
+              </div>
             )}
-            <Button type="button" variant="outline" disabled={loading} onClick={reload}>
-              <RefreshCw aria-hidden="true" /> {loading ? "Odświeżam…" : commonCopy.refresh}
+            <Button
+              type="button"
+              variant="outline"
+              className="published-refresh"
+              disabled={loading}
+              onClick={reload}
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={loading ? "motion-safe:animate-spin" : undefined}
+              />{" "}
+              {loading ? "Odświeżam…" : commonCopy.refresh}
             </Button>
           </div>
           {round ? (
@@ -264,11 +268,8 @@ export function PublishedPredictionsPage({
             </>
           ) : (
             <div className="published-message published-empty">
-              <ListOrdered size={24} aria-hidden="true" />
-              <div>
-                <h2 id="published-current-heading">Brak opublikowanych rund</h2>
-                <p>Gdy administrator opublikuje rundę w tym sezonie, pojawi się tutaj.</p>
-              </div>
+              <h2 id="published-current-heading">Brak opublikowanych rund</h2>
+              <p>Gdy administrator opublikuje rundę w tym sezonie, pojawi się tutaj.</p>
             </div>
           )}
         </section>

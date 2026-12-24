@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
-import { RefreshCw, Search, Swords, UsersRound } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FieldSelect } from "@/components/ui/field-select";
@@ -27,6 +27,7 @@ import { ModelComparison } from "./components/ModelComparison";
 import { PlayerDuel } from "./components/PlayerDuel";
 import { useDuelSelection } from "./model/use-duel-selection";
 import { PlayerPredictionsCard } from "./components/PlayerPredictionsCard";
+import "../ranking/ranking.css";
 import "./players-predictions.css";
 
 const viewLabels = {
@@ -88,7 +89,6 @@ export function PlayersPredictionsPage({
         )
       : undefined;
   const duel = useDuelSelection(seasonCode, isDuel ? data : undefined);
-  const Icon = isDuel ? Swords : UsersRound;
 
   function refresh() {
     if (loading) return;
@@ -114,22 +114,17 @@ export function PlayersPredictionsPage({
 
   return (
     <main
-      className="page-container players-predictions-page"
+      className="ranking-page page-container"
       tabIndex={-1}
       aria-labelledby="players-predictions-heading"
     >
-      <header className="players-predictions-header">
-        <span className="players-predictions-icon">
-          <Icon aria-hidden="true" />
-        </span>
-        <div>
-          <h1 id="players-predictions-heading">{PLAYER_PAGES[page].label}</h1>
-          <p>
-            {isDuel
-              ? "Wybierz graczy i porównaj ich punkty mecz po meczu."
-              : (season?.season.name ?? "Porównaj typy w swojej rundzie.")}
-          </p>
-        </div>
+      <header className="page-heading">
+        <h1 id="players-predictions-heading">{PLAYER_PAGES[page].label}</h1>
+        <p>
+          {isDuel
+            ? "Wybierz graczy i porównaj ich punkty mecz po meczu."
+            : (season?.season.name ?? "Porównaj typy w swojej rundzie.")}
+        </p>
       </header>
       {navigation}
 

@@ -1,5 +1,5 @@
 import { statisticsHref, StatisticsView } from "@/lib/player-routes";
-import { ArrowRight, ChartNoAxesColumn } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import type { FootballMatch, SeasonMatchesResponse } from "@/features/matches/api/season-matches";
 import { MatchState } from "@/features/matches/model/match-status";
@@ -63,14 +63,14 @@ export function HomeLeagueStatistics({ data }: { data: SeasonMatchesResponse }) 
       aria-labelledby="home-league-statistics-title"
     >
       <h2 id="home-league-statistics-title" className="home-preview-heading">
-        <ChartNoAxesColumn aria-hidden="true" size={21} /> Statystyki rozgrywek
+        Statystyki rozgrywek
       </h2>
       <p className="home-preview-season">{data.season.name}</p>
       {played === 0 ? (
         <p className="home-preview-empty">Statystyki pojawią się po pierwszym meczu z wynikiem.</p>
       ) : (
         <>
-          <dl className="home-league-metrics">
+          <dl className="home-stats">
             <div>
               <dt>Mecze z wynikiem</dt>
               <dd>{numberFormat.format(played)}</dd>

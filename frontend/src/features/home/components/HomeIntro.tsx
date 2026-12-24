@@ -6,10 +6,10 @@ import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
 export function HomeIntro({ primaryAction }: { primaryAction?: ReactNode }) {
   return (
     <div className="home-intro">
-      <h1 id="home-title">
-        Wieczór <span>meczowy.</span>
+      <h1 id="home-title" className="page-title">
+        Typuj wyniki meczów
       </h1>
-      <p>Typuj wyniki ze znajomymi i sprawdź, kto najlepiej przewiduje mecze.</p>
+      <p>Punkty za trafione typy porównasz ze znajomymi w rankingu.</p>
       <div className="home-intro-actions">
         {primaryAction}
         <Button asChild variant={primaryAction ? "outline" : "default"}>

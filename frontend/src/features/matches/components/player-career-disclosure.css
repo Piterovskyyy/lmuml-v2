@@ -32,18 +32,19 @@
 }
 
 .player-profile-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
-  gap: 0.5rem;
   margin-block-start: 0.4rem;
 }
 
 .player-profile-facts > div {
-  min-inline-size: 0;
-  padding: 0.45rem 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: 0.55rem;
-  background: var(--surface-tint);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.4rem;
+}
+
+.player-profile-facts > div + div {
+  border-block-start: 1px solid var(--border);
 }
 
 .player-profile-facts dt {
@@ -54,6 +55,7 @@
 .player-profile-facts dd {
   margin: 0;
   font-weight: 550;
+  text-align: end;
 }
 
 .player-career-panel p,

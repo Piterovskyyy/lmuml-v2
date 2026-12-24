@@ -15,12 +15,9 @@
   --effect-start: #00d4ff;
   --effect-middle: #3974ff;
   --effect-end: #973fff;
-  --feature-start: #112772;
   --feature-glow: #7632e4;
   --glass-start: #102f87;
   --glass-middle: #151573;
-  --glass-end: #0a0a61;
-  --glass-glow: #8c38f0;
   --glass-border: #8c81ff;
   --glass-nav-start: #153174;
   --glass-nav-middle: #242069;
@@ -49,12 +46,9 @@
   --effect-start: #009bff;
   --effect-middle: #fc0064;
   --effect-end: #00c878;
-  --feature-start: #351275;
   --feature-glow: #fc0064;
   --glass-start: #471b87;
   --glass-middle: #351360;
-  --glass-end: #25104f;
-  --glass-glow: #fc0064;
   --glass-border: #cf72c5;
   --glass-nav-start: #361464;
   --glass-nav-middle: #2c154e;
@@ -83,12 +77,9 @@
   --effect-start: #ff4058;
   --effect-middle: #f8d818;
   --effect-end: #10a058;
-  --feature-start: #6f1d33;
   --feature-glow: #d82838;
   --glass-start: #7a2535;
   --glass-middle: #511b29;
-  --glass-end: #39101d;
-  --glass-glow: #d82838;
   --glass-border: #c65a6a;
   --glass-nav-start: #5e1826;
   --glass-nav-middle: #451421;
@@ -112,5 +103,4 @@
   --success: #5af7dc;
   --success-soft: #a5e8d4;
   --warning: #ffe093;
-  --light-edge: linear-gradient(100deg, var(--primary), var(--sheen-middle) 55%, var(--sheen-end));
 }

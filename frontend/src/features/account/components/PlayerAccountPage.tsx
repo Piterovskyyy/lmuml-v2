@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { LogOut, UserRound } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { commonCopy } from "@/lib/common-copy";
@@ -469,13 +469,9 @@ export function PlayerAccountPage() {
       aria-labelledby="player-account-title"
     >
       <header className="player-account-header">
-        <p className="section-kicker">
-          <span className="line-accent" aria-hidden="true" /> Strefa gracza
-        </p>
-        <h1 id="player-account-title">
-          Twoje <span>konto.</span>
+        <h1 id="player-account-title" className="page-title">
+          Twoje konto
         </h1>
-        <p className="player-account-intro">Typowanie meczów w gronie znajomych.</p>
       </header>
       <div className="player-account-panel">
         {session && !session.authenticated && !confirmingReset && !requestingReset && (
@@ -541,15 +537,10 @@ export function PlayerAccountPage() {
               aria-labelledby="player-account-profile"
             >
               <div className="player-account-profile">
-                <span className="player-account-avatar">
-                  <UserRound aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 ref={profileHeading} id="player-account-profile" tabIndex={-1}>
-                    Cześć, {session.player.displayName}!
-                  </h2>
-                  <p>{session.player.email}</p>
-                </div>
+                <h2 ref={profileHeading} id="player-account-profile" tabIndex={-1}>
+                  Cześć, {session.player.displayName}!
+                </h2>
+                <p>{session.player.email}</p>
               </div>
               <div className="player-account-details-actions">
                 {returnHash && (

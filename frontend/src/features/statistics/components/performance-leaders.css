@@ -10,16 +10,13 @@
 .leader-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
-  gap: 0.9rem;
+  align-items: start;
+  gap: 1.5rem 2.25rem;
   margin-top: 1rem;
 }
 .top-clubs {
-  display: flex;
-  flex-direction: column;
-  background: linear-gradient(155deg, var(--glass-start) -85%, var(--surface-locked) 70%);
-  border: 1px solid var(--border-strong);
-  border-radius: 0.95rem;
-  padding: 1rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.9rem;
   min-width: 0;
 }
 .top-clubs h3 {
@@ -55,7 +52,7 @@
 .leaders-more {
   color: var(--primary);
   display: block;
-  margin: 0.4rem auto -0.4rem;
+  margin: 0.4rem auto 0;
 }
 .leaders-more:hover {
   text-decoration: underline;
@@ -65,16 +62,8 @@
 }
 .top-clubs .leader-list {
   margin-top: 0.7rem;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-.top-clubs .leader-list li {
-  flex: 1;
-  align-content: center;
 }
 .leaders-coverage {
-  margin-top: auto;
   padding-top: 0.7rem;
   text-align: center;
 }
@@ -112,9 +101,6 @@
   grid-column: 3/-1;
   height: 0.28rem;
 }
-.top-clubs:nth-child(even) .frequency-track span {
-  background: linear-gradient(90deg, var(--effect-middle), var(--sheen-end));
-}
 .leader-list .team-crest {
   width: 1.5rem;
   height: 1.5rem;
@@ -131,9 +117,6 @@
   color: var(--foreground);
 }
 @media (max-width: 25rem) {
-  .top-clubs {
-    padding: 0.75rem;
-  }
   .leader-list li {
     gap: 0.3rem;
     font-size: 0.86rem;
@@ -143,38 +126,6 @@
   }
   .leader-options button {
     min-width: 4.7rem;
-  }
-}
-.fixture-totals .statistics-metric {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.fixture-totals .statistics-metric svg {
-  position: absolute;
-  right: 1rem;
-  top: 1rem;
-  color: var(--muted-foreground);
-}
-.fixture-totals .statistics-metric dt {
-  order: 1;
-  color: var(--foreground);
-  font-weight: 550;
-}
-.fixture-totals .statistics-metric dd {
-  display: contents;
-}
-.fixture-totals .statistics-metric dd strong {
-  order: 0;
-  padding-bottom: 0.18rem;
-}
-.fixture-totals .statistics-metric dd span {
-  order: 2;
-}
-@media (max-width: 53rem) {
-  .fixture-totals .statistics-metric svg {
-    display: none;
   }
 }
 

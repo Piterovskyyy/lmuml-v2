@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, Trophy } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
 import type { GameStatistics, PlayerStatistics } from "../api/prediction-statistics";
 import { ChoiceGrid, HitRing, ScoreDistance } from "./PredictionBreakdown";
@@ -17,10 +17,7 @@ function LeadingPlayers({
 }) {
   return (
     <section className="prediction-tile">
-      <h4>
-        <Trophy aria-hidden="true" />
-        Czołówka sezonu
-      </h4>
+      <h4>Czołówka sezonu</h4>
       <ol className="prediction-leaders">
         {leaders.map(({ position, displayName, points }) => (
           <li key={displayName} data-first={position === 1}>

@@ -1,9 +1,5 @@
 .stadium-card {
   margin-block-start: 0.65rem;
-  overflow: clip;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  background: var(--surface-tint);
   overflow-wrap: anywhere;
 }
 
@@ -12,22 +8,16 @@
   inline-size: 100%;
   block-size: clamp(6.5rem, 24dvh, 12rem);
   object-fit: cover;
+  border-radius: 0.75rem;
   background: var(--background);
 }
 
 .stadium-card-body {
   display: grid;
   gap: 0.2rem;
-  padding: 0.65rem 0.8rem;
+  padding-block: 0.65rem;
 }
 
-.stadium-card-label {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.stadium-card-label > svg,
 .match-venue > summary > svg {
   flex: none;
   color: var(--primary);

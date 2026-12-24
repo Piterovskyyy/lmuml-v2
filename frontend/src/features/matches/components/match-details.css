@@ -13,30 +13,71 @@
 
 .match-dialog .match-dialog-header {
   padding-block: var(--match-dialog-padding) 0.65rem;
-  padding-inline: var(--match-dialog-padding) 3.5rem;
+  padding-inline: var(--match-dialog-padding);
   text-align: start;
   overflow-wrap: anywhere;
 }
 
-.match-header-score {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+.match-dialog-header .match-dialog-round {
+  padding-inline-end: 2rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.match-scoreboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(0.5rem, 3vw, 1.5rem);
+  margin-block-start: 0.5rem;
+  text-align: center;
+}
+
+.match-scoreboard-team {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  font-size: clamp(0.875rem, 2.6vw, 1.125rem);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.match-scoreboard-team > .team-crest {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.match-scoreboard strong {
+  display: block;
+  font-size: clamp(2.25rem, 8vw, 3rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.match-scoreboard > [role="group"] > span {
   color: var(--muted-foreground);
   font-size: 0.8125rem;
 }
 
-.match-header-score .team-crest {
-  flex: none;
-  width: 1.65rem;
-  height: 1.65rem;
+/* On a phone the score takes its own row, so long club names keep half of the width each. */
+@media (max-width: 40rem) {
+  .match-scoreboard {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .match-scoreboard > :not(.match-scoreboard-team) {
+    grid-area: 1 / 1 / 2 / -1;
+  }
 }
 
-.match-header-score strong {
-  color: var(--foreground);
-  font-size: 1.2rem;
-  font-variant-numeric: tabular-nums;
+.match-dialog-header [data-slot="dialog-description"] {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .match-dialog-scroll {
@@ -220,16 +261,8 @@
 }
 
 .match-panel-title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
   font-size: 1.05rem;
   font-weight: 700;
-}
-
-.match-panel-title svg {
-  flex: none;
-  color: var(--primary);
 }
 
 .match-statistics-periods {
@@ -316,19 +349,15 @@
   background: var(--stats-away);
 }
 
-.match-statistics-metrics {
-  display: grid;
-  gap: 0.6rem;
-}
-
 .match-statistics-metrics > div {
   display: grid;
   gap: 0.25rem;
   min-width: 0;
-  padding: 0.6rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  background: var(--surface-tint);
+  padding-block: 0.6rem;
+}
+
+.match-statistics-metrics > div + div {
+  border-top: 1px solid var(--border);
 }
 
 .match-statistics-metrics dt {
@@ -391,42 +420,23 @@
   min-width: 0;
 }
 
-.match-events-list {
-  --event-minute-width: 3.5rem;
-  position: relative;
-  display: grid;
-  gap: 0.55rem;
-}
-
-.match-events-list::before {
-  position: absolute;
-  z-index: 0;
-  inset-block: 0.75rem;
-  inset-inline-start: calc(var(--event-minute-width) / 2);
-  width: 1px;
-  background: var(--border-strong);
-  content: "";
-}
-
 .match-event {
   display: grid;
-  grid-template-columns: var(--event-minute-width) minmax(0, 1fr);
+  grid-template-columns: 3rem minmax(0, 1fr);
   align-items: start;
   gap: 0.55rem;
+  padding-block: 0.65rem;
+}
+
+.match-event + .match-event {
+  border-top: 1px solid var(--border);
 }
 
 .match-event-minute {
-  position: relative;
-  margin-block-start: 0.45rem;
-  padding: 0.2rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 0.5rem;
-  background: var(--card);
   color: var(--foreground);
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-  text-align: center;
   overflow-wrap: anywhere;
 }
 
@@ -437,10 +447,6 @@
   gap: 0.55rem;
   align-items: start;
   min-width: 0;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  background: var(--surface-tint);
 }
 
 .match-event-card[data-tone="accent"] {
@@ -458,11 +464,8 @@
 .match-event-icon {
   display: grid;
   place-items: center;
-  width: 1.55rem;
-  height: 1.55rem;
-  border-radius: 0.4rem;
+  height: 1.275rem;
   color: var(--event-accent);
-  background: color-mix(in srgb, var(--event-accent) 9%, transparent);
 }
 
 .match-event-text {

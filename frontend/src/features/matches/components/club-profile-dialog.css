@@ -142,36 +142,22 @@
 }
 
 .club-profile-block h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   margin-block-end: 0.5rem;
   font-size: 0.95rem;
   font-weight: 650;
 }
 
-.club-profile-block h3 > svg {
-  flex: none;
-  color: var(--primary);
-}
-
-.club-profile-summary,
-.club-profile-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(5.3rem, 100%), 1fr));
-  gap: 0.5rem;
-}
-
 .club-profile-summary > div,
 .club-profile-facts > div {
   display: flex;
-  flex-direction: column-reverse;
-  justify-content: center;
-  min-block-size: 3.75rem;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  background: var(--surface-tint);
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.45rem;
+}
+
+:is(.club-profile-summary, .club-profile-facts) > div + div {
+  border-block-start: 1px solid var(--border);
 }
 
 .club-profile-summary dt,
@@ -188,11 +174,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.club-profile-summary dd {
-  color: var(--primary);
-  font-size: 1.1rem;
-}
-
 .club-season-player-list {
   display: grid;
   gap: 0.4rem;
@@ -203,6 +184,12 @@
   border: 1px solid var(--border);
   border-radius: 0.65rem;
   background: var(--surface-tint);
+}
+
+/* Only players with a career to open look like a control. */
+div.club-season-player {
+  border-color: transparent;
+  background: none;
 }
 
 .club-season-player > :is(summary, .club-squad-player-row) {
@@ -310,10 +297,6 @@
 }
 
 @media (max-width: 25rem) {
-  .club-profile-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .club-profile-tabs {
     gap: 0.18rem;
   }

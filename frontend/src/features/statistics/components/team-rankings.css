@@ -25,7 +25,7 @@
   inset: auto 0 0;
   height: 0.18rem;
   border-radius: 0.2rem;
-  background: linear-gradient(90deg, var(--primary), var(--sheen-end));
+  background: var(--primary);
 }
 .statistics-nav button,
 .venue-picker button {
@@ -46,7 +46,7 @@
 }
 .venue-picker button[aria-pressed="true"] {
   color: var(--primary);
-  background: linear-gradient(110deg, var(--glass-start), var(--accent));
+  background: var(--glass-start);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 36%, transparent);
 }
 .statistics-nav button:hover,
@@ -73,21 +73,6 @@
 }
 .club-heading .field-select[data-slot="select-trigger"] {
   width: min(100%, 19rem);
-}
-.fixture-totals .statistics-metric {
-  background: linear-gradient(115deg, var(--glass-start), var(--surface-tint));
-  gap: 0.15rem;
-}
-.fixture-totals .statistics-metric:nth-child(n + 3) {
-  background: linear-gradient(
-    115deg,
-    color-mix(in srgb, var(--glass-glow) 23%, transparent),
-    var(--surface-tint)
-  );
-}
-.fixture-totals .statistics-metric dt {
-  color: var(--foreground);
-  font-size: 0.92rem;
 }
 .fixture-details summary {
   display: flex;
@@ -146,7 +131,7 @@
 .comparison-bar > span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--effect-middle), var(--primary));
+  background: var(--primary);
   border-radius: inherit;
 }
 .club-filters {
@@ -204,10 +189,8 @@
   font-variant-numeric: tabular-nums;
 }
 .club-head {
-  background: var(--surface-locked);
   color: var(--muted-foreground);
   font-size: 0.85rem;
-  border-radius: 0.7rem 0.7rem 0 0;
 }
 .club-head > span:nth-child(4) {
   text-align: right;
@@ -397,10 +380,9 @@
   border-color: currentColor;
 }
 .club-match {
-  margin-top: 0.55rem;
-  background: var(--surface-locked);
-  padding: 0.6rem 0.8rem;
-  border-radius: 0.7rem;
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
   font-size: 0.95rem;
 }
 .club-match p {
@@ -515,9 +497,6 @@
     font-size: 0.875rem;
     line-height: 1.2;
   }
-  .fixture-totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .club-dialog .search-select {
     padding: 0.5rem;
     gap: 0.15rem;
@@ -568,9 +547,6 @@
   }
   .club-tiles strong {
     font-size: 0.86rem;
-  }
-  .club-match {
-    padding: 0.4rem;
   }
   .club-comparison-row > div:first-child {
     grid-template-columns: 3.45rem 1fr 3.45rem;

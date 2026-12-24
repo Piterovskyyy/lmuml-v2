@@ -18,7 +18,7 @@
   padding: clamp(0.85rem, 2.4vw, 1.25rem);
   border: 1px solid var(--border-strong);
   border-radius: 1rem;
-  background: linear-gradient(155deg, var(--surface-tint), transparent 16rem), var(--card);
+  background: var(--card);
 }
 
 .model-comparison-summary h2 {
@@ -47,51 +47,47 @@
   max-width: 64ch;
 }
 
-.model-comparison-totals,
-.model-comparison-sides {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-
 .model-comparison-totals {
-  max-width: 36rem;
+  max-width: 24rem;
   margin-block: 0.75rem;
 }
 
-.model-comparison-totals > div,
-.model-comparison-indication {
-  min-width: 0;
-  padding: 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  background: var(--background);
-}
-
 .model-comparison-totals > div {
-  display: grid;
-  grid-template-rows: 1fr auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
 }
 
 .model-comparison-totals dt {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.375rem;
   min-width: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.model-comparison-totals svg {
+.model-comparison-totals dd {
   flex: none;
-  margin-top: 0.15rem;
-  color: var(--primary);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.model-comparison-totals dd {
-  font-size: clamp(1.25rem, 5vw, 1.75rem);
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
+.model-comparison-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.model-comparison-indication {
+  min-width: 0;
+}
+
+.model-comparison-indication + .model-comparison-indication {
+  padding-inline-start: 0.85rem;
+  border-inline-start: 1px solid var(--border);
 }
 
 .model-comparison-day > h3 {
@@ -103,6 +99,7 @@
 .model-comparison-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  align-items: start;
   gap: 0.75rem;
 }
 
@@ -169,15 +166,7 @@
   text-align: center;
 }
 
-.model-comparison-percentages > div {
-  padding: 0.2rem 0;
-  border: 1px solid transparent;
-  border-radius: 0.35rem;
-}
-
 .model-comparison-percentages > div[data-picked="true"] {
-  border-color: var(--border-strong);
-  background: var(--surface-tint);
   color: var(--primary);
 }
 
@@ -208,10 +197,6 @@
 }
 
 @media (max-width: 25rem) {
-  .model-comparison-indication {
-    padding-inline: 0.425rem;
-  }
-
   .model-comparison-percentages {
     gap: 0.1rem;
   }

@@ -16,21 +16,6 @@
   padding-block: clamp(2rem, 5vw, 4.25rem);
 }
 
-.home-intro h1 {
-  font-size: clamp(2.5rem, 5.5vw, 5rem);
-  font-weight: 730;
-  line-height: 1.04;
-  letter-spacing: -0.062em;
-}
-
-.home-intro h1 span {
-  display: block;
-  color: var(--primary);
-  background: linear-gradient(105deg, var(--primary) 15%, var(--sheen-end) 87%);
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
 .home-intro p {
   max-width: 34ch;
   margin-top: 1rem;
@@ -55,27 +40,11 @@
 }
 
 .home-round-summary {
-  position: relative;
   min-width: 0;
   padding: clamp(0.85rem, 2.35vw, 1.6rem);
   border: 1px solid var(--border-strong);
   border-radius: 1.25rem;
-  background:
-    radial-gradient(
-      ellipse at 100% 0%,
-      color-mix(in srgb, var(--feature-glow) 21%, transparent),
-      transparent 65%
-    ),
-    linear-gradient(145deg, var(--feature-start), var(--card) 58%);
-  box-shadow: 0 16px 40px color-mix(in srgb, var(--shadow-color) 18%, transparent);
-}
-
-.home-round-summary::before {
-  content: "";
-  position: absolute;
-  inset: 0 1.25rem auto;
-  height: 1px;
-  background: var(--light-edge);
+  background: var(--card);
 }
 
 .home-round-heading {
@@ -175,10 +144,6 @@
   .home-hero {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
-  }
-
-  .home-intro h1 span {
-    display: inline;
   }
 }
 

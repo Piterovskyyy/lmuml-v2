@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Chart } from "chart.js";
-import { ChartNoAxesCombined } from "lucide-react";
 import { FieldSelect } from "@/components/ui/field-select";
 import type { GameStatistics, PlayerStatistics } from "../api/prediction-statistics";
 import { TrendMetric, trendData, trendLabels, trendValue } from "../model/prediction-insights";
@@ -121,10 +120,7 @@ export function PredictionTrend({ data, personal, reduceMotion }: Props) {
   return (
     <section className="prediction-tile prediction-trend">
       <div className="prediction-trend-heading">
-        <h4>
-          <ChartNoAxesCombined aria-hidden="true" />
-          Typowanie w rundach
-        </h4>
+        <h4>Typowanie w rundach</h4>
         <FieldSelect
           label="Miara wykresu rund"
           value={metric}

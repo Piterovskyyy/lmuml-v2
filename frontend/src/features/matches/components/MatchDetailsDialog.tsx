@@ -13,6 +13,7 @@ import {
 import type { FootballMatch } from "../api/season-matches";
 import {
   DISPLAY_TIME_ZONE,
+  formatKickoffTime,
   formatScore,
   primaryScore,
   statusLabel,
@@ -23,7 +24,6 @@ import "./match-details.css";
 
 const kickoffDate = new Intl.DateTimeFormat("pl-PL", {
   dateStyle: "long",
-  timeStyle: "short",
   timeZone: DISPLAY_TIME_ZONE,
 });
 
@@ -35,6 +35,16 @@ const matchDetailStates = new Set([
   MatchState.Break,
   MatchState.Suspended,
 ]);
+
+/** The dialog title already names both teams, so the scoreboard repeats them only visually. */
+function ScoreboardTeam({ team }: { team: FootballMatch["homeTeam"] }) {
+  return (
+    <span className="match-scoreboard-team" aria-hidden="true">
+      <TeamCrest name={team.name} logoUrl={team.logoUrl} />
+      {team.name}
+    </span>
+  );
+}
 
 export function MatchDetailsDialog({
   match,
@@ -83,25 +93,37 @@ export function MatchDetailsDialog({
         }}
       >
         <DialogHeader className="match-dialog-header">
-          <span className="eyebrow">{roundLabel(match.tournamentRound)}</span>
-          <DialogTitle>
+          <p className="match-dialog-round">{roundLabel(match.tournamentRound)}</p>
+          <DialogTitle className="sr-only">
             {match.homeTeam.name} — {match.awayTeam.name}
           </DialogTitle>
+          <div className="match-scoreboard">
+            <ScoreboardTeam team={match.homeTeam} />
+            {scheduled ? (
+              <strong aria-hidden="true">{formatKickoffTime(match.kickoffAt)}</strong>
+            ) : (
+              <div role="group" aria-label="Wynik meczu">
+                <strong>{formatScore(primaryScore(match))}</strong>
+                {match.status.state === MatchState.Finished && <span>Po 90 min</span>}
+              </div>
+            )}
+            <ScoreboardTeam team={match.awayTeam} />
+          </div>
           <DialogDescription>
             {statusLabel(match)} ·{" "}
-            {match.kickoffAt
-              ? kickoffDate.format(new Date(match.kickoffAt))
-              : "Termin do ustalenia"}{" "}
+            {match.kickoffAt ? (
+              <span className="whitespace-nowrap">
+                {kickoffDate.format(new Date(match.kickoffAt))}
+                <span className={scheduled ? "sr-only" : undefined}>
+                  {" "}
+                  {formatKickoffTime(match.kickoffAt)}
+                </span>
+              </span>
+            ) : (
+              "Termin do ustalenia"
+            )}{" "}
             · czas polski
           </DialogDescription>
-          {hasDetailsTabs && (
-            <div className="match-header-score" role="group" aria-label="Wynik meczu">
-              <TeamCrest name={match.homeTeam.name} logoUrl={match.homeTeam.logoUrl} />
-              <strong>{formatScore(primaryScore(match))}</strong>
-              <TeamCrest name={match.awayTeam.name} logoUrl={match.awayTeam.logoUrl} />
-              {match.status.state === MatchState.Finished && <span>Po 90 min</span>}
-            </div>
-          )}
         </DialogHeader>
         {open && (
           <DeferredContent

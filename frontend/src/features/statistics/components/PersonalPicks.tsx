@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { Shield, Grid2X2 } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Input } from "@/components/ui/input";
 import { normalizedSearch } from "@/lib/normalize-search";
@@ -60,10 +59,7 @@ export function ClubPredictions({ picks, matches }: PickProps) {
   );
   return (
     <section className="prediction-tile personal-clubs">
-      <h4>
-        <Shield aria-hidden="true" />
-        Jak typujesz mecze drużyn?
-      </h4>
+      <h4>Jak typujesz mecze drużyn?</h4>
       <p>
         Skuteczność 1/X/2 w meczach każdego klubu. Ten sam mecz liczy się dla obu drużyn. Wybierz
         klub, aby zobaczyć swoje typy.
@@ -120,10 +116,7 @@ export function ScoreMap({ picks, matches }: PickProps) {
   return (
     <div className="personal-columns">
       <section className="prediction-tile">
-        <h4>
-          <Grid2X2 aria-hidden="true" />
-          Mapa Twoich typów
-        </h4>
+        <h4>Mapa Twoich typów</h4>
         <p>
           Wiersze to gole gospodarzy, kolumny to gole gości. Liczba w polu mówi, ile razy padł taki
           typ.
