@@ -73,6 +73,27 @@
   }
 }
 
+/* Short phones keep most of the dialog for the details below the score. */
+@media (max-height: 620px) {
+  .match-scoreboard {
+    gap: 0.25rem 0.5rem;
+    margin-block-start: 0;
+  }
+
+  .match-scoreboard-team {
+    gap: 0.2rem;
+  }
+
+  .match-scoreboard-team > .team-crest {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .match-scoreboard strong {
+    font-size: 1.75rem;
+  }
+}
+
 .match-dialog-header [data-slot="dialog-description"] {
   font-size: 0.875rem;
   line-height: 1.5;
