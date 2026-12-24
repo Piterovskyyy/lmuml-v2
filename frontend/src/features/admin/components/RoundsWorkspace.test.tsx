@@ -10,6 +10,7 @@ import {
 } from "../api/admin-rounds";
 import { AdminRankingShare } from "./AdminRankingShare";
 import { RoundsWorkspace } from "./RoundsWorkspace";
+import { SavedRounds } from "./SavedRounds";
 import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -20,6 +21,7 @@ it("queues an admin sync with CSRF and disables duplicate submissions", async ()
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === path) {
       return Response.json({
+        staleFixtures: 3,
         lastSuccessfulAt: null,
         lastAttempt: null,
         manual: {
@@ -46,6 +48,9 @@ it("queues an admin sync with CSRF and disables duplicate submissions", async ()
     />,
   );
 
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Liczba spotkań bez świeżego wyniku: 3",
+  );
   fireEvent.click(await screen.findByRole("button", { name: "Pobierz wyniki" }));
   expect(await screen.findByText(/W kolejce/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Pobierz wyniki" })).toBeDisabled();
@@ -265,9 +270,76 @@ it("saves full blocks selected across phase filters and publishes only after con
   await waitFor(() => expect(screen.getByText("Opublikowana")).toBeInTheDocument());
 });
 
+function savedRoundWorkspace(status: RoundStatus, kickoffs: (string | null)[]): RoundWorkspace {
+  const roundId = "40000000-0000-0000-0000-000000000001";
+  const match = (kickoffAt: string | null, index: number) => ({
+    id: `30000000-0000-0000-0000-00000000000${index}`,
+    kickoffAt,
+    homeTeam: "Inter",
+    awayTeam: "Arsenal",
+  });
+  const group = (key: string, assignedRoundId: string | null, matches: (string | null)[]) => ({
+    key,
+    label: key,
+    tournamentRound: key,
+    assignedRoundId,
+    matches: matches.map(match),
+  });
+  return {
+    season: { code: "sample-2026", name: "Sezon testowy" },
+    nextNumber: 2,
+    calendar: [],
+    groups: [
+      group("other", null, ["2026-09-15T19:00:00Z"]),
+      group("semi-finals", roundId, kickoffs),
+      group("final", roundId, []),
+    ],
+    rounds: [
+      {
+        id: roundId,
+        number: 1,
+        name: "Runda 1",
+        status,
+        groupKeys: ["semi-finals", "final"],
+        matchCount: kickoffs.length,
+        publishedAt: null,
+        awaitingFinal: true,
+        pendingFinalMatch: null,
+      },
+    ],
+  };
+}
+
+it("shows the first kickoff on the draft and in the publication dialog", () => {
+  const workspace = savedRoundWorkspace(RoundStatus.Draft, [
+    null,
+    "2026-12-30T20:00:00Z",
+    "2026-12-29T17:45:00Z",
+  ]);
+  render(<SavedRounds workspace={workspace} busy={false} onAction={vi.fn()} />);
+
+  const deadline =
+    "Pierwszy mecz według terminarza: 29.12.2026, 18:45. Po tym terminie rundy nie da się opublikować.";
+  expect(screen.getByRole("listitem")).toHaveTextContent(deadline);
+  fireEvent.click(screen.getByRole("button", { name: "Opublikuj rundę" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent(deadline);
+});
+
+it.each([
+  ["a draft without known kickoffs", RoundStatus.Draft, null],
+  ["a published round", RoundStatus.Published, "2026-12-29T17:45:00Z"],
+])("omits the publication deadline for %s", (_, status, kickoffAt) => {
+  const workspace = savedRoundWorkspace(status, [kickoffAt]);
+  render(<SavedRounds workspace={workspace} busy={false} onAction={vi.fn()} />);
+  expect(screen.getByRole("listitem")).not.toHaveTextContent(/Pierwszy mecz|Invalid Date/);
+});
+
 it.each([
   [RoundConflictCode.StaleDraft, /Skład bloku zmienił się od zapisu.*usuń szkic/],
-  [RoundConflictCode.MatchStarted, /Mecz już się rozpoczął.*Nie dodano żadnego meczu/],
+  [
+    RoundConflictCode.MatchStarted,
+    /Mecz już się rozpoczął.*Nie dodano żadnego meczu.*nie można opublikować nawet częściowo/,
+  ],
 ] as const)("explains %s and lets the administrator rebuild the draft", async (code, message) => {
   const season = { code: "sample-2024", name: "Sezon testowy" };
   const roundId = "40000000-0000-0000-0000-000000000001";

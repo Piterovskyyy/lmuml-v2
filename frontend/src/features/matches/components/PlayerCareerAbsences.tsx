@@ -1,40 +1,17 @@
+import { absenceReason } from "../model/absence-reason";
 import { ChevronDown } from "lucide-react";
 import { useId } from "react";
 import type { CareerAbsence } from "../api/player-career";
 import { formatCareerDate } from "../model/career-date";
 
 const visibleAbsenceCount = 3;
-const reasonLabels = new Map([
-  ["ankle injury", "Uraz kostki"],
-  ["ankle/foot injury", "Uraz kostki lub stopy"],
-  ["back injury", "Uraz pleców"],
-  ["bowel disease", "Choroba jelit"],
-  ["broken nose", "Złamany nos"],
-  ["calf injury", "Uraz łydki"],
-  ["concussion", "Wstrząśnienie mózgu"],
-  ["groin injury", "Uraz pachwiny"],
-  ["hamstring", "Uraz tylnej części uda"],
-  ["illness", "Choroba"],
-  ["knee injury", "Uraz kolana"],
-  ["knock", "Stłuczenie"],
-  ["medical condition", "Powody zdrowotne"],
-  ["muscle injury", "Uraz mięśniowy"],
-  ["neck injury", "Uraz szyi"],
-  ["shoulder injury", "Uraz barku"],
-  ["suspension", "Zawieszenie"],
-  ["thigh injury", "Uraz uda"],
-  ["thigh problems", "Problemy z udem"],
-  ["tonsillitis", "Zapalenie migdałków"],
-  ["unknown", "Przyczyna niepodana"],
-  ["virus", "Infekcja wirusowa"],
-]);
 
 function AbsenceList({ items }: { items: readonly CareerAbsence[] }) {
   return (
     <ul className="player-career-list" role="list">
       {items.map(({ reason, startDate, endDate }) => (
         <li key={JSON.stringify([reason, startDate, endDate])} className="player-career-absence">
-          <strong>{reasonLabels.get(reason.toLowerCase()) ?? reason}</strong>
+          <strong>{absenceReason(reason)}</strong>
           <span>
             <time dateTime={startDate}>{formatCareerDate(startDate)}</time>
             {endDate ? (

@@ -596,6 +596,62 @@ describe("MatchBrowser", () => {
     expect(screen.getByText("Przełożony")).toBeInTheDocument();
   });
 
+  it("keeps the open match after full time and drops it from the live filter once closed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 404 })),
+    );
+    const browser = (state: MatchState) => (
+      <div id="main-content">
+        <main tabIndex={-1}>
+          <MatchBrowser data={season([matchWithState(1, state)])} />
+        </main>
+      </div>
+    );
+    const { container, rerender } = render(browser(MatchState.Live));
+    fireEvent.click(screen.getByRole("button", { name: "Na żywo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Szczegóły: FC Północ 1 — Goście 1" }));
+    const dialog = await screen.findByRole("dialog", { name: "FC Północ 1 — Goście 1" });
+
+    rerender(browser(MatchState.Finished));
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(dialog).toHaveTextContent("Zakończony");
+
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(window.history.state?.matchDialog).toBeUndefined());
+    expect(screen.getByRole("heading", { name: "Nie znaleźliśmy takich meczów" })).toBeVisible();
+    await waitFor(() => expect(container.querySelector("main")).toHaveFocus());
+  });
+
+  it("keeps the open match when newly finished ones push it off the visible page", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 404 })),
+    );
+    const earlier = Array.from({ length: 30 }, (_, index) =>
+      fixture(index + 1, { kickoffAt: "2026-10-20T19:00:00Z" }),
+    );
+    const evening = (state: MatchState) =>
+      Array.from({ length: 9 }, (_, index) => matchWithState(index + 101, state));
+    const { rerender } = render(
+      <MatchBrowser data={season([...earlier, ...evening(MatchState.Live)])} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Zakończone" }));
+    expect(screen.getAllByRole("article")).toHaveLength(24);
+    fireEvent.click(screen.getByRole("button", { name: "Szczegóły: FC Północ 21 — Goście 21" }));
+    const dialog = await screen.findByRole("dialog", { name: "FC Północ 21 — Goście 21" });
+
+    rerender(<MatchBrowser data={season([...earlier, ...evening(MatchState.Finished)])} />);
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(screen.getByText("Wyświetlono 30 z 39 meczów")).toBeInTheDocument();
+
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(24));
+    expect(screen.getByText("Wyświetlono 24 z 39 meczów")).toBeInTheDocument();
+  });
+
   it("reveals the next matches within active filters and starts from the first page when the search changes", () => {
     const upcoming = Array.from({ length: 50 }, (_, index) =>
       matchWithState(index + 1, MatchState.Scheduled),

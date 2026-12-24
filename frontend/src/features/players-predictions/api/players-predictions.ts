@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PlayerAccountError } from "@/features/account/api/player-account";
+import { requestSignal } from "@/lib/request-signal";
 
 import { scoredPredictionSchema } from "@/features/predictions/api/prediction-contract";
 
@@ -27,7 +28,7 @@ export async function fetchPlayersPredictions(roundId: string, signal: AbortSign
       credentials: "same-origin",
       redirect: "error",
       headers: { Accept: "application/json" },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+      signal: requestSignal(signal),
     },
   );
   if (!response.ok) throw new PlayerAccountError(response.status);

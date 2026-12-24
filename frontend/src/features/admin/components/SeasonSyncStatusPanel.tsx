@@ -191,6 +191,12 @@ export function SeasonSyncStatusPanel({
         {state.status === LoadStatus.Loading && !state.data && (
           <p className="admin-muted">Sprawdzam status synchronizacji…</p>
         )}
+        {!!state.data?.staleFixtures && (
+          <p role="alert" className="font-semibold text-destructive">
+            Brak aktualizacji od ponad 5 minut. Liczba spotkań bez świeżego wyniku:{" "}
+            {state.data.staleFixtures}. Sprawdź synchronizację wyników na żywo.
+          </p>
+        )}
         {state.data && <SyncFacts {...state.data} />}
       </div>
       {manual && (

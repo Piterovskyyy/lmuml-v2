@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PlayerAccountError } from "@/features/account/api/player-account";
+import { requestSignal } from "@/lib/request-signal";
 
 const resultCounts = z.object({
   settledPredictions: z.number().int().nonnegative(),
@@ -120,7 +121,7 @@ async function readStatistics(path: string, signal: AbortSignal): Promise<unknow
     credentials: "same-origin",
     redirect: "error",
     headers: { Accept: "application/json" },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+    signal: requestSignal(signal),
   });
   if (!response.ok) throw new PlayerAccountError(response.status);
   return response.json();

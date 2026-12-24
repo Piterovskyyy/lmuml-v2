@@ -5,7 +5,7 @@ import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { matchHref } from "@/lib/player-routes";
 import { MatchDetailCache, MatchDetailCacheContext } from "../api/match-detail-cache";
 import type { FootballMatch } from "../api/season-matches";
-import { formatScore, scoreDetails } from "../model/match-presentation";
+import { formatScore, scoreCorrectionLabel, scoreDetails } from "../model/match-presentation";
 import { MatchEventsPanel } from "./MatchEventsPanel";
 import { MatchLineupsPanel } from "./MatchLineupsPanel";
 import { MatchPreviewPanel } from "./MatchPreviewPanel";
@@ -32,15 +32,24 @@ export default function MatchDetailsContent({
   const [cache] = useState(() => new MatchDetailCache());
   const scrollRef = useRef<HTMLDivElement>(null);
   const details = scoreDetails(match);
+  const correction = scoreCorrectionLabel(match);
 
   function resetPanelScroll() {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    const body = scrollRef.current;
+    if (!body) return;
+    body.scrollTop = 0;
+    const dialog = body.closest<HTMLElement>(".match-dialog");
+    const header = dialog?.querySelector<HTMLElement>(".match-dialog-header");
+    if (dialog && header && dialog.scrollTop > header.offsetHeight) {
+      dialog.scrollTop = header.offsetHeight;
+    }
   }
 
   const summary = (
     <>
       {!scheduled && (
         <>
+          {correction && <p className="detail-note">{correction}</p>}
           <dl className="score-breakdown">
             <div>
               <dt>Do przerwy</dt>

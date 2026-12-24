@@ -14,7 +14,9 @@
   color: var(--muted-foreground);
   font-size: 0.9rem;
   font-weight: 600;
-  text-transform: capitalize;
+}
+.match-distribution-day > h3::first-letter {
+  text-transform: uppercase;
 }
 
 .match-distribution-grid {

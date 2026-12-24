@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { requestSignal } from "@/lib/request-signal";
 
 const standingsHistorySchema = z.object({
   seasonCode: z.string().min(1),
@@ -36,7 +37,7 @@ export function useSeasonStandingsHistory(
       headers: { Accept: "application/json" },
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]),
+      signal: requestSignal(request.signal),
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not read the standings history.");

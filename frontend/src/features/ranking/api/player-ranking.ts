@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PlayerAccountError } from "@/features/account/api/player-account";
+import { requestSignal } from "@/lib/request-signal";
 
 const roundSchema = z.object({
   id: z.guid(),
@@ -86,7 +87,8 @@ export async function fetchPlayerRanking(
 ) {
   const params = rankingScopeParams(scope);
   if (sort !== RankingSort.Points) params.set("sort", sort);
-  const query = params.size ? `?${params}` : "";
+  const search = params.toString();
+  const query = search ? `?${search}` : "";
   const response = await fetch(
     `/api/v1/player/seasons/${encodeURIComponent(seasonCode)}/ranking${query}`,
     {
@@ -94,7 +96,7 @@ export async function fetchPlayerRanking(
       credentials: "same-origin",
       redirect: "error",
       headers: { Accept: "application/json" },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+      signal: requestSignal(signal),
     },
   );
   if (!response.ok) throw new PlayerAccountError(response.status);

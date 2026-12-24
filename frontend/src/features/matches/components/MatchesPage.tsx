@@ -267,6 +267,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
   const [round, setRound] = useState(ALL_TOURNAMENT_ROUNDS);
   const [order, setOrder] = useState(MatchOrder.Nearest);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [openMatchId, setOpenMatchId] = useState<string | null>(null);
   const rounds = [
     ...new Set(
       data.matches
@@ -278,6 +279,8 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
     const result = filterMatches(data.matches, query, status).filter(
       (match) => round === ALL_TOURNAMENT_ROUNDS || match.tournamentRound === round,
     );
+    const openMatch = data.matches.find(({ id }) => id === openMatchId);
+    if (openMatch && !result.includes(openMatch)) result.push(openMatch);
     return result.sort((a, b) => {
       if (a.kickoffAt === null) return b.kickoffAt === null ? a.id.localeCompare(b.id) : 1;
       if (b.kickoffAt === null) return -1;
@@ -286,13 +289,19 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
           (Date.parse(a.kickoffAt) - Date.parse(b.kickoffAt)) || a.id.localeCompare(b.id)
       );
     });
-  }, [data.matches, query, status, round, order]);
+  }, [data.matches, query, status, round, order, openMatchId]);
   const allDays = useMemo(() => groupMatchesByDate(filtered), [filtered]);
   const { day, selectDay, visibleDays } = useMatchDayFilter(allDays);
   const matchCount = visibleDays.reduce((count, group) => count + group.matches.length, 0);
+  const orderedDays = orderMatchDays(visibleDays, order, new Date());
+  const openIndex = orderedDays
+    .flatMap((group) => group.matches)
+    .findIndex((match) => match.id === openMatchId);
+  // Newly finished matches must not push the open one off the visible page.
+  const shownCount = Math.max(visibleCount, openIndex + 1);
   const groups = [];
-  let remaining = visibleCount;
-  for (const group of orderMatchDays(visibleDays, order, new Date())) {
+  let remaining = shownCount;
+  for (const group of orderedDays) {
     if (remaining <= 0) break;
     groups.push({ ...group, matches: group.matches.slice(0, remaining) });
     remaining -= group.matches.length;
@@ -462,7 +471,12 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
               </div>
               <div className="match-day-list">
                 {group.matches.map((match) => (
-                  <MatchRow key={match.id} match={match} seasonCode={data.season.code} />
+                  <MatchRow
+                    key={match.id}
+                    match={match}
+                    seasonCode={data.season.code}
+                    onOpenMatchChange={setOpenMatchId}
+                  />
                 ))}
               </div>
             </section>
@@ -472,9 +486,10 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
       {matchCount > 0 && (
         <div className="load-more">
           <p>
-            Wyświetlono {Math.min(visibleCount, matchCount)} z {matchCount} meczów
+            Wyświetlono {Math.min(shownCount, matchCount)} z {matchCount}{" "}
+            {matchCount === 1 ? "meczu" : "meczów"}
           </p>
-          {visibleCount < matchCount && (
+          {shownCount < matchCount && (
             <Button variant="outline" onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}>
               Pokaż kolejne mecze <ArrowDown aria-hidden="true" size={16} />
             </Button>

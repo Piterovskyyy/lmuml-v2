@@ -14,6 +14,14 @@ export async function playRound(browser, origin, width) {
     hasTouch: width < 600,
   });
   page.setDefaultTimeout(10_000);
+  // Exercise the compatibility path on mobile and the native APIs on desktop.
+  if (width < 600) {
+    await page.addInitScript(() => {
+      delete AbortSignal.any;
+      delete AbortSignal.timeout;
+      delete URLSearchParams.prototype.size;
+    });
+  }
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -78,6 +86,10 @@ export async function playRound(browser, origin, width) {
   const dialog = page.getByRole("dialog");
   await details.click();
   await dialog.waitFor();
+  if (width < 600) {
+    await verifyShortMatchDialog(page, dialog);
+    await page.setViewportSize({ width, height: 844 });
+  }
   await page.goBack();
   await dialog.waitFor({ state: "hidden" });
   assert.equal(page.url(), roundUrl);
@@ -189,4 +201,25 @@ export async function playRound(browser, origin, width) {
       );
     },
   };
+}
+
+async function verifyShortMatchDialog(page, dialog) {
+  const score = dialog.locator(".match-scoreboard strong");
+  const portraitSize = await score.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+  await page.setViewportSize({ width: 640, height: 304 });
+  await page.waitForFunction(() => {
+    const modal = document.querySelector(".match-dialog");
+    return modal && modal.clientHeight <= innerHeight && modal.scrollHeight > modal.clientHeight;
+  });
+  const result = await dialog.evaluate((node) => {
+    const size = parseFloat(getComputedStyle(node.querySelector(".match-scoreboard strong")).fontSize);
+    node.scrollTop = node.scrollHeight;
+    const close = node.querySelector(".dialog-close-icon");
+    const { x, y, width, height } = close.getBoundingClientRect();
+    const target = document.elementFromPoint(x + width / 2, y + height / 2);
+    return { size, scrollTop: node.scrollTop, closeVisible: close.contains(target) };
+  });
+  assert.ok(result.size < portraitSize, "Scoreboard must shrink in landscape");
+  assert.ok(result.scrollTop > 0, "The whole match dialog must scroll on short screens");
+  assert.ok(result.closeVisible, "Close button must remain accessible at the end of the dialog");
 }

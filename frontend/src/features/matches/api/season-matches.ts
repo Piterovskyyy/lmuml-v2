@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { requestSignal } from "@/lib/request-signal";
 import { FinishType, MatchState } from "../model/match-status";
 
 const nonnegativeInt = z.number().int().nonnegative();
@@ -52,6 +53,12 @@ const matchSchema = z.object({
   tournamentRound: z.string().nullable(),
   kickoffAt: dateTimeSchema.nullable(),
   predictionsLocked: z.boolean().optional(),
+  scoreCorrection: z
+    .object({
+      previous: z.object({ home: nonnegativeInt, away: nonnegativeInt }),
+      correctedAt: dateTimeSchema,
+    })
+    .nullish(),
   status: z.object({
     // A new backend status must remain renderable instead of breaking the season.
     state: z
@@ -141,14 +148,13 @@ export async function fetchSeasonData<T>(
   schema: z.ZodType<T>,
   signal?: AbortSignal,
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(12_000);
-  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const limitedSignal = requestSignal(signal);
 
   let response: Response;
   let payload: unknown;
   try {
     response = await fetch(`/api/v1/seasons/${encodeURIComponent(seasonCode)}/${resource}`, {
-      signal: requestSignal,
+      signal: limitedSignal,
       headers: { Accept: "application/json" },
     });
     if (!response.ok) throw new ApiError(response.status);
@@ -156,7 +162,7 @@ export async function fetchSeasonData<T>(
   } catch (error) {
     if (signal?.aborted) throw error;
     if (error instanceof ApiError) throw error;
-    if (timeout.aborted) throw new ApiError(null, ApiErrorKind.Timeout);
+    if (limitedSignal.aborted) throw new ApiError(null, ApiErrorKind.Timeout);
     if (error instanceof SyntaxError) throw new ApiError(null, ApiErrorKind.InvalidResponse);
     throw new ApiError(null, ApiErrorKind.Network);
   }

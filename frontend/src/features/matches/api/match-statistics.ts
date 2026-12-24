@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { requestSignal } from "@/lib/request-signal";
 import { fetchMatchDetails, MatchDetailResource } from "./match-details";
 
 export enum MatchStatisticsPeriod {
@@ -45,7 +46,7 @@ export async function fetchSeasonMatchStatistics(seasonCode: string, signal: Abo
       cache: "no-store",
       redirect: "error",
       headers: { Accept: "application/json" },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+      signal: requestSignal(signal),
     },
   );
   if (!response.ok) throw new Error(`Season match statistics returned HTTP ${response.status}.`);

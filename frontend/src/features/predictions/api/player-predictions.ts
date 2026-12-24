@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PlayerAccountError } from "@/features/account/api/player-account";
+import { requestSignal } from "@/lib/request-signal";
 
 import { PredictionWriteStatus } from "../model/prediction-status";
 import {
@@ -60,7 +61,6 @@ export type MatchPredictionOutcome = z.infer<typeof outcomeCountSchema>;
 export type PredictionRejection = z.infer<typeof savedPredictionsSchema>["rejected"][number];
 
 async function request(roundId: string, options: RequestInit, endpoint?: string, query = "") {
-  const timeout = AbortSignal.timeout(12_000);
   const endpointPath = endpoint ? "/" + encodeURIComponent(endpoint) : "";
   const response = await fetch(
     `/api/v1/player/betting-rounds/${encodeURIComponent(roundId)}/predictions${endpointPath}${query}`,
@@ -69,7 +69,7 @@ async function request(roundId: string, options: RequestInit, endpoint?: string,
       credentials: "same-origin",
       redirect: "error",
       ...options,
-      signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+      signal: requestSignal(options.signal),
     },
   );
   if (!response.ok) throw new PlayerAccountError(response.status);

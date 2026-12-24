@@ -1,4 +1,4 @@
-import { lazy, type ReactElement } from "react";
+import { lazy, useEffect, useRef, type ReactElement } from "react";
 import { useMatchDialogHistory } from "../model/use-match-dialog-history";
 import { DeferredContent } from "@/components/DeferredContent";
 import { TeamCrest } from "@/components/football/TeamCrest";
@@ -50,19 +50,38 @@ export function MatchDetailsDialog({
   match,
   children,
   seasonCode,
+  onOpenMatchChange,
   onClose,
   restoreFocus,
 }: {
   match: FootballMatch;
   seasonCode?: string;
 } & (
-  | { children: ReactElement; onClose?: never; restoreFocus?: never }
-  | { children?: never; onClose: () => void; restoreFocus: () => void }
+  | {
+      children: ReactElement;
+      onOpenMatchChange?: (matchId: string | null) => void;
+      onClose?: never;
+      restoreFocus?: never;
+    }
+  | {
+      children?: never;
+      onOpenMatchChange?: never;
+      onClose: () => void;
+      restoreFocus: () => void;
+    }
 )) {
   const { open: triggeredOpen, changeOpen, openedAt } = useMatchDialogHistory();
+  const trigger = useRef<HTMLButtonElement>(null);
   const open = Boolean(onClose) || triggeredOpen;
   const hasDetailsTabs = matchDetailStates.has(match.status.state);
   const scheduled = match.status.state === MatchState.Scheduled;
+
+  // The dialog lives in a list row, so a filtered list must keep that row while it is open.
+  useEffect(() => {
+    if (!triggeredOpen || !onOpenMatchChange) return;
+    onOpenMatchChange(match.id);
+    return () => onOpenMatchChange(null);
+  }, [match.id, onOpenMatchChange, triggeredOpen]);
 
   return (
     <Dialog
@@ -75,7 +94,11 @@ export function MatchDetailsDialog({
         }
       }}
     >
-      {children && <DialogTrigger asChild>{children}</DialogTrigger>}
+      {children && (
+        <DialogTrigger asChild ref={trigger}>
+          {children}
+        </DialogTrigger>
+      )}
       <DialogContent
         className="match-dialog"
         data-match-tabs={hasDetailsTabs || undefined}
@@ -84,7 +107,7 @@ export function MatchDetailsDialog({
           if (restoreFocus) {
             event.preventDefault();
             restoreFocus();
-          } else if (openedAt.current !== window.location.hash) {
+          } else if (openedAt.current !== window.location.hash || !trigger.current) {
             event.preventDefault();
             document
               .querySelector<HTMLElement>("#main-content main")

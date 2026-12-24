@@ -340,15 +340,17 @@
 }
 
 .lineup-pitch-name {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   max-width: 100%;
   overflow: hidden;
   color: #f5fffc;
   font-size: 0.72rem;
   font-weight: 650;
   line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .lineup-pitch-player .lineup-player-badges {
