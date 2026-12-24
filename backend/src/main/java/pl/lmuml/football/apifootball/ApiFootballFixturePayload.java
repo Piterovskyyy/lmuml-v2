@@ -28,13 +28,14 @@ final class ApiFootballFixturePayload {
                 : batchResponse(ids, payload);
     }
 
+    // The response may omit requested fixtures. The caller decides whether it needs all of them.
     static JsonNode batchResponse(List<Long> fixtureIds, JsonNode payload) {
         String requestedIds = batchIds(fixtureIds);
         JsonNode response = completeResponse(ApiFootballClient.FIXTURES_ENDPOINT, payload);
         JsonNode parameters = payload.path("parameters");
         JsonNode echoed = parameters.path("ids");
         if (!parameters.isObject() || parameters.size() != 1 || !echoed.isString()
-                || !requestedIds.equals(echoed.asString()) || response.size() != fixtureIds.size()) {
+                || !requestedIds.equals(echoed.asString()) || response.size() > fixtureIds.size()) {
             throw new IllegalArgumentException("Expected a complete response for the requested fixtures.");
         }
         return response;

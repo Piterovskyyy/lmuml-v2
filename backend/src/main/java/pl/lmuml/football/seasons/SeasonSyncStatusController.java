@@ -38,7 +38,8 @@ final class SeasonSyncStatusController {
     ResponseEntity<SyncStatus> status(@PathVariable String seasonCode) {
         var status = seasonStatus(seasonCode);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new SyncStatus(status.lastSuccessfulAt(), status.lastAttempt(), manual.status(seasonCode),
+                .body(new SyncStatus(status.lastSuccessfulAt(), status.lastAttempt(), status.staleFixtures(),
+                        manual.status(seasonCode),
                         monitor.read(seasonCode)));
     }
 
@@ -71,6 +72,6 @@ final class SeasonSyncStatusController {
                 "Nie udało się odczytać stanu synchronizacji.");
     }
 
-    record SyncStatus(Instant lastSuccessfulAt, SeasonSyncStatusStore.Attempt lastAttempt,
+    record SyncStatus(Instant lastSuccessfulAt, SeasonSyncStatusStore.Attempt lastAttempt, int staleFixtures,
             ManualSeasonSyncStore.Status manual, FootballMonitor.Report monitor) {}
 }

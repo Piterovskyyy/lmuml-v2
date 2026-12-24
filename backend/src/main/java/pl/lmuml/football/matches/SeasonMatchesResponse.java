@@ -23,7 +23,9 @@ record SeasonMatchesResponse(Season season, Competition competition, List<MatchI
 
     record MatchItem(UUID id, String tournamentRound, Instant kickoffAt, MatchStatus status,
             Team homeTeam, Team awayTeam, Scores scores, Boolean homeWinner, Boolean awayWinner,
-            boolean predictionsLocked) {}
+            boolean predictionsLocked, ScoreCorrection scoreCorrection) {}
+
+    record ScoreCorrection(Score previous, Instant correctedAt) {}
 
     record Team(UUID id, String name, String logoUrl) {
         Team {

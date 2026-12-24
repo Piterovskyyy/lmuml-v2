@@ -185,6 +185,10 @@ mise exec -- node scripts/import-api-football.mjs --directory .local/api-footbal
 
 Przy imporcie z pliku importer sprawdza identyfikatory i uczestników względem katalogu. Zapisuje całą paczkę w jednej transakcji. Pusta lub nieobecna sekcja pozostawia poprzednie dane. Błąd walidacji lub zapisu wycofuje całą paczkę. Wynik i terminarz aktualizuje osobna synchronizacja sezonu.
 
+Podczas odświeżania na żywo brak meczu lub błąd jego wyniku nie blokuje pozostałych poprawnych wyników. Importer odrzuca całą paczkę z obcym lub powtórzonym identyfikatorem. Po korekcie zakończonego spotkania aplikacja pokazuje poprzedni i aktualny wynik po 90 minutach oraz czas przyjęcia ostatniej korekty. Zmiany w trakcie gry i w serii karnych nie są korektami rozliczenia.
+
+Proces Pro wraca do zakończonych spotkań z ostatnich 72 godzin. Po 12 godzinach nierozstrzygnięte spotkanie przestaje blokować odświeżenie zestawień. Przy niepełnej liczbie rozegranych meczów w tabeli proces może ponowić pobranie po godzinie. Listy piłkarzy sprawdza ponownie po upływie doby od ostatniego rozpoczęcia. Nadal obowiązują dzienne limity żądań.
+
 Podczas odświeżania na żywo importer najpierw zatwierdza wynik. Jeśli dostawca przyśle np. skład tylko jednej drużyny, importer może zapisać poprawne zdarzenia i pozostawić poprzedni skład. W monitorze pojawi się jeden błąd importu szczegółów na raport z błędami. Log serwera zawiera identyfikator meczu i nazwy pominiętych sekcji. Pominięcie nie inicjuje dodatkowego zapytania do dostawcy.
 
 Przy uzupełnianiu archiwum wadliwy raport pojedynczego meczu trafia do ponownej próby po dobie. Pozostałe poprawne raporty z paczki mogą zostać zapisane. Konsola rozróżnia liczbę sprawdzonych spotkań i liczbę raportów pominiętych w bieżącej paczce. Niekompletna lista identyfikatorów nadal przerywa import paczki.

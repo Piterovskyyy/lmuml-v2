@@ -901,6 +901,9 @@ class ApiFootballCatalogImporterIT {
         owner.update("UPDATE lmuml.matches SET kickoff_at = ?, api_round = 'League Stage - 3'", EARLY.atOffset(ZoneOffset.UTC));
         assertThat(proStore.fixturesToRefresh(season.id(), LATE)).isEmpty();
         assertThat(proStore.matchdaySettled(season.id(), EARLY.plusSeconds(10801), true)).isTrue();
+        assertThat(proStore.matchdaySettled(season.id(), EARLY.plusSeconds(13 * 3600), true)).isTrue();
+        assertThat(proStore.matchdaySettled(season.id(), EARLY.plusSeconds(73 * 3600), true)).isFalse();
+        assertThat(proStore.refreshedAfterMatchday(season, ApiFootballSnapshot.Endpoint.STANDINGS, LATE)).isFalse();
         var payload = proResult(7001);
         var client = new ApiFootballClient(RestClient.create(), JSON);
 
@@ -942,6 +945,21 @@ class ApiFootballCatalogImporterIT {
 
     private long fixturesRevision() {
         return owner.queryForObject("SELECT fixtures_revision FROM lmuml.fixture_snapshot_times", Long.class);
+    }
+
+    @Test
+    void remembersOnlyChangesToSettledRegulationScoresForTheSameTeams() {
+        run(2024, 7001, EARLY, "Catalog");
+        assertThat(owner.queryForObject("SELECT score_corrected_at IS NULL FROM lmuml.matches", Boolean.class)).isTrue();
+        owner.update("UPDATE lmuml.matches SET fulltime_home = 2, fulltime_away = 1");
+        owner.update("UPDATE lmuml.matches SET fulltime_home = 2, extratime_home = 1");
+        assertThat(owner.queryForMap("SELECT previous_fulltime_home, previous_fulltime_away FROM lmuml.matches"))
+                .containsEntry("previous_fulltime_home", 1).containsEntry("previous_fulltime_away", 0);
+        owner.update("UPDATE lmuml.matches SET fulltime_away = 2");
+        assertThat(owner.queryForMap("SELECT previous_fulltime_home, previous_fulltime_away FROM lmuml.matches"))
+                .containsEntry("previous_fulltime_home", 2).containsEntry("previous_fulltime_away", 1);
+        owner.update("UPDATE lmuml.matches SET provider_status = 'AWD'");
+        assertThat(owner.queryForObject("SELECT score_corrected_at IS NULL FROM lmuml.matches", Boolean.class)).isTrue();
     }
 
     private ApiFootballPayload proResult(int fixture) {
@@ -1434,6 +1452,37 @@ class ApiFootballCatalogImporterIT {
         assertThat(proFixtures.refresh(season, ids, LATE, payload, client)).isEqualTo(20);
         assertThat(owner.queryForObject("SELECT count(*) FROM lmuml.matches WHERE home_goals = 3",
                 Integer.class)).isEqualTo(20);
+    }
+
+    @Test
+    void oneOmittedAndOneInvalidFixtureDoNotDiscardTheOtherLiveResults() {
+        var ids = java.util.stream.LongStream.rangeClosed(7001, 7020).boxed().toList();
+        for (long id : ids) run(2024, id, EARLY.plusSeconds(id - 7001), "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        var season = proStore.activeSeason(LATE).orElseThrow();
+        var client = new ApiFootballClient(RestClient.create(), JSON,
+                new FootballRequestJournal(importerSql.getDataSource(), true));
+        var baseline = fixturesRevision();
+        var requested = String.join("-", ids.stream().map(Object::toString).toList());
+        var results = String.join(",", ids.stream().filter(id -> id != 7005).map(id -> {
+            var fixture = finishedFixture(id.intValue(), "");
+            return id == 7011 ? fixture.replace("\"goals\":{\"home\":3", "\"goals\":{\"home\":-1") : fixture;
+        }).toList());
+        var payload = providerPayload("""
+                {"get":"fixtures","parameters":{"ids":"%s"},"errors":[],"results":19,
+                 "paging":{"current":1,"total":1},"response":[%s]}
+                """.formatted(requested, results));
+        try {
+            assertThat(proFixtures.refresh(season, ids, LATE, payload, client)).isEqualTo(18);
+            assertThat(owner.queryForList("SELECT api_football_id FROM lmuml.matches WHERE home_goals <> 3 ORDER BY 1",
+                    Long.class)).containsExactly(7005L, 7011L);
+            assertThat(fixturesRevision()).isEqualTo(baseline + 1);
+            assertThat(owner.queryForList("""
+                    SELECT endpoint FROM lmuml.football_request_log WHERE outcome = 'IMPORT_ERROR'
+                    """, String.class)).containsExactly("fixture_details", "fixture_details");
+        } finally {
+            owner.update("DELETE FROM lmuml.football_request_log");
+        }
     }
 
     @Test

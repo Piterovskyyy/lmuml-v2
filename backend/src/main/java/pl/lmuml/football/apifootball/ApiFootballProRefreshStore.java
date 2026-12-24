@@ -126,12 +126,13 @@ final class ApiFootballProRefreshStore {
                     SELECT provider_status, kickoff_at FROM lmuml.matches
                     WHERE season_id = :season
                       AND (NOT :leaguePhaseOnly OR api_round ~ '^League Stage( - [0-9]+)?$')
-                      AND kickoff_at BETWEEN :now - interval '12 hours' AND :now
+                      AND kickoff_at BETWEEN :now - interval '72 hours' AND :now
                 )
                 SELECT EXISTS (SELECT 1 FROM relevant_matches WHERE provider_status IN ('FT', 'AET', 'PEN'))
                    AND NOT EXISTS (SELECT 1 FROM relevant_matches
                        WHERE kickoff_at > :now - interval '3 hours'
-                          OR provider_status NOT IN ('FT', 'AET', 'PEN', 'AWD', 'WO', 'PST', 'CANC', 'ABD'))
+                          OR (kickoff_at > :now - interval '12 hours'
+                              AND provider_status NOT IN ('FT', 'AET', 'PEN', 'AWD', 'WO', 'PST', 'CANC', 'ABD')))
                 """).param("season", season).param("now", now.atOffset(ZoneOffset.UTC))
                 .param("leaguePhaseOnly", leaguePhaseOnly)
                 .query(Boolean.class).single();
@@ -140,15 +141,23 @@ final class ApiFootballProRefreshStore {
     // A UTC quota reset is not a new matchday. Each feed has its own last successful import.
     boolean refreshedAfterMatchday(Season season, Endpoint endpoint, Instant now) {
         return jdbc.sql("""
+                WITH finished AS (
+                    SELECT max(kickoff_at) AS latest, count(*) AS games FROM lmuml.matches
+                    WHERE season_id = :season AND kickoff_at <= :now
+                      AND provider_status IN ('FT', 'AET', 'PEN')
+                      AND (NOT :leagueOnly OR api_round ~ '^League Stage( - [0-9]+)?$')
+                )
                 SELECT EXISTS (
-                    SELECT 1 FROM lmuml.api_football_snapshots
+                    SELECT 1 FROM lmuml.api_football_snapshots CROSS JOIN finished
                     WHERE endpoint = :feed AND league_id = :league AND season = :year
-                      AND captured_at >= (
-                        SELECT max(kickoff_at) + interval '3 hours' FROM lmuml.matches
-                        WHERE season_id = :season AND kickoff_at <= :now
-                          AND provider_status IN ('FT', 'AET', 'PEN')
-                          AND (NOT :leagueOnly OR api_round ~ '^League Stage( - [0-9]+)?$')
-                      )
+                      AND captured_at >= latest + interval '3 hours'
+                      AND CASE WHEN :leagueOnly THEN
+                          captured_at > :now - interval '1 hour' OR
+                          (SELECT coalesce(sum(played), 0) FROM lmuml.season_standings WHERE season_id = :season) >= games * 2
+                      ELSE
+                          -- Leaderboards have no match count. Recheck once on the following day.
+                          :now < latest + interval '24 hours' OR captured_at >= latest + interval '24 hours'
+                      END
                 )
                 """).param("feed", endpoint.path()).param("league", season.leagueId())
                 .param("year", season.year()).param("season", season.id())

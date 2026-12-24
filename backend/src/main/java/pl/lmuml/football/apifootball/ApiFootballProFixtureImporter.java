@@ -3,10 +3,10 @@ package pl.lmuml.football.apifootball;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import javax.sql.DataSource;
 
@@ -18,6 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pl.lmuml.football.apifootball.ApiFootballImportBatch.Match;
 import pl.lmuml.football.apifootball.ApiFootballProRefreshStore.Season;
 import pl.lmuml.football.seasons.SeasonFixturesLock;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 final class ApiFootballProFixtureImporter {
@@ -40,24 +42,16 @@ final class ApiFootballProFixtureImporter {
                 ApiFootballClient client) {
         var raw = json.readTree(payload.json());
         var response = ApiFootballFixturePayload.fixtureResponse(ids, raw);
-        var unverified = new HashSet<>(ids);
-        var incoming = response.valueStream().map(client::decodeFixtureResult).map(fixture -> {
-            if (fixture.league() == null || !Long.valueOf(season.leagueId()).equals(fixture.league().id())
-                    || !Integer.valueOf(season.year()).equals(fixture.league().season())) {
-                throw new IllegalArgumentException("The fixture belongs to a different league or season.");
-            }
-            var match = ApiFootballImportMapper.match(fixture);
-            if (!unverified.remove(match.providerId())) {
-                throw new IllegalArgumentException("The response includes an unexpected or duplicate fixture.");
-            }
-            return match;
-        }).sorted(Comparator.comparingLong(Match::providerId)).toList();
-        if (!unverified.isEmpty()) throw new IllegalArgumentException("The response omitted a requested fixture.");
+        var incoming = usableResults(season, ids, response, client);
+        var skipped = ids.stream().filter(id -> !incoming.containsKey(id)).toList();
+        if (!skipped.isEmpty()) LOG.warn("Skipped API-Football results for fixtures {}", skipped);
+        if (incoming.isEmpty()) throw new IllegalArgumentException("The response has no usable fixture results.");
+        skipped.forEach(id -> client.recordImportError("fixture_details"));
 
         var affected = transaction.execute(status -> {
             SeasonFixturesLock.acquire(jdbc, season.id());
             var updated = new HashSet<Long>();
-            for (var match : incoming) {
+            for (var match : incoming.values()) {
                 var existing = storedFixture(season.id(), match.providerId());
                 if (!existing.canRefresh(match, capturedAt)) continue;
                 catalog.writeMatch(season.id(), match, existing.home(), existing.away(), capturedAt);
@@ -70,11 +64,41 @@ final class ApiFootballProFixtureImporter {
         return affected.size();
     }
 
-    private void refreshDetails(Set<Long> affected, Instant capturedAt, tools.jackson.databind.JsonNode response,
+    // One missing or invalid fixture must not hold back the other scores. A foreign or repeated ID
+    // means the response cannot be trusted at all.
+    private static TreeMap<Long, Match> usableResults(Season season, List<Long> ids, JsonNode response,
+            ApiFootballClient client) {
+        var unverified = new HashSet<>(ids);
+        var results = new TreeMap<Long, Match>();
+        for (var item : response) {
+            long id = fixtureId(item);
+            if (id == 0) continue;
+            if (!unverified.remove(id)) {
+                throw new IllegalArgumentException("The response includes an unexpected or duplicate fixture.");
+            }
+            try {
+                var fixture = client.decodeFixtureResult(item);
+                if (fixture.league() == null || !Long.valueOf(season.leagueId()).equals(fixture.league().id())
+                        || !Integer.valueOf(season.year()).equals(fixture.league().season())) {
+                    throw new IllegalArgumentException("The fixture belongs to a different league or season.");
+                }
+                results.put(id, ApiFootballImportMapper.match(fixture));
+            } catch (JacksonException | IllegalArgumentException invalid) {
+                // The caller reports every requested fixture without a result.
+            }
+        }
+        return results;
+    }
+
+    private static long fixtureId(JsonNode item) {
+        return item.path("fixture").path("id").asLong(0);
+    }
+
+    private void refreshDetails(Set<Long> affected, Instant capturedAt, JsonNode response,
             ApiFootballClient client) {
         var samples = new ArrayList<ApiFootballFixtureDetailsSample>(affected.size());
         for (var fixture : response) {
-            long id = fixture.path("fixture").path("id").asLong();
+            long id = fixtureId(fixture);
             if (!affected.contains(id)) continue;
             var skipped = new ArrayList<String>();
             try {

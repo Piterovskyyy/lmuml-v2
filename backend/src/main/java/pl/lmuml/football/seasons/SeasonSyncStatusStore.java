@@ -18,7 +18,14 @@ final class SeasonSyncStatusStore {
 
     Optional<Status> find(String seasonCode) {
         return jdbc.sql("""
-                SELECT snapshot.captured_at, attempt.started_at, attempt.finished_at, attempt.outcome
+                SELECT snapshot.captured_at, attempt.started_at, attempt.finished_at, attempt.outcome,
+                       (SELECT count(*) FROM lmuml.matches m
+                        JOIN lmuml.active_season active ON active.season_id = m.season_id
+                        WHERE m.season_id = s.id AND m.api_football_id IS NOT NULL
+                          AND m.kickoff_at <= statement_timestamp() - interval '5 minutes'
+                          AND m.provider_status IN ('NS', '1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE', 'INT', 'SUSP')
+                          AND (m.provider_observed_at IS NULL
+                               OR m.provider_observed_at < statement_timestamp() - interval '5 minutes')) AS stale_fixtures
                 FROM lmuml.seasons s
                 JOIN lmuml.competitions c ON c.id = s.competition_id
                 LEFT JOIN lmuml.fixture_snapshot_times snapshot
@@ -33,7 +40,8 @@ final class SeasonSyncStatusStore {
                     Attempt lastAttempt = startedAt == null ? null : new Attempt(startedAt.toInstant(),
                             row.getObject("finished_at", OffsetDateTime.class).toInstant(),
                             Outcome.valueOf(row.getString("outcome")));
-                    return new Status(capturedAt == null ? null : capturedAt.toInstant(), lastAttempt);
+                    return new Status(capturedAt == null ? null : capturedAt.toInstant(), lastAttempt,
+                            row.getInt("stale_fixtures"));
                 })
                 .optional();
     }
@@ -63,5 +71,5 @@ final class SeasonSyncStatusStore {
         }
     }
 
-    record Status(Instant lastSuccessfulAt, Attempt lastAttempt) {}
+    record Status(Instant lastSuccessfulAt, Attempt lastAttempt, int staleFixtures) {}
 }
