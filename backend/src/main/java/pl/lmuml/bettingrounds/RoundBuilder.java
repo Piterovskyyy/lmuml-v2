@@ -111,7 +111,7 @@ final class RoundBuilder {
                 var publishedAt = store.publicationTime();
                 if (included.stream().anyMatch(fixture -> fixture.startedBy(publishedAt.toInstant()))) {
                     throw new Rejected(Failure.MATCH_STARTED, "Nie można opublikować rundy. Co najmniej jeden mecz już się rozpoczął "
-                            + "lub minął jego termin. Wybierz bloki z nadchodzącymi meczami.");
+                            + "lub minął jego termin. Cała runda pozostanie szkicem.");
                 }
                 if (included.stream().noneMatch(Fixture::confirmed)) {
                     throw conflict("Do publikacji potrzebny jest co najmniej jeden mecz z potwierdzonym terminem.");
@@ -175,9 +175,11 @@ final class RoundBuilder {
         return saved.stream().filter(group -> group.roundId().equals(round.id())).toList();
     }
 
-    private static Round summary(RoundStore.RoundRow round, List<SavedGroup> saved, List<Fixture> fixtures) {
+    private Round summary(RoundStore.RoundRow round, List<SavedGroup> saved, List<Fixture> fixtures) {
         var groups = groupsFor(round, saved);
-        boolean awaitingFinal = !FixtureGroups.finalOmitted(fixtures) && groups.stream().anyMatch(group -> FINAL_KEY.equals(group.key()) && group.matchIds().isEmpty());
+        boolean awaitingFinal = groups.stream()
+                .anyMatch(group -> FINAL_KEY.equals(group.key()) && group.matchIds().isEmpty())
+                && !FixtureGroups.finalOmitted(fixtures, store.publicationTime().toInstant());
         return new Round(round.id(), round.number(), round.name(),
                 round.publishedAt() == null ? Status.DRAFT : Status.PUBLISHED,
                 groups.stream().map(SavedGroup::key).toList(),

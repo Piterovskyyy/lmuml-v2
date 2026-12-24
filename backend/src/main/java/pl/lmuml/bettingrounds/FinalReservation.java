@@ -9,7 +9,10 @@ public final class FinalReservation {
             (g.group_key = 'final' AND rm.match_id IS NULL AND NOT EXISTS (
                 SELECT 1 FROM lmuml.matches f
                 WHERE f.season_id = g.season_id AND f.api_round = 'Final'
-                HAVING count(*) = 1 AND bool_and(f.provider_status IN ('CANC', 'AWD', 'WO'))
+                HAVING count(*) = 1 AND bool_and(
+                    f.provider_status IN ('CANC', 'AWD', 'WO', '1H', '2H', 'ET', 'P', 'LIVE', 'HT', 'BT', 'FT', 'AET', 'PEN')
+                    OR (f.provider_status = 'NS' AND f.kickoff_at <= statement_timestamp())
+                )
             ))
             """;
 }
