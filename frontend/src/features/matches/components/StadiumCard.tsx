@@ -1,4 +1,3 @@
-import { MapPin } from "lucide-react";
 import { useState } from "react";
 import type { Stadium } from "../api/stadium";
 import "./stadium-card.css";
@@ -37,11 +36,7 @@ export function StadiumCard({
         />
       )}
       <div className="stadium-card-body">
-        {showLabel && (
-          <p className="stadium-card-label">
-            <MapPin aria-hidden="true" size={16} /> Stadion
-          </p>
-        )}
+        {showLabel && <p>Stadion</p>}
         {stadium.name && <h4>{stadium.name}</h4>}
         {(stadium.address || location) && (
           <p>{[stadium.address, location].filter(Boolean).join(" · ")}</p>

@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from "react";
-import { ChartNoAxesColumn } from "lucide-react";
 import { Tabs } from "radix-ui";
 import {
   fetchMatchStatistics,
@@ -66,7 +65,7 @@ function MatchTeamStatisticsPanel({ match }: { match: FootballMatch }) {
   return (
     <section className="match-statistics" aria-labelledby={headingId} ref={panel} tabIndex={-1}>
       <h3 className="match-panel-title" id={headingId}>
-        <ChartNoAxesColumn size={20} aria-hidden="true" /> Statystyki meczu
+        Statystyki meczu
       </h3>
       {state.status === MatchDetailStatus.Loading && (
         <p className="match-panel-message" role="status">

@@ -1,8 +1,7 @@
 .metrics-scroll {
   overflow: auto;
   max-height: min(65dvh, 46rem);
-  border: 1px solid var(--border);
-  border-radius: 0.85rem;
+  border-block: 1px solid var(--border);
   scrollbar-gutter: stable;
   isolation: isolate;
 }
@@ -38,13 +37,12 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--surface-locked);
+  background: var(--card);
   color: var(--muted-foreground);
   font-size: 0.825rem;
 }
 .metrics-table thead th:first-child {
   padding-left: 1rem;
-  background: var(--surface-locked);
   z-index: 3;
 }
 .metrics-table th button {

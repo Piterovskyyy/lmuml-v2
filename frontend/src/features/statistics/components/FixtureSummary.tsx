@@ -5,17 +5,7 @@ import {
   Outcome,
   Period,
 } from "../model/fixture-distribution";
-import {
-  ChevronDown,
-  Goal,
-  Timer,
-  House,
-  ShieldCheck,
-  ChartColumn,
-  Users,
-  Target,
-  ArrowUpRight,
-} from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { type TeamGame } from "../model/team-statistics";
 import { decimal, percent } from "../model/team-statistics-copy";
 
@@ -49,7 +39,7 @@ function HalfTimeResults({ fixtures }: { fixtures: TeamGame[] }) {
   if (!sample) return null;
   return (
     <div className="outcomes-panel">
-      <h3>Od przerwy do końcowego gwizdka</h3>
+      <h3>Wynik do przerwy i po 90 minutach</h3>
       <p>
         Wiersze pokazują sytuację do przerwy, kolumny wynik po 90 minutach. Procenty dotyczą
         wszystkich meczów z kompletem danych ({sample}).
@@ -198,59 +188,49 @@ export function FixtureSummary({ fixtures }: { fixtures: TeamGame[] }) {
   if (!played) return null;
   const goals = homeGoals + awayGoals;
   const overview = [
-    { name: "Zdobyte gole", value: goals, detail: "Mecze: " + played, icon: Goal },
+    { name: "Zdobyte gole", value: goals, detail: "Mecze: " + played },
     {
       name: "Gole na mecz",
       value: decimal.format(goals / played),
       detail: "Po 90 minutach",
-      icon: ChartColumn,
     },
     {
       name: "Minuty na gola",
       value: goals ? decimal.format((90 * played) / goals) : "—",
       detail: "W przeliczeniu na 90 min",
-      icon: Timer,
     },
     {
       name: "Czyste konto",
       value: percent.format((played - both) / played),
       detail: "Co najmniej jedna drużyna",
-      icon: ShieldCheck,
     },
     {
       name: "Gole gospodarzy",
       value: decimal.format(homeGoals / played),
       detail: "Średnio na mecz",
-      icon: House,
     },
     {
       name: "Gole gości",
       value: decimal.format(awayGoals / played),
       detail: "Średnio na mecz",
-      icon: ArrowUpRight,
     },
     {
       name: "Obie strzeliły",
       value: percent.format(both / played),
       detail: both + " z " + played + " spotkań",
-      icon: Users,
     },
     {
       name: "Min. 3 gole",
       value: percent.format(over[2] / played),
       detail: over[2] + " z " + played + " spotkań",
-      icon: Target,
     },
   ];
   return (
     <>
-      <dl className="statistics-grid fixture-totals">
-        {overview.map(({ name, value, detail, icon: Icon }) => (
+      <dl className="statistics-grid">
+        {overview.map(({ name, value, detail }) => (
           <div className="statistics-metric" key={name}>
-            <dt>
-              {name}
-              <Icon aria-hidden="true" size={18} />
-            </dt>
+            <dt>{name}</dt>
             <dd>
               <strong>{value}</strong>
               <span>{detail}</span>

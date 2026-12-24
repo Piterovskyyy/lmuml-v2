@@ -13,6 +13,7 @@
 
 .lineup-teams {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
 }
 
 .lineup-rosters {
@@ -36,11 +37,6 @@
   align-content: start;
   gap: 0.55rem;
   min-width: 0;
-  padding: 0.6rem;
-  border: 1px solid var(--border);
-  border-block-start-color: color-mix(in srgb, var(--lineup-accent) 55%, var(--border));
-  border-radius: 0.65rem;
-  background: var(--surface-tint);
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
@@ -111,9 +107,6 @@
 .lineup-players {
   display: grid;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  background: var(--surface-tint);
 }
 
 .lineup-players > li {
@@ -121,7 +114,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.6rem;
-  padding: 0.45rem 0.6rem;
+  padding-block: 0.45rem;
   overflow-wrap: anywhere;
 }
 
@@ -261,7 +254,7 @@
 }
 
 .lineup-substitutes .lineup-players {
-  margin: 0 0.45rem 0.45rem;
+  margin: 0 0.7rem 0.45rem;
 }
 
 .lineup-pitch {
@@ -403,10 +396,6 @@
 @container (min-width: 33rem) {
   .lineup-rosters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .lineup-summary {
-    padding-inline: 0.8rem;
   }
 }
 

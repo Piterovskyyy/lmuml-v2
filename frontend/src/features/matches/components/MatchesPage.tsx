@@ -3,15 +3,11 @@ import { m } from "motion/react";
 import {
   ArrowDown,
   ArrowDownUp,
-  ArrowUpRight,
-  CalendarDays,
   Check,
-  CircleAlert,
   Clock3,
   RefreshCw,
   Search,
   SlidersHorizontal,
-  Trophy,
   X,
 } from "lucide-react";
 import { commonCopy } from "@/lib/common-copy";
@@ -148,64 +144,23 @@ export function MatchesPage({
 
   return (
     <main tabIndex={-1}>
-      <section className="hero-section page-container" aria-labelledby="page-heading">
-        <m.div
-          className="hero-copy"
-          initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-        >
-          <div className="hero-eyebrow">
-            <span className="eyebrow-line" />
-            <span>NASZA GRA. NASZE EMOCJE.</span>
-          </div>
-          <h1 id="page-heading">
-            Każdy mecz.
-            <br />
-            <span>Wszystkie emocje.</span>
-          </h1>
+      <m.header
+        className="page-heading page-container"
+        initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+      >
+        <h1 id="page-heading">Rozgrywki</h1>
+        <p>{data ? `${data.competition.name} · sezon ${seasonLabel}` : "Terminarz i wyniki"}</p>
+        {fixturesCapturedAt && (
           <p>
-            Od pierwszego gwizdka do wielkiego finału.
-            <br className="desktop-break" /> Twój sezon, w jednym miejscu.
+            Dane meczów pobrano{" "}
+            <time dateTime={fixturesCapturedAt}>
+              {captureDateTime.format(new Date(fixturesCapturedAt))}
+            </time>
           </p>
-          <a className="hero-link" href={COMPETITION_HREFS[CompetitionView.Fixtures]}>
-            Zobacz mecze <ArrowDown aria-hidden="true" size={17} />
-          </a>
-        </m.div>
-        <m.div
-          className="competition-card"
-          initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: reduceMotion ? 0 : 0.08 }}
-        >
-          <div className="competition-card-top">
-            <span className="competition-symbol">
-              <Trophy aria-hidden="true" strokeWidth={1.5} />
-            </span>
-            <Badge variant="outline" className="season-badge">
-              {seasonLabel}
-            </Badge>
-          </div>
-          <span className="competition-overline">EUROPEJSKIE WIECZORY</span>
-          <h2>{data?.competition.name ?? "Mecze sezonu"}</h2>
-          <div className="competition-card-bottom">
-            <div>
-              {data
-                ? `${formatMatchCount(data.matches.length)} · Jeden sezon`
-                : "Terminarz i wyniki"}
-              {fixturesCapturedAt && (
-                <p className="competition-card-freshness">
-                  Dane meczów pobrano{" "}
-                  <time dateTime={fixturesCapturedAt}>
-                    {captureDateTime.format(new Date(fixturesCapturedAt))}
-                  </time>
-                </p>
-              )}
-            </div>
-            <ArrowUpRight aria-hidden="true" />
-          </div>
-        </m.div>
-      </section>
+        )}
+      </m.header>
 
       <div className="page-container">
         {isHistorical && (
@@ -265,14 +220,9 @@ export function MatchesPage({
               aria-busy={state.status === SeasonMatchesStatus.Loading}
             >
               <div className="matches-heading-row">
-                <div>
-                  <div className="section-kicker">
-                    <span className="line-accent" /> Na boisku
-                  </div>
-                  <h2 id="matches-heading" ref={matchesHeading} tabIndex={-1}>
-                    Mecze sezonu <span>{data?.matches.length ?? "—"}</span>
-                  </h2>
-                </div>
+                <h2 id="matches-heading" ref={matchesHeading} tabIndex={-1}>
+                  Mecze sezonu
+                </h2>
                 {view === CompetitionView.Fixtures && refreshButton}
               </div>
               {state.status === SeasonMatchesStatus.Loading && !data && <LoadingMatches />}
@@ -286,17 +236,11 @@ export function MatchesPage({
               )}
               {data && <MatchBrowser data={data} />}
             </section>
-            <aside className="season-sidebar" aria-label="Informacje o sezonie">
-              {data ? (
+            {data && (
+              <aside className="season-sidebar" aria-label="Informacje o sezonie">
                 <SeasonOverview data={data} />
-              ) : (
-                <div className="sidebar-placeholder">
-                  <Trophy aria-hidden="true" />
-                  <h2>Więcej niż wynik</h2>
-                  <p>Cały sezon, każda drużyna i emocje od kwalifikacji aż do finału.</p>
-                </div>
-              )}
-            </aside>
+              </aside>
+            )}
           </div>
         </div>
       </div>
@@ -420,16 +364,15 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
             ))}
           </SelectContent>
         </Select>
+        <MatchDaySelect
+          groups={allDays}
+          value={day}
+          onChange={(value) => {
+            selectDay(value);
+            setVisibleCount(PAGE_SIZE);
+          }}
+        />
       </div>
-      <MatchDaySelect
-        className="match-day-select-separated"
-        groups={allDays}
-        value={day}
-        onChange={(value) => {
-          selectDay(value);
-          setVisibleCount(PAGE_SIZE);
-        }}
-      />
       <div className="filter-and-sort">
         <div className="status-filters" role="group" aria-label="Status meczów">
           {statusOptions.map((filter) => (
@@ -493,7 +436,6 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
 
       {matchCount === 0 ? (
         <div className="empty-state">
-          <Search aria-hidden="true" />
           <h3>
             {data.matches.length === 0
               ? "Ten sezon jeszcze czeka na mecze"
@@ -515,7 +457,6 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
           {groups.map((group) => (
             <section className="match-group" key={group.key} aria-labelledby={`date-${group.key}`}>
               <div className="date-heading">
-                <CalendarDays aria-hidden="true" size={16} />
                 <h3 id={`date-${group.key}`}>{group.label}</h3>
                 <span>{group.matches.length}</span>
               </div>
@@ -563,7 +504,6 @@ function LoadError({ error, retry }: { error: ApiError; retry: () => void }) {
   const missing = error.status === 404;
   return (
     <div className="error-state" role="alert">
-      <CircleAlert aria-hidden="true" />
       <h3>{missing ? "Nie znaleźliśmy tego sezonu" : "Nie udało się wczytać meczów"}</h3>
       <p>
         {missing

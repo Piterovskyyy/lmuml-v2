@@ -1,4 +1,4 @@
-import { Scale, TrendingUp, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useId, useRef } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
@@ -222,7 +222,6 @@ function DuelScoreboard({ duel }: { duel: Duel }) {
       : secondPick?.player.displayName;
   const leaderSummary = (
     <p className="duel-lead" role="status">
-      <Scale size={18} aria-hidden="true" />
       {!hasSettledScores && <span>{duelCopy.noSettledPoints}</span>}
       {hasSettledScores && lead > 0 && (
         <>
@@ -260,7 +259,6 @@ function DuelScoreboard({ duel }: { duel: Duel }) {
       {isGroup && leaderSummary}
       {swing && (
         <div className="duel-biggest-swing">
-          <TrendingUp aria-hidden="true" size={20} />
           <div>
             <p>{isGroup ? duelCopy.biggestSpread : duelCopy.biggestSwing}</p>
             <strong>

@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { ChartSpline, Flame, Radar, Users } from "lucide-react";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import {
   Consensus,
@@ -41,10 +40,7 @@ function Form({ history, reduceMotion }: Pick<Props, "history" | "reduceMotion">
     <div className="personal-columns">
       {last && (
         <section className="prediction-tile">
-          <h4>
-            <ChartSpline aria-hidden="true" />
-            Miejsce w rankingu
-          </h4>
+          <h4>Miejsce w rankingu</h4>
           <p>
             <strong>{last.position}. miejsce</strong> wśród {last.players} graczy · {last.points}{" "}
             pkt
@@ -77,10 +73,7 @@ function Form({ history, reduceMotion }: Pick<Props, "history" | "reduceMotion">
         </section>
       )}
       <section className="prediction-tile">
-        <h4>
-          <Flame aria-hidden="true" />
-          Twoje serie
-        </h4>
+        <h4>Twoje serie</h4>
         <p>Ostatnie typy od najstarszego do najnowszego.</p>
         <div className="personal-run">
           {picks.slice(-10).map((pick) => (
@@ -126,10 +119,7 @@ function PlayerRadar({
   if (!player || !group) return null;
   return (
     <section className="prediction-tile">
-      <h4>
-        <Radar aria-hidden="true" />
-        Ty na tle grupy
-      </h4>
+      <h4>Ty na tle grupy</h4>
       <div className="prediction-legend">
         <span>Wszyscy</span>
         <span>Ty</span>
@@ -167,10 +157,7 @@ function PlayStyle({ picks, matches, personal }: PickProps & { personal: PlayerS
   const decisions = personal.analysis ? choiceBreakdown(personal.analysis) : [];
   return (
     <section className="prediction-tile">
-      <h4>
-        <Users aria-hidden="true" />
-        Jak typujesz?
-      </h4>
+      <h4>Jak typujesz?</h4>
       <dl className="prediction-rates">
         {decisions.map((row) => (
           <div key={row.outcome}>

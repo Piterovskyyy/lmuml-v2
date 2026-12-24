@@ -1,5 +1,5 @@
 import { useId, useRef } from "react";
-import { ChevronDown, Users } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { PlayerPhoto } from "@/components/football/PlayerPhoto";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { fetchMatchLineups, type LineupPlayer, type MatchLineups } from "../api/match-lineups";
@@ -118,7 +118,7 @@ export function MatchLineupsPanel({ match }: { match: FootballMatch }) {
   return (
     <section className="match-lineups" aria-labelledby={headingId} ref={panel} tabIndex={-1}>
       <h3 className="match-panel-title" id={headingId}>
-        <Users size={20} aria-hidden="true" /> Składy meczowe
+        Składy meczowe
       </h3>
       {state.status === MatchDetailStatus.Loading && (
         <p className="match-panel-message" role="status">

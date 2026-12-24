@@ -1,5 +1,4 @@
 import { formatMatchCount } from "@/features/matches/model/match-presentation";
-import { Bot, UserRound, UsersRound } from "lucide-react";
 import { useId, useState } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { SearchSelect } from "@/components/ui/search-select";
@@ -205,7 +204,6 @@ export function ModelComparison({
   );
   const ownPicksUnavailable = ownComparison && selectedPlayerId === undefined && !player;
   const playerLabel = player?.isCurrentPlayer ? copy.you : (player?.displayName ?? copy.players);
-  const PlayerIcon = player ? UserRound : UsersRound;
   const { rows, compared, playersCorrect, modelCorrect } = buildModelComparison(
     matches,
     data,
@@ -251,15 +249,11 @@ export function ModelComparison({
             </p>
             <dl className="model-comparison-totals" aria-live="polite">
               <div>
-                <dt>
-                  <PlayerIcon size={17} aria-hidden="true" /> {playerLabel}
-                </dt>
+                <dt>{playerLabel}</dt>
                 <dd>{compared > 0 ? `${playersCorrect} / ${compared}` : "—"}</dd>
               </div>
               <div>
-                <dt>
-                  <Bot size={17} aria-hidden="true" /> {copy.model}
-                </dt>
+                <dt>{copy.model}</dt>
                 <dd>{compared > 0 ? `${modelCorrect} / ${compared}` : "—"}</dd>
               </div>
             </dl>

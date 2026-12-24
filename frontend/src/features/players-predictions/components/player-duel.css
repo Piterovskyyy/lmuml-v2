@@ -70,24 +70,19 @@
   padding: clamp(0.85rem, 3vw, 1.5rem);
   border: 1px solid var(--border-strong);
   border-radius: 1rem;
-  background: linear-gradient(135deg, var(--surface-tint), transparent 70%), var(--card);
+  background: var(--card);
 }
 
 .duel-scoreboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.6fr) minmax(0, 1fr);
   align-items: start;
-  gap: 0.65rem;
+  gap: 1rem;
   text-align: center;
 }
 
 .duel-player-score {
   min-width: 0;
-  height: 100%;
-  padding: 0.85rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  background: var(--background);
 }
 
 .duel-player-name,
@@ -134,8 +129,6 @@
 
 .duel-live-score {
   margin-top: 0.55rem;
-  padding-top: 0.55rem;
-  border-top: 1px solid var(--border);
 }
 
 .duel-live-score dd,
@@ -154,21 +147,13 @@
   font-size: 0.875rem;
 }
 
-.duel-lead svg,
-.duel-biggest-swing svg {
-  flex: none;
-  color: var(--primary);
-}
-
 .duel-biggest-swing {
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  margin-top: 0.75rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  background: var(--surface-tint);
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
 }
 
 .duel-biggest-swing > div {
@@ -203,7 +188,6 @@
 
 .duel-match[data-standout="true"] {
   border-color: var(--border-strong);
-  background: linear-gradient(110deg, var(--surface-tint), transparent 55%), var(--card);
 }
 
 .duel-match-result {
@@ -312,13 +296,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-.player-duel[data-group="true"] .duel-pick {
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  background: var(--background);
-}
-
 @media (max-width: 42rem) {
   .duel-scoreboard-grid,
   .duel-match {
@@ -340,12 +317,11 @@
 
   .duel-biggest-swing {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.25rem 0.55rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
   }
 
   .duel-biggest-swing > span {
-    grid-column: 2;
     max-width: none;
     text-align: start;
   }

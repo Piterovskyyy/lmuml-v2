@@ -36,25 +36,20 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 0.65rem;
+  gap: 1.25rem 2rem;
+}
+
+.preview-team-grid + .match-panel-message {
+  padding-block-start: 0.65rem;
+  border-top: 1px solid var(--border);
 }
 
 .preview-form-card,
 .preview-absence-card {
-  --preview-team: var(--primary);
   display: grid;
   gap: 0.65rem;
   min-width: 0;
-  padding: 0.8rem;
-  border: 1px solid color-mix(in srgb, var(--preview-team) 24%, var(--border));
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--preview-team) 6%, var(--card));
   overflow-wrap: anywhere;
-}
-
-.preview-form-card[data-side="AWAY"],
-.preview-absence-card[data-side="AWAY"] {
-  --preview-team: var(--sheen-end);
 }
 
 .preview-form-card h5,
@@ -103,19 +98,15 @@
   font-weight: 700;
 }
 
-.preview-h2h-list {
-  display: grid;
-  gap: 0.45rem;
-}
-
 .preview-h2h-list li {
   display: grid;
   gap: 0.3rem;
-  padding: 0.6rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  background: var(--surface-tint);
+  padding-block: 0.6rem;
   overflow-wrap: anywhere;
+}
+
+.preview-h2h-list li + li {
+  border-top: 1px solid var(--border);
 }
 
 .preview-h2h-score {
@@ -131,10 +122,6 @@
 }
 
 .preview-h2h-score > strong {
-  padding: 0.25rem 0.45rem;
-  border: 1px solid var(--border);
-  border-radius: 0.42rem;
-  color: var(--primary);
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -194,12 +181,6 @@
 
 .preview-absence-status {
   --absence-tone: var(--muted-foreground);
-  width: fit-content;
-  max-width: 100%;
-  padding: 0.18rem 0.42rem;
-  border: 1px solid color-mix(in srgb, var(--absence-tone) 25%, var(--border));
-  border-radius: 0.35rem;
-  background: color-mix(in srgb, var(--absence-tone) 11%, var(--card));
   color: var(--absence-tone);
   font-size: 0.78rem;
   font-weight: 650;

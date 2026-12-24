@@ -57,7 +57,7 @@
 .next-goal-scenarios {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
-  gap: 0.5rem;
+  gap: 0 2rem;
 }
 
 .next-goal-scenario {
@@ -65,10 +65,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 0.25rem 0.75rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--card);
+  padding-block: 0.65rem;
+  border-top: 1px solid var(--border);
 }
 
 .next-goal-team {

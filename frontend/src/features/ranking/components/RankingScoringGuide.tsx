@@ -55,7 +55,7 @@ export function RankingScoringGuide() {
               różnicę między liczbą bramek w typie i meczu, osobno dla każdej drużyny. Dokładny
               wynik daje 10 punktów, a przy dużej różnicy możesz dostać punkty ujemne.
             </p>
-            <div className="bg-secondary/30 space-y-2 rounded-lg border p-3">
+            <div className="border-border space-y-2 border-y py-3">
               <h3 className="font-semibold">Przykłady dla wyniku 2:1</h3>
               <dl className="grid gap-1">
                 <div className="flex flex-wrap justify-between gap-x-3">

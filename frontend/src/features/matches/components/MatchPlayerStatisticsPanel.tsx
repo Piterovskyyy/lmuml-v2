@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { ChevronDown, Users } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { PlayerPhoto } from "@/components/football/PlayerPhoto";
 import { Input } from "@/components/ui/input";
 import { fetchMatchPlayerStatistics, type PlayerStatistics } from "../api/match-player-statistics";
@@ -128,7 +128,7 @@ export function MatchPlayerStatisticsPanel({ match }: { match: FootballMatch }) 
       tabIndex={-1}
     >
       <h3 className="match-panel-title" id={headingId}>
-        <Users size={20} aria-hidden="true" /> Statystyki zawodników
+        Statystyki zawodników
       </h3>
       {state.status === MatchDetailStatus.Loading && (
         <p className="match-panel-message" role="status">

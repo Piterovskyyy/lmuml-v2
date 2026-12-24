@@ -1,5 +1,5 @@
 import { CompetitionView, COMPETITION_HREFS } from "@/lib/player-routes";
-import { ArrowDown, CalendarDays, CircleCheck, Flag, Shield, Trophy } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SeasonMatchesResponse } from "../api/season-matches";
 import { tournamentStage, TournamentStage } from "../model/competition-stage";
@@ -38,46 +38,33 @@ export function SeasonOverview({ data }: { data: SeasonMatchesResponse }) {
   return (
     <>
       <section className="season-summary" aria-labelledby="season-summary-heading">
-        <div className="section-kicker">
-          <span className="line-accent" /> W liczbach
-        </div>
-        <h2 id="season-summary-heading">Historia tego sezonu</h2>
-        <div className="season-stat-grid">
+        <h2 id="season-summary-heading">Sezon w liczbach</h2>
+        <dl className="season-stats">
           <div>
-            <Shield aria-hidden="true" />
-            <strong>{teamCount}</strong>
-            <span>Drużyny</span>
+            <dt>Drużyny</dt>
+            <dd>{teamCount}</dd>
           </div>
           <div>
-            <Flag aria-hidden="true" />
-            <strong>{data.matches.length}</strong>
-            <span>Mecze</span>
+            <dt>Mecze</dt>
+            <dd>{data.matches.length}</dd>
           </div>
           <div>
-            <CircleCheck aria-hidden="true" />
-            <strong>{completed}</strong>
-            <span>Zakończone</span>
+            <dt>Zakończone</dt>
+            <dd>{completed}</dd>
           </div>
           <div>
-            <Trophy aria-hidden="true" />
-            <strong>{allGoalsKnown ? totalGoals.toLocaleString("pl-PL") : "—"}</strong>
-            <span>Gole w meczach</span>
+            <dt>Gole w meczach</dt>
+            <dd>{allGoalsKnown ? totalGoals.toLocaleString("pl-PL") : "—"}</dd>
           </div>
-        </div>
+        </dl>
         <p className="summary-caption">
           Cały katalog, łącznie z kwalifikacjami.{allGoalsKnown && " Gole bez serii karnych."}
         </p>
       </section>
       {featured && (
         <section className="season-finale" aria-labelledby="finale-heading">
-          <div className="finale-heading">
-            <Trophy aria-hidden="true" size={18} />
-            <h2 id="finale-heading">
-              {finalMatch ? "Tak zakończył się sezon" : "Ostatni zakończony mecz"}
-            </h2>
-          </div>
+          <h2 id="finale-heading">{finalMatch ? "Finał" : "Ostatni zakończony mecz"}</h2>
           <p>
-            {finalMatch ? "Finał" : "Mecz sezonu"} ·{" "}
             {new Intl.DateTimeFormat("pl-PL", {
               day: "numeric",
               month: "long",
@@ -92,7 +79,7 @@ export function SeasonOverview({ data }: { data: SeasonMatchesResponse }) {
             </div>
             <strong>
               {formatScore(primaryScore(featured))}
-              <small>PO 90 MIN</small>
+              <small>Po 90 min</small>
             </strong>
             <div>
               <TeamCrest name={featured.awayTeam.name} logoUrl={featured.awayTeam.logoUrl} />
@@ -107,10 +94,7 @@ export function SeasonOverview({ data }: { data: SeasonMatchesResponse }) {
         </section>
       )}
       <section className="results-guide" id="o-wynikach" aria-labelledby="results-guide-heading">
-        <span className="guide-icon">
-          <CalendarDays aria-hidden="true" size={21} />
-        </span>
-        <h2 id="results-guide-heading">Wynik bez wątpliwości</h2>
+        <h2 id="results-guide-heading">Jak podajemy wyniki</h2>
         <p>
           Główny wynik zakończonego meczu pokazujemy <strong>po 90 minutach</strong> z doliczonym
           czasem.

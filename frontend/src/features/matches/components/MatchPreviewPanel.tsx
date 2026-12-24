@@ -1,5 +1,4 @@
 import { useId, useRef } from "react";
-import { ChartNoAxesColumn, History, UserRoundX } from "lucide-react";
 import { PlayerPhoto } from "@/components/football/PlayerPhoto";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import {
@@ -41,17 +40,15 @@ const formMetrics = [
 function TeamFormCard({
   team,
   form,
-  side,
 }: {
   team: FootballMatch["homeTeam"];
   form: PreviewTeamForm | null;
-  side: PreviewSide;
 }) {
   const recent = form?.recentForm ?? [];
   const availableMetrics = form ? formMetrics.filter(({ key }) => form[key] !== null) : [];
 
   return (
-    <article className="preview-form-card" data-side={side}>
+    <article className="preview-form-card">
       <h5>
         <TeamCrest name={team.name} logoUrl={team.logoUrl} />
         {team.name}
@@ -80,7 +77,6 @@ function HeadToHead({ data }: { data: NonNullable<MatchPreview["headToHead"]> })
   return (
     <section className="preview-block" aria-labelledby={heading}>
       <h4 id={heading} className="match-panel-title">
-        <History aria-hidden="true" size={18} />
         Bezpośrednie spotkania
       </h4>
       {data.items.length ? (
@@ -128,7 +124,6 @@ function Absences({
   return (
     <section className="preview-block" aria-labelledby={heading}>
       <h4 id={heading} className="match-panel-title">
-        <UserRoundX aria-hidden="true" size={18} />
         Nieobecności i wątpliwe występy
       </h4>
       {data.items.length ? (
@@ -137,7 +132,7 @@ function Absences({
             const players = data.items.filter((item) => item.side === side);
             if (!players.length) return null;
             return (
-              <article key={side} className="preview-absence-card" data-side={side}>
+              <article key={side} className="preview-absence-card">
                 <h5>{name}</h5>
                 <ul>
                   {players.map((player, index) => (
@@ -177,13 +172,10 @@ function PreviewContent({ data, match }: { data: MatchPreview; match: FootballMa
     <>
       {hasForm && (
         <section className="preview-block">
-          <h4 className="match-panel-title">
-            <ChartNoAxesColumn aria-hidden="true" size={18} />
-            Forma w rozgrywkach
-          </h4>
+          <h4 className="match-panel-title">Forma w rozgrywkach</h4>
           <div className="preview-team-grid">
-            <TeamFormCard team={match.homeTeam} form={data.homeForm} side={PreviewSide.Home} />
-            <TeamFormCard team={match.awayTeam} form={data.awayForm} side={PreviewSide.Away} />
+            <TeamFormCard team={match.homeTeam} form={data.homeForm} />
+            <TeamFormCard team={match.awayTeam} form={data.awayForm} />
           </div>
         </section>
       )}

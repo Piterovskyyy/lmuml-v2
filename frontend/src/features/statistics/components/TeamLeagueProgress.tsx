@@ -5,7 +5,7 @@ import { LeagueRace } from "./LeagueRace";
 import { teamSearchLabel } from "../model/team-statistics-copy";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Chart } from "chart.js";
-import { ArrowRight, ChartNoAxesColumnIncreasing, RefreshCw } from "lucide-react";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { SearchSelect } from "@/components/ui/search-select";
 import { commonCopy } from "@/lib/common-copy";
@@ -372,9 +372,7 @@ export function TeamLeagueProgress({
       aria-labelledby={`${id}-title`}
     >
       <div className="team-progress-header">
-        <h2 id={`${id}-title`}>
-          <ChartNoAxesColumnIncreasing aria-hidden="true" /> Przebieg fazy ligowej
-        </h2>
+        <h2 id={`${id}-title`}>Przebieg fazy ligowej</h2>
         {placementHistory.length > 0 && (
           <div className="progress-view" role="group" aria-label="Widok kolejek">
             {Object.values(ProgressView).map((key) => (

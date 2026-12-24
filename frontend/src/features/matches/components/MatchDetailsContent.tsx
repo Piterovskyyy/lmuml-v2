@@ -2,16 +2,10 @@ import { useRef, useState } from "react";
 import { ChartNoAxesColumn, ListOrdered, Users } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
-import { TeamCrest } from "@/components/football/TeamCrest";
 import { matchHref } from "@/lib/player-routes";
 import { MatchDetailCache, MatchDetailCacheContext } from "../api/match-detail-cache";
 import type { FootballMatch } from "../api/season-matches";
-import {
-  formatScore,
-  primaryScore,
-  primaryScoreLabel,
-  scoreDetails,
-} from "../model/match-presentation";
+import { formatScore, scoreDetails } from "../model/match-presentation";
 import { MatchEventsPanel } from "./MatchEventsPanel";
 import { MatchLineupsPanel } from "./MatchLineupsPanel";
 import { MatchPreviewPanel } from "./MatchPreviewPanel";
@@ -47,16 +41,6 @@ export default function MatchDetailsContent({
     <>
       {!scheduled && (
         <>
-          {!hasDetailsTabs && (
-            <div className="detail-teams">
-              <TeamCrest name={match.homeTeam.name} logoUrl={match.homeTeam.logoUrl} />
-              <strong>
-                {formatScore(primaryScore(match))}
-                <span>{primaryScoreLabel(match)}</span>
-              </strong>
-              <TeamCrest name={match.awayTeam.name} logoUrl={match.awayTeam.logoUrl} />
-            </div>
-          )}
           <dl className="score-breakdown">
             <div>
               <dt>Do przerwy</dt>

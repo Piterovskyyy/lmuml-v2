@@ -1,5 +1,4 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
-import { CalendarDays } from "lucide-react";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { MatchDaySelect } from "@/features/matches/components/MatchDaySelect";
 import { MatchRow } from "@/features/matches/components/MatchRow";
@@ -70,7 +69,6 @@ export function PublishedRoundMatches({
           aria-labelledby={`${headingPrefix}-${day.key}`}
         >
           <div className="date-heading">
-            <CalendarDays size={16} aria-hidden="true" />
             <h3 id={`${headingPrefix}-${day.key}`}>{day.label}</h3>
             {day.key !== "unknown" && <span>Czas polski</span>}
           </div>

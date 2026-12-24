@@ -1,4 +1,4 @@
-import { ArrowDown, Check, Clock3, Info, ShieldCheck } from "lucide-react";
+import { ArrowDown, Clock3, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MatchState } from "@/features/matches/model/match-status";
 import { DemoScenario, type DemoRound } from "../model/demo-round";
@@ -30,24 +30,19 @@ export function RoundSummary({
   return (
     <aside className="prediction-sidebar" aria-label="Podsumowanie typów">
       <section className="round-progress-card">
-        <div className="section-kicker">
-          <span className="line-accent" /> Twój plan na wieczór
-        </div>
         <h2>Twoja runda</h2>
-        <div className="round-progress-number">
-          <strong>
-            {saved}
-            <span> / {round.matches.length}</span>
-          </strong>
-          <Check aria-hidden="true" />
-        </div>
-        <p>typów zapisanych w podglądzie</p>
         <progress
           max={round.matches.length}
           value={saved}
           aria-label="Typy zapisane w podglądzie"
         />
         <dl className="round-progress-details">
+          <div>
+            <dt>Zapisane typy</dt>
+            <dd>
+              {saved} z {round.matches.length}
+            </dd>
+          </div>
           <div>
             <dt>Bez zapisanego typu</dt>
             <dd>{round.matches.length - saved}</dd>
@@ -80,10 +75,7 @@ export function RoundSummary({
         </div>
       </section>
       <section className="prediction-guide">
-        <span className="guide-icon">
-          <ShieldCheck aria-hidden="true" />
-        </span>
-        <h2>Prosta gra. Jasne zasady.</h2>
+        <h2>Zasady typowania</h2>
         <ol>
           <li>Wpisz gole obu drużyn.</li>
           <li>Zapisz gotowe typy jednym przyciskiem.</li>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, ListFilter, RefreshCw, Trophy } from "lucide-react";
+import { Activity, ListFilter, RefreshCw } from "lucide-react";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -158,14 +158,9 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
 
   return (
     <main tabIndex={-1} className="ranking-page page-container" aria-labelledby="ranking-title">
-      <header className="ranking-hero ranking-classification-hero">
-        <span className="ranking-hero-icon">
-          <Trophy aria-hidden="true" />
-        </span>
-        <div>
-          <h1 id="ranking-title">{PLAYER_PAGES[AppPage.Ranking].label}</h1>
-          {metadata && <p>{metadata.seasonName}</p>}
-        </div>
+      <header className="page-heading">
+        <h1 id="ranking-title">{PLAYER_PAGES[AppPage.Ranking].label}</h1>
+        {metadata && <p>{metadata.seasonName}</p>}
       </header>
       {navigation}
       <section className="ranking-panel" aria-label="Klasyfikacja graczy">

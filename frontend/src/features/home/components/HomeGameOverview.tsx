@@ -2,7 +2,7 @@ import { AppPage, PLAYER_PAGES, statisticsHref, StatisticsView } from "@/lib/pla
 import { isAccessDeniedStatus } from "@/lib/http-status";
 import { commonCopy } from "@/lib/common-copy";
 import { useEffect, useState } from "react";
-import { ArrowRight, ChartNoAxesColumn, Trophy, UserRound } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 import {
@@ -132,12 +132,9 @@ export function HomeGameOverview({
 
   return (
     <div className="home-game-overview">
-      <section
-        className="home-preview-panel home-game-leaders"
-        aria-labelledby="home-ranking-title"
-      >
+      <section className="home-preview-panel" aria-labelledby="home-ranking-title">
         <h2 className="home-preview-heading" id="home-ranking-title">
-          <Trophy size={21} aria-hidden="true" /> Ranking graczy
+          Ranking graczy
         </h2>
         {game && <p className="home-preview-season">{game.seasonName}</p>}
         {!game && stats.status === "loading" && <p role="status">Wczytuję czołówkę rankingu…</p>}
@@ -170,11 +167,11 @@ export function HomeGameOverview({
       </section>
       <section className="home-game-counts home-preview-panel" aria-labelledby="home-game-title">
         <h2 className="home-preview-heading" id="home-game-title">
-          <ChartNoAxesColumn size={21} aria-hidden="true" /> Gra w liczbach
+          Gra w liczbach
         </h2>
         {game && (
           <>
-            <dl className="home-game-metrics">
+            <dl className="home-stats">
               <div>
                 <dt>Gracze w rankingu</dt>
                 <dd>{count.format(game.playersWithSettledPredictions)}</dd>
@@ -289,10 +286,10 @@ function HomePersonalGame({
         aria-labelledby="home-personal-title"
       >
         <h2 className="home-preview-heading" id="home-personal-title">
-          <UserRound size={21} aria-hidden="true" /> Twoja gra
+          Twoja gra
         </h2>
         {currentPlayer ? (
-          <dl className="home-game-metrics home-personal-metrics">
+          <dl className="home-stats">
             <div>
               <dt>Miejsce</dt>
               <dd>{currentPlayer.position}.</dd>

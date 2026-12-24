@@ -1,7 +1,7 @@
 import { formatMatchCount } from "@/features/matches/model/match-presentation";
 import { useState } from "react";
 import { m } from "motion/react";
-import { CalendarDays, Check, FlaskConical, LockKeyhole, PencilLine } from "lucide-react";
+import { Check, FlaskConical, LockKeyhole, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MatchState } from "@/features/matches/model/match-status";
 import { DemoScenario, demoRounds, type DemoMatch, type DemoRound } from "../model/demo-round";
@@ -120,25 +120,16 @@ export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
         </div>
       </section>
       <m.div
-        className="predictions-heading"
+        className="page-heading"
         initial={reduceMotion ? false : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
       >
-        <div>
-          <div className="section-kicker">
-            <span className="line-accent" /> Nasza gra · Przykładowa runda
-          </div>
-          <h1 id="predictions-heading">
-            Moje <span>typy.</span>
-          </h1>
-          <p>Twój piłkarski wieczór zaczyna się tutaj.</p>
-        </div>
-        <div className="round-heading-label">
-          <span>Runda</span>
-          <strong>{round.number}</strong>
-          <span>{formatMatchCount(round.matches.length)} · Wynik po 90 min</span>
-        </div>
+        <h1 id="predictions-heading">Moje typy</h1>
+        <p>
+          Przykładowa runda {round.number} · {formatMatchCount(round.matches.length)} · wynik po 90
+          min
+        </p>
       </m.div>
       <div className="predictions-layout">
         <section className="prediction-list" aria-labelledby="round-matches-heading">
@@ -157,7 +148,6 @@ export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
             </span>
           </div>
           <div className="prediction-date">
-            <CalendarDays aria-hidden="true" size={17} />
             <h3>{date}</h3>
             <span>Czas polski</span>
           </div>

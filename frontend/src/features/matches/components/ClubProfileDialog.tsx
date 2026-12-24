@@ -1,4 +1,4 @@
-import { ChevronRight, ClipboardList, History, Shield, Users } from "lucide-react";
+import { ChevronRight, ClipboardList, Shield, Users } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
@@ -65,9 +65,7 @@ function ClubProfileOverview({ data }: { data: ClubProfileResponse }) {
       )}
       {data.recentMatches.length > 0 && (
         <section className="club-profile-block">
-          <h3>
-            <History aria-hidden="true" size={17} /> Ostatnie mecze
-          </h3>
+          <h3>Ostatnie mecze</h3>
           <p className="club-profile-message">Wyniki z perspektywy drużyny.</p>
           <RecentTeamMatchList matches={data.recentMatches} />
           {data.recentMatchesCapturedAt && (

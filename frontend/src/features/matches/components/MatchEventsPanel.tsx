@@ -4,7 +4,6 @@ import {
   CircleDot,
   CircleHelp,
   CircleOff,
-  ListOrdered,
   RectangleVertical,
   Video,
   type LucideIcon,
@@ -171,7 +170,7 @@ export function MatchEventsPanel({ match }: { match: FootballMatch }) {
   return (
     <section className="match-events" aria-labelledby={headingId} ref={panel} tabIndex={-1}>
       <h3 className="match-panel-title" id={headingId}>
-        <ListOrdered size={20} aria-hidden="true" /> Przebieg meczu
+        Przebieg meczu
       </h3>
       {state.status === MatchDetailStatus.Loading && (
         <p className="match-panel-message" role="status">
@@ -187,7 +186,7 @@ export function MatchEventsPanel({ match }: { match: FootballMatch }) {
       {state.status === MatchDetailStatus.Ready && (
         <>
           {state.data.events.length > 0 ? (
-            <ol className="match-events-list" role="list">
+            <ol role="list">
               {state.data.events.map((event, position) => (
                 <MatchEventRow event={event} match={match} key={position} />
               ))}

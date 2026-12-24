@@ -120,9 +120,7 @@ export function App() {
               aria-label="LMuML — strona główna"
             >
               <BrandMark />
-              <span>
-                LMuML<span className="brand-tagline">Razem dla piłki.</span>
-              </span>
+              <span>LMuML</span>
             </a>
             <AppNavigation page={page} />
             <div className="header-actions">
@@ -244,12 +242,8 @@ export function App() {
               </div>
             )}
             <footer className="site-footer page-container">
-              <span className="footer-brand">
-                LMuML<span>Piłka łączy. Wyniki zostają.</span>
-              </span>
-              <span>
-                Niezależna aplikacja kibiców <span aria-hidden="true">↗</span>
-              </span>
+              <span className="footer-brand">LMuML</span>
+              <span>Niezależna aplikacja kibiców</span>
             </footer>
           </div>
         </SeasonCatalogContext.Provider>
