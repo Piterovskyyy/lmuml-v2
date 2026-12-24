@@ -110,3 +110,32 @@
     }
   }
 }
+
+.prediction-outcome-bar summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: 2.75rem;
+  border-radius: 0.35rem;
+}
+.prediction-outcome-bar summary::-webkit-details-marker {
+  display: none;
+}
+.prediction-outcome-bar summary .prediction-outcome-summary {
+  align-items: center;
+}
+.prediction-outcome-bar summary strong {
+  margin-right: auto;
+}
+.prediction-outcome-bar summary [data-outcome] {
+  color: var(--distribution-color);
+  font-weight: 600;
+}
+.prediction-outcome-bar details[open] svg {
+  transform: rotate(180deg);
+}
+.prediction-outcome-bar details p {
+  margin-top: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  text-align: center;
+}

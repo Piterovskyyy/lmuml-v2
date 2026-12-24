@@ -103,7 +103,9 @@
 .prediction-date h3 {
   color: var(--foreground);
   font-weight: 500;
-  text-transform: capitalize;
+}
+.prediction-date h3::first-letter {
+  text-transform: uppercase;
 }
 .prediction-date > span {
   margin-left: auto;
@@ -128,7 +130,15 @@
   border-radius: 0.75rem;
   background: var(--popover);
 }
-@media (max-width: 640px) {
+@media (max-height: 480px) {
+  .published-prediction-form .prediction-save-bar {
+    position: static;
+  }
+  .published-prediction-form .prediction-inputs input {
+    scroll-margin-top: 0;
+  }
+}
+@media (max-width: 640px) and (min-height: 481px) {
   /* WebKit never scrolls to a control that is already on screen, even under the sticky save bar.
      Leave room for the bar and for the score fields above the focused button. */
   .published-prediction-form :is(a, button) {
@@ -369,7 +379,8 @@
   color: var(--muted-foreground);
 }
 .prediction-results dd {
-  font-weight: 600;
+  font-size: 1rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .prediction-locked {

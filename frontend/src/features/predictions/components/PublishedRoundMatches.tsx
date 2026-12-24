@@ -9,18 +9,26 @@ export function PublishedRoundMatches({
   matches,
   seasonCode,
   renderMatch,
+  openMatches,
   focusRequest,
   onMatchFocused,
 }: {
   matches: readonly FootballMatch[];
   seasonCode?: string;
   renderMatch?: (match: FootballMatch) => ReactNode;
-  focusRequest?: { matchId: string };
+  openMatches?: readonly FootballMatch[];
+  focusRequest?: { matchId: string; review?: boolean };
   onMatchFocused?: () => void;
 }) {
   const headingPrefix = useId();
   const targetSection = useRef<HTMLElement>(null);
   const days = groupMatchesByDate(matches);
+  if (openMatches?.length) {
+    const open = new Set(openMatches.map((match) => match.id));
+    const closedDay = (day: (typeof days)[number]) =>
+      Number(!day.matches.some((match) => open.has(match.id)));
+    days.sort((a, b) => closedDay(a) - closedDay(b));
+  }
   const { day, selectDay, visibleDays } = useMatchDayFilter(days);
   const targetDay =
     focusRequest &&
@@ -41,13 +49,12 @@ export function PublishedRoundMatches({
       card?.querySelectorAll<HTMLInputElement>("input[inputmode=numeric]") ?? [],
     );
     const field = fields.find((input) => input.value === "") ?? fields[0];
-    field?.focus({ preventScroll: true });
-    if (field) {
-      // On short screens center the actual field, even when large text makes the card taller.
-      const target =
-        window.innerHeight < 650 ? field : (field.closest(".prediction-matchup") ?? card);
-      target?.scrollIntoView?.({ block: "center", behavior: "instant" });
-    }
+    const confirm =
+      focusRequest.review && card?.querySelector<HTMLButtonElement>("[data-review-draft]");
+    const control = confirm || field;
+    control?.focus({ preventScroll: true });
+    const target = confirm || field?.closest(".prediction-matchup") || card;
+    target?.scrollIntoView?.({ block: "center", behavior: "instant" });
     onMatchFocused?.();
   }, [day, focusRequest, onMatchFocused, selectDay, targetDay]);
 

@@ -34,6 +34,17 @@ export function AppNavigation({ page }: { page: AppPage }) {
           <a
             key={target}
             className="nav-link"
+            onClick={(event) => {
+              if (
+                target === page &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                !event.shiftKey &&
+                !event.altKey
+              ) {
+                window.scrollTo({ top: 0, behavior: "instant" });
+              }
+            }}
             href={href}
             aria-current={target === section ? (page === target ? "page" : "location") : undefined}
           >

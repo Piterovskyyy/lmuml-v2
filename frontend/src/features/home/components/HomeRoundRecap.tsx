@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 import { commonCopy } from "@/lib/common-copy";
 import { isAccessDeniedStatus } from "@/lib/http-status";
-import { AppPage, matchHref, roundHref } from "@/lib/player-routes";
+import { AppPage, matchHash, roundHash } from "@/lib/player-routes";
 import { fetchRoundRecap, type RoundRecap } from "../api/round-recap";
 import "./home-round-recap.css";
 
@@ -32,21 +32,26 @@ type Snapshot = {
 
 export function HomeRoundRecap({
   seasonCode,
+  checking,
   playerId,
   resultsRevision,
 }: {
   seasonCode: string;
+  checking: boolean;
   playerId: string | undefined;
   resultsRevision: number;
 }) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
+    if (checking) return;
     const controller = new AbortController();
     fetchRoundRecap(seasonCode, controller.signal).then(
       (recap) => {
         if (controller.signal.aborted) return;
+        setRetrying(false);
         setSnapshot({
           recap: recap && !playerId ? { ...recap, personal: null } : recap,
           playerId,
@@ -55,6 +60,7 @@ export function HomeRoundRecap({
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
+        setRetrying(false);
         const accessDenied =
           error instanceof PlayerAccountError && isAccessDeniedStatus(error.status);
         setSnapshot((previous) => {
@@ -68,7 +74,7 @@ export function HomeRoundRecap({
       },
     );
     return () => controller.abort();
-  }, [seasonCode, playerId, resultsRevision, attempt]);
+  }, [checking, seasonCode, playerId, resultsRevision, attempt]);
 
   if (!snapshot?.recap && !snapshot?.failed) return null;
 
@@ -109,14 +115,11 @@ export function HomeRoundRecap({
               </div>
             )}
             {personal && (
-              <div>
+              <div inert={checking} style={{ visibility: checking ? "hidden" : undefined }}>
                 <dt>Twoje punkty w rundzie</dt>
                 <dd>
                   <strong>{numberFormat.format(personal.points)} pkt</strong>
-                  <a
-                    className="home-recap-pick"
-                    href={matchHref(seasonCode, personal.bestMatch.matchId)}
-                  >
+                  <a className="home-recap-pick" href={matchHash(personal.bestMatch.matchId)}>
                     <span>
                       Najlepszy typ · {personal.bestMatch.homeTeamName} –{" "}
                       {personal.bestMatch.awayTeamName} ·{" "}
@@ -128,10 +131,7 @@ export function HomeRoundRecap({
               </div>
             )}
           </dl>
-          <a
-            className="home-preview-link"
-            href={roundHref(AppPage.Ranking, seasonCode, recap.round.id)}
-          >
+          <a className="home-preview-link" href={roundHash(AppPage.Ranking, recap.round.id)}>
             Zobacz ranking rundy <ArrowRight size={16} aria-hidden="true" />
           </a>
         </>
@@ -143,8 +143,16 @@ export function HomeRoundRecap({
               ? "Nie udało się odświeżyć podsumowania. Pokazujemy poprzednie dane."
               : "Nie udało się pobrać podsumowania rundy."}
           </p>
-          <Button type="button" variant="outline" onClick={() => setAttempt((value) => value + 1)}>
-            {commonCopy.retry}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={retrying || checking}
+            onClick={() => {
+              setRetrying(true);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            {retrying ? "Wczytuję…" : commonCopy.retry}
           </Button>
         </div>
       )}

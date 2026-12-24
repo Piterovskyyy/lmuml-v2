@@ -1,3 +1,4 @@
+import { predictionCount, polishCount } from "@/lib/polish-count";
 import { AppPage, PLAYER_PAGES, statisticsHref, StatisticsView } from "@/lib/player-routes";
 import { isAccessDeniedStatus } from "@/lib/http-status";
 import { commonCopy } from "@/lib/common-copy";
@@ -59,7 +60,7 @@ function AccuracyBreakdown({ stats }: { stats: GameStatistics }) {
             <li key={type}>
               <span className="home-accuracy-swatch" data-part={type} aria-hidden="true" />
               <span>{label}</span>
-              <strong title={count.format(value) + " typów"}>
+              <strong title={predictionCount(value)}>
                 {rate.format(value / stats.settledPredictions)}
               </strong>
             </li>
@@ -81,7 +82,16 @@ function RoundActivity({ rounds }: { rounds: readonly GameRound[] }) {
         {recentRounds.map((round) => (
           <li
             key={round.number}
-            title={round.name + " · " + round.settledPredictions + " rozliczonych typów"}
+            title={
+              round.name +
+              " · " +
+              polishCount(
+                round.settledPredictions,
+                "rozliczony typ",
+                "rozliczone typy",
+                "rozliczonych typów",
+              )
+            }
           >
             <span className="sr-only">{round.name}, rozliczone typy:</span>
             <strong>{count.format(round.settledPredictions)}</strong>
@@ -99,10 +109,12 @@ function RoundActivity({ rounds }: { rounds: readonly GameRound[] }) {
 export function HomeGameOverview({
   seasonCode,
   playerId,
+  checking,
   resultsRevision,
 }: {
   seasonCode: string;
   playerId: string | undefined;
+  checking: boolean;
   resultsRevision: number;
 }) {
   const [stats, setStats] = useState<Read<GameStatistics>>({ status: "loading" });
@@ -210,6 +222,7 @@ export function HomeGameOverview({
       {playerId && (
         <HomePersonalGame
           key={playerId}
+          checking={checking}
           seasonCode={seasonCode}
           resultsRevision={resultsRevision}
         />
@@ -233,7 +246,9 @@ export function HomeGameOverview({
 function HomePersonalGame({
   seasonCode,
   resultsRevision,
+  checking,
 }: {
+  checking: boolean;
   seasonCode: string;
   resultsRevision: number;
 }) {
@@ -241,6 +256,7 @@ function HomePersonalGame({
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (checking) return;
     const controller = new AbortController();
     fetchPlayerRanking(seasonCode, null, RankingSort.Points, controller.signal).then(
       (data) => {
@@ -255,7 +271,7 @@ function HomePersonalGame({
       },
     );
     return () => controller.abort();
-  }, [seasonCode, attempt, resultsRevision]);
+  }, [seasonCode, attempt, resultsRevision, checking]);
 
   const retryControls = ranking.status === "error" && (
     <div className="home-game-retry">
@@ -282,6 +298,8 @@ function HomePersonalGame({
   return (
     <>
       <section
+        inert={checking}
+        style={{ visibility: checking ? "hidden" : undefined }}
         className="home-preview-panel home-personal-panel"
         aria-labelledby="home-personal-title"
       >

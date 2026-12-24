@@ -250,6 +250,10 @@ describe("App navigation", () => {
       render(<App />);
     });
 
+    expect(screen.getByRole("link", { name: "Przejdź do bieżącego sezonu" })).toHaveAttribute(
+      "href",
+      "/",
+    );
     expect(document.title).toBe("Typy graczy · LMuML");
     expect(screen.getByRole("heading", { name: "Typy graczy testowe" })).toBeInTheDocument();
     expect(within(screen.getByRole("main")).getByText("liga-archiwalna")).toBeInTheDocument();

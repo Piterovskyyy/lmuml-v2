@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { commonCopy } from "@/lib/common-copy";
 import { CompetitionView, COMPETITION_HREFS } from "@/lib/player-routes";
 import { ArrowRight } from "lucide-react";
@@ -19,7 +20,7 @@ import "./home-preview.css";
 const PREVIEW_MATCHES = 3;
 const PREVIEW_STANDINGS = 5;
 
-function selectMatches(matches: readonly FootballMatch[], now: number) {
+function selectMatches(matches: readonly FootballMatch[], now: number, openMatchId: string | null) {
   const dated = matches.flatMap((match) =>
     match.kickoffAt ? [{ match, kickoff: Date.parse(match.kickoffAt) }] : [],
   );
@@ -29,10 +30,24 @@ function selectMatches(matches: readonly FootballMatch[], now: number) {
   const recent = dated
     .filter(({ kickoff, match }) => kickoff <= now && isResolvedMatch(match))
     .sort((a, b) => b.kickoff - a.kickoff);
-  const hasUpcoming = upcoming.length > 0;
+  const live = dated.filter(
+    ({ match }) =>
+      match.status.state === MatchState.Live || match.status.state === MatchState.Break,
+  );
+  const lastDay = recent.filter(({ kickoff }) => now - kickoff < 86_400_000);
+  const highlights = [...live, ...lastDay, ...upcoming];
+  const selected = (highlights.length ? highlights : recent)
+    .slice(0, PREVIEW_MATCHES)
+    .map(({ match }) => match);
+  const openMatch = matches.find(({ id }) => id === openMatchId);
   return {
-    title: hasUpcoming || recent.length === 0 ? "Najbliższe mecze" : "Ostatnie wyniki",
-    matches: (hasUpcoming ? upcoming : recent).slice(0, PREVIEW_MATCHES).map(({ match }) => match),
+    title:
+      live.length || (lastDay.length && upcoming.length)
+        ? "Mecze i wyniki"
+        : upcoming.length || !recent.length
+          ? "Najbliższe mecze"
+          : "Ostatnie wyniki",
+    matches: openMatch && !selected.includes(openMatch) ? [openMatch, ...selected] : selected,
   };
 }
 
@@ -47,6 +62,7 @@ export function HomeCompetitionPreview({
     streamUpdates: true,
     onResultsRefresh,
   });
+  const [openMatchId, setOpenMatchId] = useState<string | null>(null);
   const data = state.data?.season.code === seasonCode ? state.data : undefined;
 
   if (!data) {
@@ -66,7 +82,7 @@ export function HomeCompetitionPreview({
     );
   }
 
-  const preview = selectMatches(data.matches, Date.now());
+  const preview = selectMatches(data.matches, Date.now(), openMatchId);
   const phase = competitionPhase(data.matches);
   const bracket = phase === CompetitionPhase.Knockout ? buildKnockoutBracket(data.matches) : [];
   const round =
@@ -95,7 +111,11 @@ export function HomeCompetitionPreview({
           <ul className="home-fixture-list">
             {preview.matches.map((match) => (
               <li key={match.id}>
-                <HomeFixtureRow match={match} seasonCode={seasonCode} />
+                <HomeFixtureRow
+                  match={match}
+                  seasonCode={seasonCode}
+                  onOpenMatchChange={setOpenMatchId}
+                />
               </li>
             ))}
           </ul>

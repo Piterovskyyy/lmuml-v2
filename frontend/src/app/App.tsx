@@ -24,6 +24,7 @@ import {
 } from "./deferred-pages";
 import { AppNavigation, RankingNavigation } from "./AppNavigation";
 import { AppPreferences } from "./AppPreferences";
+import { readRequestedSeasonCode } from "@/features/matches/model/season-selection";
 import { ActiveSeasonStatus, useActiveSeason } from "./use-active-season";
 import { useAppearancePreferences } from "./use-appearance-preferences";
 import { useAppPage } from "./use-app-page";
@@ -146,6 +147,14 @@ export function App() {
         <SeasonCatalogContext.Provider value={catalogCache}>
           <div className="app-stage">
             <StarBackdrop reduceMotion={pauseBackdrop} />
+            {needsSeason && !showDemo && readRequestedSeasonCode() && (
+              <aside className="page-container flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span>Sezon z linku: {seasonCode}</span>
+                <a className="text-primary underline py-3" href={window.location.pathname}>
+                  Przejdź do bieżącego sezonu
+                </a>
+              </aside>
+            )}
             {page === AppPage.Home && (
               <div data-page={page} id={MAIN_CONTENT_ID}>
                 <HomePage
