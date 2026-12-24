@@ -535,3 +535,45 @@ it("does not show the previous season or request its round when the season chang
   );
   expect(await screen.findByText("Nowy sezon")).toBeInTheDocument();
 });
+
+it("ranks all three metrics before filtering and recomputes shared places for a round", async () => {
+  const [me, second, third] = season.entries;
+  vi.stubGlobal("fetch", async (path: string) =>
+    Response.json(
+      path === roundEndpoint
+        ? {
+            ...season,
+            roundId,
+            entries: [
+              { ...second, points: 10 },
+              { ...me, points: 10, correctOutcomes: 1 },
+            ],
+          }
+        : {
+            ...season,
+            entries: [
+              me,
+              { ...second, exactScores: 1, correctOutcomes: 3, settledPredictions: 3 },
+              { ...third, correctOutcomes: 3, settledPredictions: 3 },
+            ],
+          },
+    ),
+  );
+  render(<RankingPage seasonCode={seasonCode} />);
+  const tiles = within(await screen.findByRole("region", { name: "Twoje miejsca" }));
+  expect(tiles.getByRole("button", { name: /Punkty. Twoje miejsce: 1/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(tiles.getByRole("button", { name: /Dokładne wyniki. Twoje miejsce: 2/ })).toBeVisible();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Szukaj gracza" }), {
+    target: { value: "Ola" },
+  });
+  expect(tiles.getByRole("button", { name: /1\/X\/2. Twoje miejsce: 3/ })).toBeVisible();
+  fireEvent.click(tiles.getByRole("button", { name: /Wyczyść filtr/ }));
+  await waitFor(() => expect(screen.getByText("Ty").closest("tr")).toHaveFocus());
+  chooseOption(screen.getByLabelText("Zakres rankingu"), "Tylko runda 3");
+  const round = within(await screen.findByRole("region", { name: "Twoje miejsca" }));
+  expect(await round.findAllByRole("button", { name: /Twoje miejsce: 1\./ })).toHaveLength(3);
+  expect(round.getByText("10 pkt")).toBeVisible();
+});

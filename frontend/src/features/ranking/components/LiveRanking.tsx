@@ -1,3 +1,4 @@
+import { polishCount } from "@/lib/polish-count";
 import { useId, type Ref } from "react";
 import { RankingSort, type PlayerRanking } from "../api/player-ranking";
 
@@ -55,7 +56,9 @@ export function LiveRanking({
                 )}
                 {sort === RankingSort.ExactScores && <small>{entry.exactScores} dokł. wyn.</small>}
                 {sort === RankingSort.Outcomes && (
-                  <small>{entry.correctOutcomes} trafień 1/X/2</small>
+                  <small>
+                    {polishCount(entry.correctOutcomes, "trafienie", "trafienia", "trafień")} 1/X/2
+                  </small>
                 )}
               </div>
             </li>
