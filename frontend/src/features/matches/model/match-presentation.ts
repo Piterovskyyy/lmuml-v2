@@ -64,6 +64,20 @@ export function primaryScore(match: FootballMatch): ScorePair {
   return emptyScore;
 }
 
+const correctionDate = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: DISPLAY_TIME_ZONE,
+  day: "numeric",
+  month: "long",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+export function scoreCorrectionLabel(match: FootballMatch) {
+  const change = match.scoreCorrection;
+  if (!change || match.status.state !== MatchState.Finished) return;
+  return `Korekta wyniku po 90 minutach (${correctionDate.format(new Date(change.correctedAt))}): ${formatScore(change.previous)} → ${formatScore(match.scores.regulationTime)}. Punkty uwzględniają nowy wynik.`;
+}
+
 export function primaryScoreLabel(match: FootballMatch): string {
   return match.status.state === MatchState.Finished ? "Po 90 min" : "Wynik meczu";
 }
@@ -103,6 +117,20 @@ function dayKeyFormatter(timeZone: string) {
       parts.find((item) => item.type === type)?.value;
     return `${part("year")}-${part("month")}-${part("day")}`;
   };
+}
+
+const deadlineDay = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: DISPLAY_TIME_ZONE,
+  day: "numeric",
+  month: "long",
+});
+const localDay = dayKeyFormatter(DISPLAY_TIME_ZONE);
+
+export function predictionDeadline(kickoff: string | null, now: number) {
+  const time = formatKickoffTime(kickoff);
+  if (!kickoff || !Number.isFinite(Date.parse(kickoff)) || !Number.isFinite(now)) return time;
+  const date = new Date(kickoff);
+  return localDay(date) === localDay(new Date(now)) ? time : `${deadlineDay.format(date)}, ${time}`;
 }
 
 export function groupMatchesByDate(

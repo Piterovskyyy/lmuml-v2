@@ -1,3 +1,4 @@
+import { absenceReason } from "../model/absence-reason";
 import { useId, useRef } from "react";
 import { PlayerPhoto } from "@/components/football/PlayerPhoto";
 import { TeamCrest } from "@/components/football/TeamCrest";
@@ -144,7 +145,7 @@ function Absences({
                       <span className="preview-absence-status" data-status={player.status}>
                         {absenceLabels[player.status]}
                       </span>
-                      {player.reason && <small>{player.reason}</small>}
+                      {player.reason && <small>{absenceReason(player.reason)}</small>}
                     </li>
                   ))}
                 </ul>

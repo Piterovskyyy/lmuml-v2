@@ -568,3 +568,70 @@
 .match-event-team[data-side="AWAY"]::before {
   background: var(--sheen-end);
 }
+
+/* Short screens use one scroll area. Only the tabs and close control stay in view. */
+@media (max-height: 620px), (max-width: 380px) {
+  .match-dialog[data-slot="dialog-content"] {
+    grid-template-rows: max-content max-content;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: 5rem;
+    align-content: start;
+  }
+  .match-dialog .match-dialog-header,
+  .match-dialog .dialog-close-icon {
+    grid-area: 1 / 1;
+  }
+  .match-dialog .dialog-close-icon {
+    position: sticky;
+    place-self: start end;
+    right: auto;
+    margin: 0.6rem 0.4rem 0 auto;
+    z-index: 5;
+  }
+  .match-detail-sections {
+    display: block;
+  }
+  .match-dialog .match-dialog-scroll {
+    overflow: visible;
+  }
+  .match-dialog .match-detail-navigation {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    padding-inline: 0.4rem 3.6rem;
+    background: var(--card);
+    scrollbar-gutter: auto;
+  }
+  .match-detail-tabs svg {
+    display: none;
+  }
+  .match-detail-tabs > button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    padding-inline: 0.1rem;
+  }
+  .match-dialog .match-detail-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 380px) {
+  .match-dialog[data-slot="dialog-content"] {
+    max-width: calc(100% - 0.6rem);
+  }
+  .match-dialog .match-detail-navigation {
+    padding-inline: 0.2rem 3.45rem;
+  }
+  .match-dialog .match-detail-tabs {
+    grid-template-columns: auto auto auto;
+    gap: 0;
+    padding: 2px;
+  }
+  .match-dialog .match-detail-tabs button {
+    font-size: clamp(0.8rem, 4.2vw, 1rem);
+    padding: 0 1px;
+  }
+}

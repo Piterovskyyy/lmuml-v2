@@ -262,6 +262,21 @@ function showMatch(state = MatchState.Finished) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("explains the latest change to the regulation score", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  const match = createMatch();
+  match.scoreCorrection = { previous: { home: 1, away: 1 }, correctedAt: "2026-10-22T13:02:00Z" };
+  render(
+    <MatchDetailsDialog match={match}>
+      <button>Otwórz</button>
+    </MatchDetailsDialog>,
+  );
+  fireEvent.click(screen.getByText("Otwórz"));
+  expect(await screen.findByText(/Korekta wyniku po 90 minutach/)).toHaveTextContent(
+    "1 : 1 → 1 : 0",
+  );
+});
+
 async function selectStatistics() {
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Statystyki" }), { button: 0 });
 }
