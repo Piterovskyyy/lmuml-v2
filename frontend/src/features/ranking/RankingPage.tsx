@@ -25,6 +25,7 @@ import {
 } from "./api/player-ranking";
 import { RankingScopeSelect } from "./components/RankingScopeSelect";
 import { RankingScoringGuide } from "./components/RankingScoringGuide";
+import { MyPlaces } from "./components/MyPlaces";
 import { RankingTable } from "./components/RankingTable";
 import { LiveRanking } from "./components/LiveRanking";
 import { rankingModes } from "./model/ranking-columns";
@@ -68,6 +69,7 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const liveSection = useRef<HTMLElement>(null);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const playerRow = useRef<HTMLTableRowElement>(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState(RankingSort.Points);
   const [attempt, setAttempt] = useState(0);
@@ -318,9 +320,27 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
                 Nie udało się odświeżyć rankingu. Pokazujemy poprzednie wyniki.
               </p>
             )}
+            <MyPlaces
+              ranking={state.data}
+              sort={sort}
+              onSort={setSort}
+              filtered={Boolean(searchTerm)}
+              onShowPlayer={() => {
+                setSearch("");
+                requestAnimationFrame(() => {
+                  playerRow.current?.focus({ preventScroll: true });
+                  playerRow.current?.scrollIntoView?.({ block: "center" });
+                });
+              }}
+            />
             {entries.length > 0 ? (
               <>
-                <RankingTable entries={entries} sort={sort} latestRound={latestRound} />
+                <RankingTable
+                  playerRow={playerRow}
+                  entries={entries}
+                  sort={sort}
+                  latestRound={latestRound}
+                />
                 <p className="ranking-order" id="ranking-order">
                   {rankingModes[sort].order} Pełny remis oznacza wspólne miejsce.
                   {sort === RankingSort.Outcomes &&

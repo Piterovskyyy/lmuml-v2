@@ -1,0 +1,56 @@
+import { ArrowDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { RankingSort, type PlayerRanking } from "../api/player-ranking";
+import { polishCount } from "@/lib/polish-count";
+import { rankingModes } from "../model/ranking-columns";
+import { playerPlaces } from "../model/player-places";
+
+type Props = {
+  ranking: PlayerRanking;
+  sort: RankingSort;
+  onSort: (sort: RankingSort) => void;
+  onShowPlayer: () => void;
+  filtered: boolean;
+};
+
+export function MyPlaces({ ranking, sort, onSort, onShowPlayer, filtered }: Props) {
+  const places = playerPlaces(ranking.entries);
+  if (!places.length) return null;
+  const live = ranking.projectedEntries?.find((entry) => entry.isCurrentPlayer);
+  return (
+    <section className="my-places" aria-label="Twoje miejsca">
+      <div className="my-places-heading">
+        <h3>Twoje miejsca</h3>
+        <Button type="button" variant="ghost" onClick={onShowPlayer}>
+          {filtered ? "Wyczyść filtr i pokaż mnie" : "Pokaż mnie"} <ArrowDown aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="my-places-list">
+        {places.map((place) => (
+          <Button
+            type="button"
+            key={place.sort}
+            variant="outline"
+            aria-pressed={place.sort === sort}
+            onClick={() => onSort(place.sort)}
+            aria-label={`Sortuj według: ${place.label}. Twoje miejsce: ${place.position}. Wynik: ${place.value}`}
+          >
+            <span>{place.label}</span>
+            <strong>{place.position}.</strong>
+            <span>
+              {place.sort === RankingSort.Points
+                ? place.value + " pkt"
+                : polishCount(place.value, "trafienie", "trafienia", "trafień")}
+            </span>
+          </Button>
+        ))}
+      </div>
+      {live && (
+        <p>
+          Na żywo · {rankingModes[sort].label}: {live.position}. miejsce · {live.points}
+          {"\u00a0"}pkt
+        </p>
+      )}
+    </section>
+  );
+}

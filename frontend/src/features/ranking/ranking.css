@@ -361,3 +361,74 @@
     padding-block: 0.75rem;
   }
 }
+
+.my-places {
+  padding: 0 clamp(0.8rem, 2.5vw, 1.4rem) 1rem;
+}
+.my-places-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.35rem;
+}
+.my-places-heading h3 {
+  font-size: 1rem;
+  font-weight: 650;
+}
+.my-places-heading .ui-button {
+  color: var(--primary);
+  padding-inline: 0.3rem;
+}
+.my-places-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0.3rem, 1vw, 0.75rem);
+}
+.my-places-list .ui-button {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  gap: 0.15rem;
+  padding: 0.55rem 0.15rem;
+  height: auto;
+  line-height: 1.25;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.my-places-list [aria-pressed="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+.my-places-list strong {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-weight: 700;
+}
+.my-places-list [aria-pressed="true"] strong {
+  color: var(--primary);
+}
+.my-places-list span:last-child,
+.my-places p {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+.my-places p {
+  margin-top: 0.6rem;
+}
+@media (min-width: 760px) {
+  .my-places-list .ui-button {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 1rem;
+    padding: 0.75rem 1rem;
+    justify-items: start;
+    text-align: left;
+  }
+  .my-places-list strong {
+    grid-area: 1 / 1 / 3;
+  }
+}

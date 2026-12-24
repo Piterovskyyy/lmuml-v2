@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import type { PlayerRanking, RankingSort } from "../api/player-ranking";
 import { RankingMetric, metricLabels, rankingModes } from "../model/ranking-columns";
 
@@ -32,10 +33,12 @@ function formatMetric(entry: RankingEntry, metric: RankingMetric, latestRound?: 
 }
 
 export function RankingTable({
+  playerRow,
   entries,
   sort,
   latestRound,
 }: {
+  playerRow?: Ref<HTMLTableRowElement>;
   entries: RankingEntry[];
   sort: RankingSort;
   latestRound?: ScoredRound;
@@ -70,7 +73,12 @@ export function RankingTable({
       </thead>
       <tbody>
         {entries.map((entry, index) => (
-          <tr key={`${entry.displayName}-${index}`} data-current-player={entry.isCurrentPlayer}>
+          <tr
+            ref={entry.isCurrentPlayer ? playerRow : undefined}
+            tabIndex={entry.isCurrentPlayer ? -1 : undefined}
+            key={`${entry.displayName}-${index}`}
+            data-current-player={entry.isCurrentPlayer}
+          >
             <td>
               <span className="ranking-position" data-leader={entry.position === 1}>
                 {entry.position}
