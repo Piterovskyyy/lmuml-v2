@@ -207,6 +207,8 @@ class RoundBuilderIT {
         assertThat(round(builder, finale.id()).pendingFinalMatch().id()).isEqualTo(finalMatch);
         assertThatThrownBy(() -> builder.attachFinal(finale.id(), movedMatch)).isInstanceOf(RoundBuilder.Rejected.class);
         catalog.update("UPDATE lmuml.matches SET kickoff_at = now() WHERE id = ?", finalMatch);
+        assertThat(round(builder, finale.id()).awaitingFinal()).isFalse();
+        assertThat(round(builder, finale.id()).pendingFinalMatch()).isNull();
         assertThatThrownBy(() -> builder.attachFinal(finale.id(), finalMatch)).hasMessageContaining("finału");
         catalog.update("UPDATE lmuml.matches SET kickoff_at = now() + interval '1 day' WHERE id = ?", finalMatch);
         var attached = builder.attachFinal(finale.id(), finalMatch);

@@ -43,6 +43,7 @@ final class SeasonMatchesQuery {
                 m.home_goals, m.away_goals, m.halftime_home, m.halftime_away,
                 m.fulltime_home, m.fulltime_away, m.extratime_home, m.extratime_away,
                 m.penalty_home, m.penalty_away,
+                m.previous_fulltime_home, m.previous_fulltime_away, m.score_corrected_at,
                 h.id AS home_team_id, h.name AS home_team_name, h.logo_url AS home_team_logo_url,
                 a.id AS away_team_id, a.name AS away_team_name, a.logo_url AS away_team_logo_url""";
 
@@ -302,6 +303,9 @@ final class SeasonMatchesQuery {
 
     private MatchItem readMatch(ResultSet row) throws SQLException {
         OffsetDateTime kickoff = row.getObject("kickoff_at", OffsetDateTime.class);
+        var correctedAt = row.getObject("score_corrected_at", OffsetDateTime.class);
+        var correction = correctedAt == null ? null : new ScoreCorrection(
+                score(row, "previous_fulltime_home", "previous_fulltime_away"), correctedAt.toInstant());
         return new MatchItem(row.getObject("match_id", UUID.class), row.getString("api_round"),
                 kickoff == null ? null : kickoff.toInstant(),
                 MatchStatus.fromApiFootball(row.getString("provider_status"),
@@ -312,7 +316,7 @@ final class SeasonMatchesQuery {
                         score(row, "fulltime_home", "fulltime_away"), score(row, "extratime_home", "extratime_away"),
                         score(row, "penalty_home", "penalty_away")),
                 row.getObject("home_winner", Boolean.class), row.getObject("away_winner", Boolean.class),
-                row.getBoolean("predictions_locked"));
+                row.getBoolean("predictions_locked"), correction);
     }
 
     private Score score(ResultSet row, String homeColumn, String awayColumn) throws SQLException {

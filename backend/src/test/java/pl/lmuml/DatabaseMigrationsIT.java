@@ -119,7 +119,7 @@ class DatabaseMigrationsIT {
 
     @Test
     void createsEmptyTablesAndDoesNotRepeatMigrationOrRemoveExistingData() {
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(55);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(56);
         for (String table : new String[] {"competitions", "seasons", "teams", "matches",
                 "api_football_snapshots", "season_standings", "betting_rounds", "player_device_sessions",
                 "betting_round_groups", "betting_round_matches", "players", "player_predictions", "prediction_changes", "active_season",
@@ -148,7 +148,7 @@ class DatabaseMigrationsIT {
         assertThat(migrator.queryForObject("SELECT count(*) FROM lmuml.matches", Integer.class)).isEqualTo(3);
         assertThat(migrator.queryForObject(
                 "SELECT count(*) FROM lmuml.flyway_schema_history WHERE version IS NOT NULL AND success",
-                Integer.class)).isEqualTo(55);
+                Integer.class)).isEqualTo(56);
         assertThat(runtime.queryForObject(
                 "SELECT has_table_privilege(current_user, 'lmuml.match_model_forecasts', 'SELECT')",
                 Boolean.class)).isTrue();
@@ -707,7 +707,8 @@ class DatabaseMigrationsIT {
                 "V48__version_player_predictions.sql", "V49__version_season_fixtures.sql",
                 "V50__monitor_football_imports.sql", "V51__allow_negative_minutes_for_cards.sql",
                 "V52__add_player_device_sessions.sql", "V53__retain_prediction_deadlines.sql",
-                "V54__record_prediction_changes.sql", "V55__player_account_lifecycle.sql"}) {
+                "V54__record_prediction_changes.sql", "V55__player_account_lifecycle.sql",
+                "V56__retain_last_score_correction.sql"}) {
             try (var input = new ClassPathResource("db/migration/" + name).getInputStream()) {
                 Files.copy(input, changedMigrations.resolve(name));
             }

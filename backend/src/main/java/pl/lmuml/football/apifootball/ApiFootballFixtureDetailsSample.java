@@ -66,6 +66,9 @@ record ApiFootballFixtureDetailsSample(long fixtureId, long homeTeamId, long awa
             }
             samples.add(decodeFixture(fixtureId, capturedAt, fixture, json));
         }
+        if (!remainingIds.isEmpty()) {
+            throw new IllegalArgumentException("Fixture details omit a requested fixture ID.");
+        }
         return List.copyOf(samples);
     }
 

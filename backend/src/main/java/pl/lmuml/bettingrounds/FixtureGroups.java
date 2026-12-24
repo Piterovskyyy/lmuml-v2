@@ -107,9 +107,12 @@ final class FixtureGroups {
         return fixtures.stream().filter(fixture -> FINAL_ROUND.equals(fixture.tournamentRound())).toList();
     }
 
-    static boolean finalOmitted(List<Fixture> fixtures) {
+    static boolean finalOmitted(List<Fixture> fixtures, Instant now) {
         var finals = finalFixtures(fixtures);
-        return finals.size() == 1 && Set.of("CANC", "WO", "AWD").contains(finals.getFirst().providerStatus());
+        if (finals.size() != 1) return false;
+        var fixture = finals.getFirst();
+        return Set.of("CANC", "WO", "AWD").contains(fixture.providerStatus())
+                || (fixture.confirmed() && fixture.startedBy(now));
     }
 
     static Match confirmedFinal(List<Fixture> fixtures) {
