@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PlayerAccountError } from "@/features/account/api/player-account";
+import { requestSignal } from "@/lib/request-signal";
 
 const namedPlayer = z.object({ displayName: z.string().min(1) });
 const points = z.number().int();
@@ -30,7 +31,7 @@ export async function fetchRoundRecap(seasonCode: string, signal: AbortSignal) {
     credentials: "same-origin",
     redirect: "error",
     headers: { Accept: "application/json" },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+    signal: requestSignal(signal),
   });
   if (!response.ok) throw new PlayerAccountError(response.status);
   return responseSchema.parse(await response.json()).recap;

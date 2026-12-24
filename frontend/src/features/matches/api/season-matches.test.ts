@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FinishType, MatchState } from "../model/match-status";
 import {
   ApiError,
@@ -249,5 +249,51 @@ it("rejects a catalogue for a different season even when its schema is valid", a
   await expect(fetchSeasonMatches("other-2026")).rejects.toMatchObject({
     status: null,
     kind: ApiErrorKind.InvalidResponse,
+  });
+});
+
+describe("in a browser without AbortSignal.any", () => {
+  const nativeAny = Object.getOwnPropertyDescriptor(AbortSignal, "any")!;
+
+  beforeEach(() => {
+    Object.defineProperty(AbortSignal, "any", { configurable: true, value: undefined });
+  });
+  afterEach(() => {
+    Object.defineProperty(AbortSignal, "any", nativeAny);
+  });
+
+  it("still reads the matches", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(seasonResponse()));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchSeasonMatches("demo-2026", new AbortController().signal);
+
+    expect(result.matches).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("still tells a time limit from a cancelled read", async () => {
+    const limit = new AbortController();
+    const caller = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_path: string, { signal }: { signal: AbortSignal }) =>
+          new Promise((_, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason));
+          }),
+      ),
+    );
+
+    const stopped = fetchSeasonMatches("demo-2026", new AbortController().signal);
+    limit.abort(new DOMException("Request timed out", "TimeoutError"));
+    await expect(stopped).rejects.toMatchObject({ name: "ApiError", kind: ApiErrorKind.Timeout });
+
+    vi.mocked(AbortSignal.timeout).mockReturnValue(new AbortController().signal);
+    const cancelled = fetchSeasonMatches("demo-2026", caller.signal);
+    const reason = new DOMException("The view was closed", "AbortError");
+    caller.abort(reason);
+    await expect(cancelled).rejects.toBe(reason);
   });
 });

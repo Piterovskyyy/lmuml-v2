@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { readableItems } from "@/lib/readable-items";
+import { requestSignal } from "@/lib/request-signal";
 
 export enum PlayerLeaderboardCategory {
   Goals = "GOALS",
@@ -55,7 +56,7 @@ export async function fetchPlayerLeaderboards(
       credentials: "same-origin",
       redirect: "error",
       headers: { Accept: "application/json" },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+      signal: requestSignal(signal),
     },
   );
   if (!response.ok) throw new Error(`Player leaderboards returned HTTP ${response.status}.`);

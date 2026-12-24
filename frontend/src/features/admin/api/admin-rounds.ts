@@ -2,6 +2,7 @@ import { z } from "zod";
 import { footballMonitorSchema } from "./football-monitor";
 import { HttpStatus, isAccessDeniedStatus } from "@/lib/http-status";
 import { checkLoginLimit } from "@/lib/login-limit";
+import { requestSignal } from "@/lib/request-signal";
 import { activeSeasonSchema } from "@/features/matches/api/active-season";
 import {
   matchesRankingScope,
@@ -46,6 +47,7 @@ const roundConflictSchema = z.object({ code: z.enum(RoundConflictCode) });
 const sessionSchema = z.object({ authenticated: z.boolean(), csrfToken: z.string().min(1) });
 const instant = z.iso.datetime({ offset: true });
 const seasonSyncStatusSchema = z.object({
+  staleFixtures: z.int().nonnegative().optional(),
   monitor: footballMonitorSchema.optional(),
   lastSuccessfulAt: instant.nullable(),
   lastAttempt: z
@@ -127,11 +129,10 @@ export function isAdminSessionError(error: unknown): boolean {
 }
 
 async function request(path: string, options?: RequestInit): Promise<Response> {
-  const timeout = AbortSignal.timeout(12_000);
   const response = await fetch(`/api/admin/${path}`, {
     cache: "no-store",
     ...options,
-    signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+    signal: requestSignal(options?.signal),
   });
   if (!response.ok) {
     if (path === "login") checkLoginLimit(response);

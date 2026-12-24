@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { checkLoginLimit } from "@/lib/login-limit";
+import { requestSignal } from "@/lib/request-signal";
 import { notifySessionChange } from "./session-changes";
 
 const csrfToken = z.string().min(1);
@@ -44,13 +45,12 @@ async function request(
     | "logout-all",
   options?: RequestInit,
 ) {
-  const timeout = AbortSignal.timeout(12_000);
   const response = await fetch(`/api/v1/player/${path}`, {
     cache: "no-store",
     credentials: "same-origin",
     redirect: "error",
     ...options,
-    signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+    signal: requestSignal(options?.signal),
   });
   if (path === "login") checkLoginLimit(response);
   if (!response.ok) throw new PlayerAccountError(response.status);

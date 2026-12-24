@@ -1,4 +1,5 @@
 import type { ZodType } from "zod";
+import { requestSignal } from "@/lib/request-signal";
 import { ApiError, ApiErrorKind } from "./season-matches";
 
 export enum MatchDetailResource {
@@ -19,7 +20,7 @@ export async function fetchMatchResource<T>(
   const response = await fetch(`/api/v1/matches/${encodeURIComponent(matchId)}/${resource}`, {
     cache: "no-store",
     headers: { Accept: "application/json" },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+    signal: requestSignal(signal),
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError(response.status);
