@@ -141,7 +141,15 @@ export function PlayerPredictionsCard({
           className="shared-player-toggle"
           aria-expanded={expanded}
           aria-controls={expanded ? detailsId : undefined}
-          onClick={onToggle}
+          onClick={(event) => {
+            const trigger = event.currentTarget;
+            onToggle();
+            if (!expanded) {
+              requestAnimationFrame(() => {
+                if (trigger.isConnected) trigger.scrollIntoView?.({ block: "nearest" });
+              });
+            }
+          }}
         >
           <span>
             <span className="shared-player-name">{player.displayName}</span>

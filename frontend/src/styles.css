@@ -111,10 +111,13 @@ input,
   background: var(--primary);
 }
 .ui-button,
-[data-slot="select-trigger"],
-[data-slot="input"] {
+[data-slot="select-trigger"] {
   min-height: 2.75rem;
   font-size: 0.875rem;
+}
+[data-slot="input"] {
+  min-height: 2.75rem;
+  font-size: max(1rem, 16px);
 }
 .ui-button[data-size^="icon"] {
   min-width: 2.75rem;
@@ -155,6 +158,23 @@ input,
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;
+}
+/* Share the title row so the close control remains reachable during long reads. */
+:is(.club-dialog, .player-privacy-dialog) > :first-child,
+:is(.club-dialog, .player-privacy-dialog) > .dialog-close-icon {
+  grid-area: 1 / 1;
+}
+:is(.club-dialog, .player-privacy-dialog) > .dialog-close-icon {
+  position: sticky;
+  z-index: 3;
+  place-self: start end;
+  right: auto;
+  margin: -0.5rem -0.5rem 0 auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.player-privacy-dialog [data-slot="dialog-title"] {
+  padding-inline-end: 2.5rem;
 }
 .page-container {
   max-width: 1264px;
@@ -432,7 +452,9 @@ input,
 .date-heading h3 {
   font-size: 0.75rem;
   font-weight: 500;
-  text-transform: capitalize;
+}
+.date-heading h3::first-letter {
+  text-transform: uppercase;
 }
 .date-heading > span {
   margin-left: auto;
@@ -1117,6 +1139,7 @@ html[data-comfort="true"] .match-score > span {
 html[data-comfort="true"] .status-filters button {
   min-height: 3rem;
 }
+html[data-comfort="true"],
 html[data-comfort="true"] * {
   scroll-behavior: auto !important;
   animation-duration: 0s !important;

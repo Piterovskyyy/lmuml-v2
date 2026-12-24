@@ -53,6 +53,7 @@ export function PlayerAccountPage() {
   const pending = useRef(false);
   const focusOnReturn = useRef(false);
   const emailField = useRef<HTMLInputElement>(null);
+  const notice = useRef<HTMLParagraphElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const loginModeButton = useRef<HTMLButtonElement>(null);
@@ -97,7 +98,9 @@ export function PlayerAccountPage() {
   }, []);
 
   useEffect(() => {
-    if (feedback?.focusPassword && !working) passwordField.current?.focus();
+    if (!feedback || working) return;
+    if (feedback.focusPassword) passwordField.current?.focus({ preventScroll: true });
+    notice.current?.scrollIntoView?.({ block: "nearest" });
   }, [feedback, working]);
 
   useEffect(() => {
@@ -500,6 +503,7 @@ export function PlayerAccountPage() {
         <div className="player-account-content">
           {feedback && (
             <p
+              ref={notice}
               className="player-account-feedback"
               data-kind={feedback.kind}
               role={feedback.kind === "error" ? "alert" : "status"}

@@ -9,7 +9,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { matchHref } from "@/lib/player-routes";
+import { matchHash } from "@/lib/player-routes";
 import { leagueMatchday } from "../model/league-placement-history";
 import { gameResult, measureTeam, TeamMetric, type TeamRecord } from "../model/team-statistics";
 import { displayMeasure, metrics, teamSearchLabel } from "../model/team-statistics-copy";
@@ -27,7 +27,7 @@ const date = new Intl.DateTimeFormat("pl-PL", {
   month: "short",
 });
 
-function FormMap({ record, seasonCode }: { record: TeamRecord; seasonCode: string }) {
+function FormMap({ record }: { record: TeamRecord }) {
   const [selected, setSelected] = useState("");
   const game =
     record.games.find(({ match }) => match.id === selected) ??
@@ -75,7 +75,7 @@ function FormMap({ record, seasonCode }: { record: TeamRecord; seasonCode: strin
             {game.home ? "U siebie" : "Na wyjeździe"}
           </p>
         </div>
-        <a href={matchHref(seasonCode, game.match.id)}>
+        <a href={matchHash(game.match.id)}>
           Mecz <ArrowUpRight size={16} aria-hidden="true" />
         </a>
       </div>
@@ -83,7 +83,7 @@ function FormMap({ record, seasonCode }: { record: TeamRecord; seasonCode: strin
   );
 }
 
-function Comparison({ teams, initial, seasonCode, preferredOpponent }: Props) {
+function Comparison({ teams, initial, preferredOpponent }: Props) {
   const id = useId();
   const [first, setFirst] = useState(initial.team.id);
   const [second, setSecond] = useState(
@@ -156,7 +156,7 @@ function Comparison({ teams, initial, seasonCode, preferredOpponent }: Props) {
           <span data-result="P">Porażka</span>
         </div>
         {pair.map((record) => (
-          <FormMap key={record.team.id} record={record} seasonCode={seasonCode} />
+          <FormMap key={record.team.id} record={record} />
         ))}
       </section>
     </>

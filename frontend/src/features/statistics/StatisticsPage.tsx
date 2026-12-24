@@ -47,20 +47,25 @@ function useStatistics<T>(
   load: StatisticsLoader<T>,
   scope: string | null,
   resultsRevision: number,
+  paused = false,
 ) {
   const [snapshot, setSnapshot] = useState<{ key: string; result: StatisticsResult<T> }>();
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   const key = JSON.stringify([seasonCode, scope]);
 
   useEffect(() => {
-    if (scope === null) return;
+    if (scope === null || paused) return;
     const controller = new AbortController();
     load(seasonCode, controller.signal).then(
       (data) => {
-        if (!controller.signal.aborted) setSnapshot({ key, result: { status: "ready", data } });
+        if (controller.signal.aborted) return;
+        setRetrying(false);
+        setSnapshot({ key, result: { status: "ready", data } });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
+        setRetrying(false);
         setSnapshot((previous) => ({
           key,
           result: {
@@ -73,11 +78,15 @@ function useStatistics<T>(
       },
     );
     return () => controller.abort();
-  }, [key, load, scope, seasonCode, attempt, resultsRevision]);
+  }, [key, load, scope, seasonCode, attempt, resultsRevision, paused]);
 
   return {
     result: scope !== null && snapshot?.key === key ? snapshot.result : undefined,
-    retry: () => setAttempt((value) => value + 1),
+    retrying,
+    retry: () => {
+      setRetrying(true);
+      setAttempt((value) => value + 1);
+    },
   };
 }
 
@@ -180,12 +189,20 @@ function PersonalResults({ data, children }: { data: PlayerStatistics; children:
   );
 }
 
-function StatisticsError({ message, retry }: { message: string; retry: () => void }) {
+function StatisticsError({
+  message,
+  retry,
+  busy,
+}: {
+  message: string;
+  retry: () => void;
+  busy?: boolean;
+}) {
   return (
     <div className="statistics-message statistics-message-action">
       <p role="alert">{message}</p>
-      <Button type="button" variant="outline" onClick={retry}>
-        <RefreshCw aria-hidden="true" /> {commonCopy.retry}
+      <Button type="button" variant="outline" disabled={busy} onClick={retry}>
+        <RefreshCw aria-hidden="true" /> {busy ? "Wczytuję…" : commonCopy.retry}
       </Button>
     </div>
   );
@@ -234,9 +251,16 @@ export function StatisticsPage({
     resultsRevision,
   );
   const session = usePredictionSession(section === StatisticsView.Predictions);
-  const player = session.state.status === "ready" ? session.player : undefined;
+  const checkingPlayer = session.state.status === "checking";
+  const player = session.state.status === "error" ? undefined : session.player;
   const playerScope = player ? JSON.stringify([player.player.id, player.csrfToken]) : null;
-  const personal = useStatistics(seasonCode, fetchPlayerStatistics, playerScope, resultsRevision);
+  const personal = useStatistics(
+    seasonCode,
+    fetchPlayerStatistics,
+    playerScope,
+    resultsRevision,
+    checkingPlayer,
+  );
   const matchStats = useStatistics(
     seasonCode,
     fetchSeasonMatchStatistics,
@@ -265,7 +289,7 @@ export function StatisticsPage({
       {session.state.status === "error" && (
         <StatisticsError message="Nie udało się sprawdzić sesji gracza." retry={session.refresh} />
       )}
-      {(session.state.status === "checking" || (player && !personal.result)) && (
+      {((checkingPlayer && !personalData) || (player && !personal.result)) && (
         <p className="statistics-message" role="status">
           Wczytuję Twoje statystyki…
         </p>
@@ -279,10 +303,11 @@ export function StatisticsPage({
               : "Nie udało się wczytać Twoich statystyk."
           }
           retry={personal.retry}
+          busy={personal.retrying}
         />
       )}
       {personalData && (
-        <>
+        <div inert={checkingPlayer} style={{ visibility: checkingPlayer ? "hidden" : undefined }}>
           <PersonalResults data={personalData}>
             {personalData.history?.picks.length ? (
               <PersonalDashboard
@@ -296,7 +321,7 @@ export function StatisticsPage({
             ) : null}
           </PersonalResults>
           <PersonalPredictionInsights data={personalData} />
-        </>
+        </div>
       )}
     </section>
   );
@@ -353,6 +378,7 @@ export function StatisticsPage({
                           : "Nie udało się pobrać dodatkowych statystyk meczowych."
                       }
                       retry={matchStats.retry}
+                      busy={matchStats.retrying}
                     />
                   )}
                 </>
@@ -383,6 +409,7 @@ export function StatisticsPage({
                       : "Nie udało się wczytać liczb sezonu."
                   }
                   retry={game.retry}
+                  busy={game.retrying}
                 />
               )}
               {gameData && (
@@ -412,7 +439,7 @@ export function StatisticsPage({
                   <GameStatisticsDetail
                     key={seasonCode}
                     data={gameData}
-                    personal={personalData}
+                    personal={checkingPlayer ? undefined : personalData}
                     reduceMotion={reduceMotion}
                   />
                 </>
@@ -440,6 +467,7 @@ export function StatisticsPage({
                     : seasonLeaderboardsCopy.loadError
                 }
                 retry={leaders.retry}
+                busy={leaders.retrying}
               />
             )}
             {leaders.result?.data && (
