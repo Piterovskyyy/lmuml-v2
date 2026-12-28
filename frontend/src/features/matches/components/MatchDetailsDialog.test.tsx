@@ -406,7 +406,7 @@ describe("Match details statistics", () => {
     expect(await dialog.findByText("Brak zapisanych statystyk do tego meczu.")).toBeInTheDocument();
     expect(dialog.getByRole("group", { name: "Wynik meczu" })).toHaveTextContent("1 : 0");
     fireEvent.mouseDown(dialog.getByRole("tab", { name: "Przebieg" }), { button: 0 });
-    expect(dialog.getByText("Po 90 minutach")).toBeInTheDocument();
+    expect(dialog.getByText("Po 90 min")).toBeInTheDocument();
     expect(dialog.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
   });
 
@@ -908,12 +908,12 @@ describe("Match details timeline", () => {
 
     const dialog = within(screen.getByRole("dialog"));
     expect(await dialog.findByText("Brak zdarzeń w zapisanych danych.")).toBeInTheDocument();
-    expect(dialog.getByText("Po 90 minutach")).toBeInTheDocument();
+    expect(dialog.getByText("Po 90 min")).toBeInTheDocument();
     fireEvent.click(dialog.getByRole("button", { name: "Zamknij" }));
     fireEvent.click(trigger);
 
     expect(await screen.findByText("Dane o przebiegu meczu są niedostępne.")).toBeInTheDocument();
-    expect(within(screen.getByRole("dialog")).getByText("Po 90 minutach")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByText("Po 90 min")).toBeInTheDocument();
   });
 
   it("retries timeline failures and cancels pending reads when switching tabs with the keyboard", async () => {

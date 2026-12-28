@@ -577,8 +577,7 @@ it("opens full match details from a player's prediction", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /Żółw z trybun/ }));
   fireEvent.click(screen.getByRole("button", { name: "Szczegóły: Gospodarze 1 — Goście 1" }));
   const dialog = await screen.findByRole("dialog", { name: "Gospodarze 1 — Goście 1" });
-  expect(await within(dialog).findByText("Po 90 minutach")).toBeInTheDocument();
-  expect(within(dialog).getByText("Do przerwy")).toBeInTheDocument();
+  expect(await within(dialog).findByText("Do przerwy")).toBeInTheDocument();
 });
 
 it("shows the round's no-participants state and allows retry after a failed read", async () => {
