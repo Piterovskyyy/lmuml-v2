@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { LockKeyhole, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -124,9 +124,6 @@ export default function AdminPage() {
           </Button>
         )}
       </header>
-      <p className="admin-kicker">
-        <LockKeyhole size={16} aria-hidden="true" /> Administracja
-      </p>
       <h1 id="admin-title">{panelTitle}</h1>
       {sessionError && (
         <p className="admin-error" role="alert">

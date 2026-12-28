@@ -5,7 +5,10 @@ import type {
   PlayersPredictions,
   SharedPrediction,
 } from "@/features/players-predictions/api/players-predictions";
-import { points } from "../model/standing";
+import type { NextGoalPlaces } from "@/features/ranking/api/player-ranking";
+import { goalOutcomes, whomToSupport } from "../model/next-goals";
+import { points, type StandingRow } from "../model/standing";
+import { GoalOutcomes } from "./GoalOutcomes";
 import { HomeFixtureRow } from "./HomeFixtureRow";
 
 function PickNote({ pick }: { pick: SharedPrediction }) {
@@ -25,11 +28,17 @@ function PickNote({ pick }: { pick: SharedPrediction }) {
 export function LiveMatches({
   matches,
   shared,
+  player,
+  nextGoals = [],
   seasonCode,
 }: {
   matches: readonly FootballMatch[];
   /** Picks of all players, revealed match by match at kickoff. */
   shared: PlayersPredictions | undefined;
+  /** The player's row in the live ranking. */
+  player: StandingRow | undefined;
+  /** What one more goal would change in that ranking. */
+  nextGoals: readonly NextGoalPlaces[] | undefined;
   seasonCode: string;
 }) {
   const picks = shared?.players.find((player) => player.isCurrentPlayer)?.predictions;
@@ -42,14 +51,26 @@ export function LiveMatches({
     return revealed ? predictionCopy.noPick : undefined;
   }
 
+  const rows = matches.map((match) => ({ match, outcomes: goalOutcomes(match, nextGoals) }));
+  const advice =
+    player &&
+    whomToSupport(
+      player,
+      rows.flatMap(({ outcomes }) => outcomes),
+    );
+
   return (
     <section className="home-card" aria-labelledby="home-live-title">
       <h2 className="home-card-heading" id="home-live-title">
-        Teraz grają
+        {advice ? "Komu kibicować" : "Teraz grają"}
       </h2>
+      {advice && <p>{advice}</p>}
       <div className="home-fixtures">
-        {matches.map((match) => (
-          <HomeFixtureRow key={match.id} match={match} seasonCode={seasonCode} note={note(match)} />
+        {rows.map(({ match, outcomes }) => (
+          <div key={match.id}>
+            <HomeFixtureRow match={match} seasonCode={seasonCode} note={note(match)} />
+            {player && outcomes.length > 0 && <GoalOutcomes outcomes={outcomes} player={player} />}
+          </div>
         ))}
       </div>
     </section>

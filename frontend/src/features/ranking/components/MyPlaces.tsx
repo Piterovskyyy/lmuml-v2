@@ -16,10 +16,12 @@ type Props = {
   sort: RankingSort;
   onSort: (sort: RankingSort) => void;
   onShowPlayer: () => void;
+  /** The table with the player's row is on the page. */
+  tableReady: boolean;
   filtered: boolean;
 };
 
-export function MyPlaces({ ranking, sort, onSort, onShowPlayer, filtered }: Props) {
+export function MyPlaces({ ranking, sort, onSort, onShowPlayer, tableReady, filtered }: Props) {
   const places = playerPlaces(ranking.entries);
   if (!places.length) return null;
   const live = ranking.projectedEntries?.find((entry) => entry.isCurrentPlayer);
@@ -27,7 +29,7 @@ export function MyPlaces({ ranking, sort, onSort, onShowPlayer, filtered }: Prop
     <section className="my-places" aria-label="Twoje miejsca">
       <div className="my-places-heading">
         <h3>Twoje miejsca</h3>
-        <Button type="button" variant="ghost" onClick={onShowPlayer}>
+        <Button type="button" variant="ghost" disabled={!tableReady} onClick={onShowPlayer}>
           {filtered ? "Wyczyść filtr i pokaż mnie" : "Pokaż mnie"} <ArrowDown aria-hidden="true" />
         </Button>
       </div>

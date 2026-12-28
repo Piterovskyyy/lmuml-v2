@@ -1,6 +1,7 @@
 import { ClipboardList } from "lucide-react";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
+import { polishCount } from "@/lib/polish-count";
 import { RoundStatus, type RoundWorkspace } from "../api/admin-rounds";
 import { RoundActionKind, type RoundAction } from "../model/round-action";
 
@@ -50,7 +51,7 @@ export function SavedRounds({
                 </span>
               </div>
               <p className="admin-muted">
-                {round.matchCount} spotk. ·{" "}
+                {polishCount(round.matchCount, "mecz", "mecze", "meczów")} ·{" "}
                 {round.groupKeys.map((key) => groupLabels.get(key) ?? key).join(", ")}
               </p>
               {publicationDeadline && <p>{publicationDeadline}</p>}

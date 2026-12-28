@@ -863,6 +863,17 @@ class PlayerAccountsIT {
                     "position", 1, "officialPosition", 1, "displayName", "Ada", "points", 26, "livePoints", 8,
                     "livePredictions", 1, "exactScores", 1, "correctOutcomes", 3, "isCurrentPlayer", true)));
 
+            String liveMatch = database.queryForObject(
+                    "SELECT id::text FROM lmuml.matches WHERE api_football_id = 49304", String.class);
+            var stillFirst = Map.of("position", 1, "points", 20);
+            var nextGoals = JSON.<JsonNode>valueToTree(List.of(Map.of("matchId", liveMatch, "homeGoals", 2,
+                    "awayGoals", 2, "home", stillFirst, "away", stillFirst)));
+            assertThat(ranking.path("nextGoals")).isEqualTo(nextGoals);
+            // Hubert leads by exact scores until the next goal takes away one of them.
+            assertThat(readRanking(mvc, get(RANKING).session(browser).param("sort", "EXACT_SCORES")).path("nextGoals"))
+                    .isEqualTo(nextGoals);
+            assertThat(readRanking(mvc, get(RANKING)).path("nextGoals")).isEqualTo(JSON.createArrayNode());
+
             assertThatThrownBy(() -> database.update(
                     "UPDATE lmuml.players SET display_name = 'Ada' WHERE email = 'hubert.ranking@example.test'"))
                     .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);

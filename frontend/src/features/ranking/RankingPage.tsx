@@ -29,6 +29,7 @@ import { RankingScoringGuide } from "./components/RankingScoringGuide";
 import { MyPlaces } from "./components/MyPlaces";
 import { RankingTable } from "./components/RankingTable";
 import { LiveRanking } from "./components/LiveRanking";
+import { playerPlaces } from "./model/player-places";
 import { rankingModes } from "./model/ranking-columns";
 import "./ranking.css";
 
@@ -76,14 +77,19 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
     () => rankingSorts.find((option) => option === readRankingSort(hash)) ?? RankingSort.Points,
   );
   const [attempt, setAttempt] = useState(0);
-  const requestKey = `${scope?.roundId ?? ""}:${scope?.throughRoundId ?? ""}:${sort}`;
+  const scopeKey = `${scope?.roundId ?? ""}:${scope?.throughRoundId ?? ""}`;
+  const requestKey = `${scopeKey}:${sort}`;
   const [snapshot, setSnapshot] = useState<{ key: string; state: LoadState }>();
   const state: LoadState =
     snapshot?.key === requestKey ? snapshot.state : { status: RankingLoadStatus.Loading };
-  const [metadata, setMetadata] =
-    useState<
-      Pick<PlayerRanking, "seasonName" | "rounds" | "fixturesCapturedAt" | "fixturesRevision">
-    >();
+  // The heading and the player's places do not depend on the sort, so they stay while it changes.
+  const [latest, setLatest] = useState<{ scopeKey: string; data: PlayerRanking }>();
+  const shown = state.data ?? (latest?.scopeKey === scopeKey ? latest.data : undefined);
+  const [metadata, setMetadata] = useState<
+    Pick<PlayerRanking, "seasonName" | "rounds" | "fixturesCapturedAt" | "fixturesRevision"> & {
+      hasPlaces: boolean;
+    }
+  >();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,7 +101,9 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
           rounds: data.rounds,
           fixturesCapturedAt: data.fixturesCapturedAt,
           fixturesRevision: data.fixturesRevision,
+          hasPlaces: playerPlaces(data.entries).length > 0,
         });
+        setLatest({ scopeKey, data });
         setSnapshot({ key: requestKey, state: { status: RankingLoadStatus.Ready, data } });
       },
       (error: unknown) => {
@@ -103,6 +111,7 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
         const status = error instanceof PlayerAccountError ? error.status : undefined;
         if (isAccessDeniedStatus(status)) {
           setMetadata(undefined);
+          setLatest(undefined);
           setSnapshot({ key: requestKey, state: { status: RankingLoadStatus.Error } });
         } else if (status === HttpStatus.NotFound) {
           setSnapshot({ key: requestKey, state: { status: RankingLoadStatus.Missing } });
@@ -118,7 +127,7 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
       },
     );
     return () => controller.abort();
-  }, [seasonCode, scope, sort, requestKey, attempt]);
+  }, [seasonCode, scope, scopeKey, sort, requestKey, attempt]);
 
   function reload() {
     setSnapshot({
@@ -150,16 +159,19 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
       ? "Klasyfikacja do rundy " + selectedRound.number
       : selectedRound.name
     : "Klasyfikacja sezonu";
-  const latestRound =
-    state.data?.roundId === null ? (state.data.latestScoredRound ?? undefined) : undefined;
+  const latestRound = shown?.roundId === null ? (shown.latestScoredRound ?? undefined) : undefined;
   const searchTerm = normalizedSearch(search.trim());
   const matchesSearch = ({ displayName }: { displayName: string }) =>
     normalizedSearch(displayName).includes(searchTerm);
-  const entries = state.data?.entries.filter(matchesSearch) ?? [];
-  const liveEntries = state.data?.liveEntries ?? [];
-  const projectedEntries = state.data?.projectedEntries;
+  const entries = shown?.entries.filter(matchesSearch) ?? [];
+  const liveEntries = shown?.liveEntries ?? [];
+  const projectedEntries = shown?.projectedEntries;
   const showProjection = Boolean(projectedEntries?.length);
   const hasLive = showProjection || liveEntries.length > 0;
+  // A player with settled picks sorts the table with the "Twoje miejsca" tiles.
+  const sortsWithPlaces = shown
+    ? playerPlaces(shown.entries).length > 0
+    : metadata?.hasPlaces && state.status === RankingLoadStatus.Loading;
 
   return (
     <main tabIndex={-1} className="ranking-page page-container" aria-labelledby="ranking-title">
@@ -187,19 +199,21 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
         </div>
         {metadata && (
           <div className="ranking-filter-body" id={filtersId} data-expanded={filtersExpanded}>
-            <div className="ranking-modes" role="group" aria-label="Klasyfikacja rankingu">
-              {rankingSorts.map((mode) => (
-                <Button
-                  key={mode}
-                  type="button"
-                  variant={mode === sort ? "default" : "outline"}
-                  aria-pressed={mode === sort}
-                  onClick={() => setSort(mode)}
-                >
-                  {rankingModes[mode].label}
-                </Button>
-              ))}
-            </div>
+            {!sortsWithPlaces && (
+              <div className="ranking-modes" role="group" aria-label="Klasyfikacja rankingu">
+                {rankingSorts.map((mode) => (
+                  <Button
+                    key={mode}
+                    type="button"
+                    variant={mode === sort ? "default" : "outline"}
+                    aria-pressed={mode === sort}
+                    onClick={() => setSort(mode)}
+                  >
+                    {rankingModes[mode].label}
+                  </Button>
+                ))}
+              </div>
+            )}
             <div className="ranking-controls">
               <div>
                 <label htmlFor={scopeId}>Zakres rankingu</label>
@@ -256,33 +270,7 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
             Link do rundy jest nieprawidłowy. Pokazujemy klasyfikację sezonu.
           </p>
         )}
-        {state.status === RankingLoadStatus.Loading && !state.data && (
-          <p className="ranking-status" role="status">
-            Wczytuję ranking…
-          </p>
-        )}
-        {((state.status === RankingLoadStatus.Error && !state.data) ||
-          state.status === RankingLoadStatus.Missing) && (
-          <div className="ranking-status">
-            <p role="alert">
-              {state.status === RankingLoadStatus.Missing
-                ? scope
-                  ? "Ta runda jest niedostępna."
-                  : "Ranking tego sezonu jest niedostępny."
-                : "Nie udało się wczytać rankingu."}
-            </p>
-            {state.status === RankingLoadStatus.Missing && scope ? (
-              <Button asChild variant="outline">
-                <a href={rankingHash}>Pokaż cały sezon</a>
-              </Button>
-            ) : (
-              <Button type="button" variant="outline" onClick={refresh}>
-                {commonCopy.retry}
-              </Button>
-            )}
-          </div>
-        )}
-        {state.data && (
+        {shown && (
           <>
             <div className="ranking-scope">
               <div className="ranking-scope-title">
@@ -318,16 +306,17 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
                 />
               )}
             </div>
-            {state.status === RankingLoadStatus.Error && (
+            {state.status === RankingLoadStatus.Error && state.data && (
               <p className="ranking-status" role="status">
                 Nie udało się odświeżyć rankingu. Pokazujemy poprzednie wyniki.
               </p>
             )}
             <MyPlaces
-              ranking={state.data}
+              ranking={state.data ?? { ...shown, projectedEntries: undefined }}
               sort={sort}
               onSort={setSort}
               filtered={Boolean(searchTerm)}
+              tableReady={Boolean(state.data)}
               onShowPlayer={() => {
                 setSearch("");
                 requestAnimationFrame(() => {
@@ -336,6 +325,36 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
                 });
               }}
             />
+          </>
+        )}
+        {state.status === RankingLoadStatus.Loading && !state.data && (
+          <p className="ranking-status" role="status">
+            Wczytuję ranking…
+          </p>
+        )}
+        {((state.status === RankingLoadStatus.Error && !state.data) ||
+          state.status === RankingLoadStatus.Missing) && (
+          <div className="ranking-status">
+            <p role="alert">
+              {state.status === RankingLoadStatus.Missing
+                ? scope
+                  ? "Ta runda jest niedostępna."
+                  : "Ranking tego sezonu jest niedostępny."
+                : "Nie udało się wczytać rankingu."}
+            </p>
+            {state.status === RankingLoadStatus.Missing && scope ? (
+              <Button asChild variant="outline">
+                <a href={rankingHash}>Pokaż cały sezon</a>
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" onClick={refresh}>
+                {commonCopy.retry}
+              </Button>
+            )}
+          </div>
+        )}
+        {state.data && (
+          <>
             {entries.length > 0 ? (
               <>
                 <RankingTable

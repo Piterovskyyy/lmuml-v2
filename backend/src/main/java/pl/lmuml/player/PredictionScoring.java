@@ -40,10 +40,16 @@ final class PredictionScoring {
 
     static Optional<NextGoal> nextGoal(int predictedHome, int predictedAway, String status,
             Integer liveHome, Integer liveAway) {
+        return settleNextGoal(predictedHome, predictedAway, status, liveHome, liveAway)
+                .map(goal -> new NextGoal(liveHome, liveAway, goal.home().points(), goal.away().points()));
+    }
+
+    static Optional<NextGoalSettlements> settleNextGoal(int predictedHome, int predictedAway, String status,
+            Integer liveHome, Integer liveAway) {
         if (!isLiveRegulation(status) || liveHome == null || liveAway == null) return Optional.empty();
-        return Optional.of(new NextGoal(liveHome, liveAway,
-                points(predictedHome, predictedAway, liveHome + 1L, liveAway),
-                points(predictedHome, predictedAway, liveHome, liveAway + 1L)));
+        return Optional.of(new NextGoalSettlements(
+                settlement(predictedHome, predictedAway, liveHome + 1L, liveAway),
+                settlement(predictedHome, predictedAway, liveHome, liveAway + 1L)));
     }
 
     private static boolean isLiveRegulation(String status) {
@@ -71,5 +77,7 @@ final class PredictionScoring {
     }
 
     record Settlement(long points, boolean exactScore, boolean correctOutcome) {}
+    /** The same prediction after one more goal for either team. */
+    record NextGoalSettlements(Settlement home, Settlement away) {}
     record NextGoal(int homeGoals, int awayGoals, long homePoints, long awayPoints) {}
 }

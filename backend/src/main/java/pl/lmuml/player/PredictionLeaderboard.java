@@ -56,5 +56,11 @@ final class PredictionLeaderboard {
                     correctOutcomes + other.correctOutcomes, predictions + other.predictions,
                     latestRoundPoints + other.latestRoundPoints);
         }
+
+        PlayerTotal subtract(PlayerTotal other) {
+            return new PlayerTotal(playerId, displayName, points - other.points, exactScores - other.exactScores,
+                    correctOutcomes - other.correctOutcomes, predictions - other.predictions,
+                    latestRoundPoints - other.latestRoundPoints);
+        }
     }
 }

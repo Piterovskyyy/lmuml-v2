@@ -53,15 +53,22 @@ export function formatScore(score: ScorePair): string {
   return `${score.home ?? "—"} : ${score.away ?? "—"}`;
 }
 
+const totalScoreStates = [
+  MatchState.Live,
+  MatchState.Break,
+  MatchState.Suspended,
+  MatchState.Awarded,
+];
+
 export function primaryScore(match: FootballMatch): ScorePair {
   const { state } = match.status;
   if (state === MatchState.Finished) return match.scores.regulationTime;
-  if (
-    [MatchState.Live, MatchState.Break, MatchState.Suspended, MatchState.Awarded].includes(state)
-  ) {
-    return match.scores.total;
-  }
-  return emptyScore;
+  return totalScoreStates.includes(state) ? match.scores.total : emptyScore;
+}
+
+/** Postponed, cancelled and unconfirmed matches have no score to show. */
+export function showsScore({ status: { state } }: FootballMatch): boolean {
+  return state === MatchState.Finished || totalScoreStates.includes(state);
 }
 
 const correctionDate = new Intl.DateTimeFormat("pl-PL", {

@@ -783,7 +783,27 @@ it("shows each leg in home–away order and opens the details of the selected ma
 
   fireEvent.click(replayButton);
   const replayDialog = await screen.findByRole("dialog", { name: "Goście 1 — FC Północ 1" });
-  expect(within(replayDialog).getByText("Po 90 minutach").nextElementSibling).toHaveTextContent(
+  expect(within(replayDialog).getByRole("group", { name: "Wynik meczu" })).toHaveTextContent(
     "2 : 1",
   );
+  expect(within(replayDialog).getByText("Do przerwy")).toBeInTheDocument();
+  expect(within(replayDialog).queryByText("Po 90 minutach")).not.toBeInTheDocument();
+});
+
+it("puts the kickoff time in place of the score before a match and no score when it is postponed", () => {
+  const status = { finishType: null, elapsedMinutes: null, extraMinutes: null };
+  render(
+    <>
+      <MatchRow match={fixture(1, { status: { ...status, state: MatchState.Scheduled } })} />
+      <MatchRow match={fixture(2, { status: { ...status, state: MatchState.Postponed } })} />
+    </>,
+  );
+
+  const upcoming = screen.getByRole("article", { name: "FC Północ 1 — Goście 1" });
+  expect(within(upcoming).getAllByText("02:30")).toHaveLength(1);
+  expect(within(upcoming).getByText("Zaplanowany")).toBeInTheDocument();
+  expect(within(upcoming).queryByText("Wynik meczu")).not.toBeInTheDocument();
+  const postponed = screen.getByRole("article", { name: "FC Północ 2 — Goście 2" });
+  expect(within(postponed).getByLabelText("Brak wyniku")).toBeInTheDocument();
+  expect(within(postponed).getByText("Przełożony")).toBeInTheDocument();
 });

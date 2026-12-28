@@ -5,6 +5,7 @@ import { CalendarDays, CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
+import { polishCount } from "@/lib/polish-count";
 import type { AdminRound, MatchGroup, RoundWorkspace, SaveDraft } from "../api/admin-rounds";
 
 const minimumRoundNumber = 1;
@@ -62,7 +63,7 @@ function GroupChoice({
                 : "Blok przypisany do rundy"
               : group.matches.length === 0
                 ? "Rezerwacja finału. Spotkanie dodasz, gdy pojawi się w terminarzu."
-                : `${group.matches.length} spotk. · ${dates.join(", ") || unknownKickoffLabel}`}
+                : `${polishCount(group.matches.length, "mecz", "mecze", "meczów")} · ${dates.join(", ") || unknownKickoffLabel}`}
           </span>
         </span>
       </label>
@@ -251,7 +252,8 @@ export function RoundBuilder({
       </fieldset>
       <div className="admin-builder-footer">
         <p role="status">
-          <strong>{groups.length}</strong> bloków · <strong>{matchCount}</strong> spotkań
+          <strong>{polishCount(groups.length, "blok", "bloki", "bloków")}</strong>,{" "}
+          <strong>{polishCount(matchCount, "mecz", "mecze", "meczów")}</strong>
           {hiddenSelectionCount > 0 && (
             <span className="admin-group-meta">
               Wybrane w innych etapach ({hiddenSelectionCount})

@@ -27,14 +27,12 @@
   border-bottom: 1px solid var(--border);
 }
 
-.admin-kicker,
 .admin-panel h2 {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.admin-kicker,
 .admin-success {
   color: var(--primary);
 }

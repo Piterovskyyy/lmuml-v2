@@ -78,7 +78,7 @@ it("opens the classification chosen in a link", async () => {
   vi.stubGlobal("fetch", fetchRanking);
   render(<RankingPage seasonCode={seasonCode} />);
   expect(
-    await screen.findByRole("button", { name: "Dokładne wyniki", pressed: true }),
+    await screen.findByRole("button", { name: /^Sortuj według: Dokładne wyniki/, pressed: true }),
   ).toBeInTheDocument();
   expect(fetchRanking.mock.calls.map(([path]) => path)).toEqual([`${endpoint}?sort=EXACT_SCORES`]);
 });
@@ -221,7 +221,7 @@ it("shows the latest round contribution beside season points and hides it in a s
   expect(points()).toEqual(["60 (+20)", "0 (0)", "-3 (-5)"]);
   expect(screen.getByText(/W nawiasie punkty z rundy 3\./)).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Dokładne wyniki" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Sortuj według: Dokładne wyniki/ }));
   expect(await screen.findByRole("columnheader", { name: "Dokładne wyniki" })).toHaveAttribute(
     "aria-sort",
     "descending",
@@ -320,7 +320,7 @@ it("shows cumulative results through the chosen round and discards a stale respo
 
   render(<RankingPage seasonCode={seasonCode} />);
   await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
-  fireEvent.click(screen.getByRole("button", { name: "Dokładne wyniki" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Sortuj według: Dokładne wyniki/ }));
   await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
   const scope = screen.getByRole("combobox", { name: "Zakres rankingu" });
   chooseOption(scope, "Do rundy 3");
@@ -337,7 +337,7 @@ it("shows cumulative results through the chosen round and discards a stale respo
   expect(screen.getByText(/Suma punktów od początku sezonu do tej rundy/)).toBeInTheDocument();
   expect(within(table).getByRole("cell", { name: "25 (+8)" })).toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: "Dokładne wyniki", pressed: true }),
+    screen.getByRole("button", { name: /^Sortuj według: Dokładne wyniki/, pressed: true }),
   ).toBeInTheDocument();
 });
 
@@ -365,12 +365,17 @@ it("keeps the selected scope and classification and ignores a superseded respons
   chooseOption(scope, "Tylko runda 3");
   await screen.findByRole("table", { name: "Runda 3" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Dokładne wyniki" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Sortuj według: Dokładne wyniki/ }));
   expect(fetchRanking).toHaveBeenLastCalledWith(exactEndpoint, expect.anything());
-  fireEvent.click(screen.getByRole("button", { name: "1/X/2" }));
+  expect(screen.getByRole("heading", { name: "Runda 3" })).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Wczytuję ranking…");
+  // There is no row to show until the table is back.
+  expect(screen.getByRole("button", { name: "Pokaż mnie" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: /^Sortuj według: 1.X.2/ }));
 
   const column = await screen.findByRole("columnheader", { name: "Trafione 1/X/2" });
   expect(column).toHaveAttribute("aria-sort", "descending");
+  expect(screen.getByRole("button", { name: "Pokaż mnie" })).toBeEnabled();
   expect(scope).toHaveValue(roundId);
   expect(fetchRanking).toHaveBeenLastCalledWith(roundOutcomesEndpoint, expect.anything());
 
@@ -381,7 +386,9 @@ it("keeps the selected scope and classification and ignores a superseded respons
 
   chooseOption(scope, "Cały sezon");
   await screen.findByRole("table", { name: "Klasyfikacja sezonu" });
-  expect(screen.getByRole("button", { name: "1/X/2", pressed: true })).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: /^Sortuj według: 1.X.2/, pressed: true }),
+  ).toBeInTheDocument();
   expect(fetchRanking).toHaveBeenLastCalledWith(seasonOutcomesEndpoint, expect.anything());
 });
 
@@ -435,7 +442,7 @@ it("refreshes the selected ranking in place and stops after an access error", as
   await advance();
   chooseOption(screen.getByLabelText("Zakres rankingu"), "Tylko runda 3");
   await advance();
-  fireEvent.click(screen.getByRole("button", { name: "1/X/2" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Sortuj według: 1.X.2/ }));
   await advance();
   const table = screen.getByRole("table", { name: "Runda 3" });
 
@@ -452,7 +459,9 @@ it("refreshes the selected ranking in place and stops after an access error", as
   expect(screen.getByRole("status")).toHaveTextContent("Pokazujemy poprzednie wyniki.");
   expect(table).toBeInTheDocument();
   expect(screen.getByLabelText("Zakres rankingu")).toHaveValue(roundId);
-  expect(screen.getByRole("button", { name: "1/X/2", pressed: true })).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: /^Sortuj według: 1.X.2/, pressed: true }),
+  ).toBeInTheDocument();
 
   await advance(matchdayRefreshIntervalMs);
   expect(fetchRanking).toHaveBeenCalledTimes(5);
