@@ -8,6 +8,21 @@ const roundSchema = z.object({
   name: z.string().min(1),
 });
 
+const placeAfterGoalSchema = z.object({
+  position: z.number().int().positive(),
+  points: z.number().int(),
+});
+
+/** The signed-in player's place in the live ranking after one more goal in a match. */
+const nextGoalSchema = z.object({
+  matchId: z.guid(),
+  /** The score the answer starts from. */
+  homeGoals: z.number().int().nonnegative(),
+  awayGoals: z.number().int().nonnegative(),
+  home: placeAfterGoalSchema,
+  away: placeAfterGoalSchema,
+});
+
 export const playerRankingSchema = z.object({
   seasonName: z.string().min(1),
   rounds: z.array(roundSchema),
@@ -33,6 +48,7 @@ export const playerRankingSchema = z.object({
       }),
     )
     .optional(),
+  nextGoals: z.array(nextGoalSchema).optional(),
   liveEntries: z
     .array(
       z.object({
@@ -59,6 +75,7 @@ export const playerRankingSchema = z.object({
 });
 
 export type PlayerRanking = z.infer<typeof playerRankingSchema>;
+export type NextGoalPlaces = z.infer<typeof nextGoalSchema>;
 export enum RankingSort {
   Points = "POINTS",
   ExactScores = "EXACT_SCORES",

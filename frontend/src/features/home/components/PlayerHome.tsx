@@ -123,6 +123,8 @@ export function PlayerHome({
       key="live"
       matches={round.matches.filter((match) => isUnderway(match, now))}
       shared={picks}
+      player={standing?.player}
+      nextGoals={ranking?.nextGoals}
       seasonCode={seasonCode}
     />
   );
