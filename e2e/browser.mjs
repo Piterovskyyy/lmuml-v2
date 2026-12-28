@@ -4,15 +4,16 @@ import { randomUUID } from "node:crypto";
 const first = "FC Północ — KS Południe";
 const later = "Klub 17 — Klub 18";
 
-export async function playRound(browser, origin, width) {
+export async function playRound(browser, origin, width, observe) {
   // The disposable Caddy CA is trusted by Node, but not installed in the browser profile.
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     locale: "pl-PL",
     ignoreHTTPSErrors: true,
     viewport: { width, height: 844 },
     isMobile: width < 600,
     hasTouch: width < 600,
   });
+  const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   // Exercise the compatibility path on mobile and the native APIs on desktop.
   if (width < 600) {
@@ -31,6 +32,8 @@ export async function playRound(browser, origin, width) {
   const password = randomUUID();
 
   await page.goto(origin + "/#konto");
+  await button("Rejestracja").waitFor();
+  await observe?.(page, "konto");
   await button("Rejestracja").click();
   await page.getByLabel("Adres e-mail", { exact: true }).fill(email);
   await page.getByLabel("Nazwa gracza", { exact: true }).fill("Gracz " + width);
@@ -67,6 +70,7 @@ export async function playRound(browser, origin, width) {
       "px",
     );
     await page.keyboard.press("Backspace");
+    await observe?.(page, "komfort");
     await page.evaluate(() =>
       localStorage.setItem("lmuml.comfort.v1", "false"),
     );
@@ -81,11 +85,13 @@ export async function playRound(browser, origin, width) {
   });
   await goals(first).first().fill("1");
   await goals(first).last().fill("0");
+  await observe?.(page, "typowanie");
   const roundUrl = page.url();
   const details = card(first).getByRole("button", { name: /^Szczegóły meczu/ });
   const dialog = page.getByRole("dialog");
   await details.click();
   await dialog.waitFor();
+  await observe?.(page, "szczegoly");
   if (width < 600) {
     await verifyShortMatchDialog(page, dialog);
     await page.setViewportSize({ width, height: 844 });
@@ -112,6 +118,7 @@ export async function playRound(browser, origin, width) {
   assert.equal(await correction.inputValue(), "3");
   await button("Zapisz typy (1)").click();
   await page.getByText("Zapisano teraz: 1.", { exact: true }).waitFor();
+  await observe?.(page, "zapis");
   assert.deepEqual(saves, [2, 1]);
   await page.reload();
   assert.equal(await goals(first).first().inputValue(), "3");
@@ -137,6 +144,7 @@ export async function playRound(browser, origin, width) {
   console.log(width, "px: sign-up, login, batch save, edit, reload OK");
 
   return {
+    page,
     async verifyAccountClosure() {
       await page.goto(origin + "/#konto");
       await button("Usuń konto").click();
