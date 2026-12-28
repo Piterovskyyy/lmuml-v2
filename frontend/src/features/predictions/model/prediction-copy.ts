@@ -15,6 +15,7 @@ export const predictionCopy = {
   alreadyRevealedDraft: "Nie zapisano zmian. Typy zostały już ujawnione.",
   lockedDraft: "Mecz został zamknięty przed zapisaniem zmian.",
   matchDetails: "Szczegóły meczu",
+  lineupsReady: "Składy już są",
   noPick: "Brak typu",
   matchUnavailable: "Mecz nie należy już do tej rundy.",
   participantsChanged: "Zmieniono drużyny w tym meczu. Typ wymaga ponownego wpisania.",

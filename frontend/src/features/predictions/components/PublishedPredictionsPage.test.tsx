@@ -500,8 +500,19 @@ it("shows round preview summaries on editable cards without loading a preview fo
     }),
   );
   const summary = {
-    home: { recentMatches, missing: 2, questionable: 1 },
-    away: { recentMatches: recentMatches.slice(2), missing: 0, questionable: null },
+    lineupsAvailable: true,
+    home: {
+      leaguePosition: { leagueName: "Bundesliga", position: 1 },
+      recentMatches,
+      missing: 2,
+      questionable: 1,
+    },
+    away: {
+      leaguePosition: null,
+      recentMatches: recentMatches.slice(2),
+      missing: 0,
+      questionable: null,
+    },
   };
   const response = {
     ...rounds,
@@ -552,6 +563,10 @@ it("shows round preview summaries on editable cards without loading a preview fo
   expect(context.getByText("2 nieobecnych")).toBeInTheDocument();
   expect(context.getByText("1 niepewny występ")).toBeInTheDocument();
   expect(context.queryByText(/^0 /)).not.toBeInTheDocument();
+  expect(context.getByText("Bundesliga: 1. miejsce")).toBeInTheDocument();
+  expect(context.getAllByText(/miejsce$/)).toHaveLength(1);
+  // Barcelona has no lineups yet and picks for Milan are already closed.
+  expect(screen.getAllByText("Składy już są")).toEqual([context.getByText("Składy już są")]);
   const legend = "Ostatnie mecze: Z – zwycięstwo · R – remis · P – porażka";
   expect(screen.getAllByText(legend)).toHaveLength(1);
 
