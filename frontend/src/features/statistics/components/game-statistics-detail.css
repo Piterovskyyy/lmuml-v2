@@ -331,7 +331,7 @@
     font-size: 0.79rem;
   }
   .prediction-matrix th {
-    font-size: 0.74rem;
+    font-size: 0.75rem;
   }
 }
 @media (max-width: 23rem) {
@@ -340,15 +340,12 @@
   }
   .prediction-distance > div,
   .prediction-distance small {
-    font-size: 0.7rem;
+    font-size: 0.75rem;
   }
 
   .prediction-trend-heading .field-select {
     padding-inline: 0.4rem;
     font-size: 0.86rem;
-  }
-  .prediction-matrix th {
-    font-size: 0.69rem;
   }
 }
 

@@ -61,7 +61,7 @@ export function ChoiceGrid({ analysis }: { analysis: PredictionAnalysis }) {
   const choices = choiceBreakdown(analysis);
   return (
     <section className="prediction-tile">
-      <h4>Co najłatwiej trafić?</h4>
+      <h4>Typy 1/X/2</h4>
       <div className="prediction-mode" role="group" aria-label="Analiza typów 1/X/2">
         <button type="button" aria-pressed={!matrix} onClick={() => setMatrix(false)}>
           Skuteczność
@@ -145,8 +145,7 @@ export function ScoreDistance({
   const max = Math.max(...buckets.map(({ count }) => count));
   return (
     <section className="prediction-tile">
-      <h4>Jak blisko wyniku?</h4>
-      <p>O ile bramek różnił się typ od wyniku?</p>
+      <h4>Różnica typu i wyniku w bramkach</h4>
       <div className="prediction-distance">
         {buckets.map(({ label, count }) => (
           <div key={label}>

@@ -5,6 +5,12 @@ import { polishCount } from "@/lib/polish-count";
 import { rankingModes } from "../model/ranking-columns";
 import { playerPlaces } from "../model/player-places";
 
+function formatPlaceValue(sort: RankingSort, value: number) {
+  return sort === RankingSort.Points
+    ? value + "\u00a0pkt"
+    : polishCount(value, "trafienie", "trafienia", "trafień");
+}
+
 type Props = {
   ranking: PlayerRanking;
   sort: RankingSort;
@@ -37,18 +43,14 @@ export function MyPlaces({ ranking, sort, onSort, onShowPlayer, filtered }: Prop
           >
             <span>{place.label}</span>
             <strong>{place.position}.</strong>
-            <span>
-              {place.sort === RankingSort.Points
-                ? place.value + " pkt"
-                : polishCount(place.value, "trafienie", "trafienia", "trafień")}
-            </span>
+            <span>{formatPlaceValue(place.sort, place.value)}</span>
           </Button>
         ))}
       </div>
       {live && (
         <p>
-          Na żywo · {rankingModes[sort].label}: {live.position}. miejsce · {live.points}
-          {"\u00a0"}pkt
+          Na żywo: {live.position}. miejsce,{" "}
+          {formatPlaceValue(sort, live[rankingModes[sort].metric])}
         </p>
       )}
     </section>

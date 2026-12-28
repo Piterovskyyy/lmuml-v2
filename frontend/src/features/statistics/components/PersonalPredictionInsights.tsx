@@ -62,7 +62,7 @@ export function PersonalPredictionInsights({ data }: { data: PlayerStatistics })
 
   return (
     <section className="personal-prediction-insights" aria-labelledby={titleId}>
-      <h3 id={titleId}>Jak trafiasz?</h3>
+      <h3 id={titleId}>Średnia i najlepsza runda</h3>
       <dl className="statistics-grid">
         {bestRounds.length > 0 && (
           <div className="statistics-metric">

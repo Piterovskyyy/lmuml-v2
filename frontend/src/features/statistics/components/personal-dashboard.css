@@ -64,7 +64,7 @@
   color: var(--destructive);
 }
 .personal-run [data-state="exact"] {
-  color: var(--warning);
+  color: var(--primary);
 }
 .personal-run-summary > div,
 .personal-filters {
@@ -209,7 +209,7 @@
     width: 3.85rem;
   }
   .personal-scores th {
-    font-size: 0.74rem;
+    font-size: 0.75rem;
   }
 }
 @media (max-width: 23rem) {
@@ -224,10 +224,7 @@
     border-spacing: 0.1rem;
   }
   .personal-scores th:first-child {
-    width: 3.15rem;
-  }
-  .personal-scores th {
-    font-size: 0.66rem;
+    width: 3.6rem;
   }
   .personal-run span {
     min-width: 1.8rem;

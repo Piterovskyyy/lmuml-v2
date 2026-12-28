@@ -167,6 +167,33 @@ it("shows the position with live points beside the official position", async () 
   expect(within(live).getByText("10 pkt na żywo")).toBeInTheDocument();
 });
 
+it("shows the player's live place with the value of the chosen classification", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ...season,
+        projectedEntries: [
+          {
+            position: 2,
+            officialPosition: 1,
+            displayName: "Ala",
+            points: 67,
+            livePoints: 7,
+            livePredictions: 1,
+            exactScores: 0,
+            correctOutcomes: 3,
+            isCurrentPlayer: true,
+          },
+        ],
+      }),
+    ),
+  );
+  render(<RankingPage seasonCode={seasonCode} />);
+  const places = within(await screen.findByRole("region", { name: "Twoje miejsca" }));
+  expect(places.getByText("Na żywo: 2. miejsce, 67 pkt")).toBeInTheDocument();
+});
+
 it("shows the latest round contribution beside season points and hides it in a single-round ranking", async () => {
   const deltas = [20, 0, -5];
   const scoredSeason: PlayerRanking = {

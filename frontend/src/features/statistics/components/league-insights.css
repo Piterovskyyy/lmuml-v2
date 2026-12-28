@@ -116,7 +116,7 @@
   --outcome: var(--destructive);
 }
 [data-outcome="R"] {
-  --outcome: var(--warning);
+  --outcome: var(--muted-foreground);
 }
 .form-legend span:before {
   content: "";

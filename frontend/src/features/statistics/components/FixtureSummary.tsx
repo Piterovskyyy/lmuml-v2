@@ -195,16 +195,6 @@ export function FixtureSummary({ fixtures }: { fixtures: TeamGame[] }) {
       detail: "Po 90 minutach",
     },
     {
-      name: "Minuty na gola",
-      value: goals ? decimal.format((90 * played) / goals) : "—",
-      detail: "W przeliczeniu na 90 min",
-    },
-    {
-      name: "Czyste konto",
-      value: percent.format((played - both) / played),
-      detail: "Co najmniej jedna drużyna",
-    },
-    {
       name: "Gole gospodarzy",
       value: decimal.format(homeGoals / played),
       detail: "Średnio na mecz",

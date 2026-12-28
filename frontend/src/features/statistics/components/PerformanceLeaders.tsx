@@ -10,7 +10,7 @@ import { TeamCrest } from "@/components/football/TeamCrest";
 import type { MatchStatistics } from "@/features/matches/api/match-statistics";
 import { Performance as Stat, performanceLeaders } from "../model/performance-leaders";
 import type { TeamRecord, Venue } from "../model/team-statistics";
-import { decimal, percent, venues } from "../model/team-statistics-copy";
+import { decimal, percent, scopeLabel } from "../model/team-statistics-copy";
 import "./performance-leaders.css";
 
 type Props = {
@@ -172,9 +172,7 @@ export function PerformanceLeaders({ clubs, snapshots, stage, venue, games }: Pr
       aria-label="Liderzy statystyk"
     >
       <h2>Liderzy statystyk</h2>
-      <p>
-        {stage} · {venues[venue]} · M oznacza liczbę uwzględnionych meczów drużyny.
-      </p>
+      <p>{scopeLabel(stage, venue)}. M oznacza liczbę uwzględnionych meczów drużyny.</p>
       {hasHalves && (
         <>
           <h3>Statystyki połów</h3>
