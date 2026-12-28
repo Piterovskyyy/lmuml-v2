@@ -209,9 +209,9 @@ Open the match preview to check reported absences. These captures show the archi
 
 ## Application gallery
 
-[![LMuML home screen with the active round and player standings](docs/demo/gallery/desktop/player-home.webp)](docs/demo/gallery/desktop/player-home.webp)
+[![LMuML home screen during live matches, with the player's place, the effect of the next goal and the live ranking](docs/demo/gallery/desktop/player-home.webp)](docs/demo/gallery/desktop/player-home.webp)
 
-The gallery shows the same workflows on desktop and on a phone. Competition screens use historical API-Football data. The game replay includes two completed 18-match rounds and a third with open matches, a half-time score and settled picks. The participants and predictions are test data. The interface is in Polish.
+The gallery shows the same workflows on desktop and on a phone. Competition screens use historical API-Football data. The game replay includes two completed 18-match rounds and a third with open matches, a half-time score and settled picks. The Home and quick picks screens come from the portfolio demo season with fictional clubs. The participants and predictions are test data. The interface is in Polish.
 
 [Matchday and predictions](#matchday-and-predictions) · [Fixtures and standings](#fixtures-and-standings) · [Rankings and statistics](#rankings-and-statistics) · [Account and accessibility](#account-and-accessibility) · [Administration](#administration)
 
@@ -227,12 +227,12 @@ Open the active round from Home, jump to the next missing score, and save the pi
     <tr><th>Desktop</th><th>Mobile</th></tr>
   </thead>
   <tbody>
-    <tr><td colspan="2"><strong>Home dashboard</strong> · Active round, remaining picks, and the latest round recap.</td></tr>
+    <tr><td colspan="2"><strong>Home</strong> · The live place, what the next goal in each match would change, the remaining picks, and the latest round recap.</td></tr>
     <tr>
-      <td><a href="docs/demo/gallery/desktop/player-home.webp"><img src="docs/demo/gallery/desktop/player-home.webp" width="510" alt="Home dashboard on desktop"></a></td>
-      <td><a href="docs/demo/gallery/mobile/player-home.webp"><img src="docs/demo/gallery/mobile/player-home.webp" width="200" alt="Home dashboard on mobile"></a></td>
+      <td><a href="docs/demo/gallery/desktop/player-home.webp"><img src="docs/demo/gallery/desktop/player-home.webp" width="510" alt="Home during live matches on desktop"></a></td>
+      <td><a href="docs/demo/gallery/mobile/player-home.webp"><img src="docs/demo/gallery/mobile/player-home.webp" width="200" alt="Home during live matches on mobile"></a></td>
     </tr>
-    <tr><td colspan="2"><strong>Quick picks</strong> · The full prediction round, with drafts shared between Home and My Predictions.</td></tr>
+    <tr><td colspan="2"><strong>Quick picks</strong> · Open matches grouped by kickoff, with drafts shared between Home and My Predictions.</td></tr>
     <tr>
       <td><a href="docs/demo/gallery/desktop/player-quick-picks.webp"><img src="docs/demo/gallery/desktop/player-quick-picks.webp" width="510" alt="Quick picks on desktop"></a></td>
       <td><a href="docs/demo/gallery/mobile/player-quick-picks.webp"><img src="docs/demo/gallery/mobile/player-quick-picks.webp" width="200" alt="Quick picks on mobile"></a></td>
