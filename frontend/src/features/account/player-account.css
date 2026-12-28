@@ -1,11 +1,10 @@
 .page-container.player-account {
-  --account-padding-block: clamp(1.75rem, 6vw, 5.5rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: clamp(1.5rem, 4vw, 4rem);
   max-width: 34rem;
-  padding-block: var(--account-padding-block);
+  padding-block: clamp(1.75rem, 6vw, 5.5rem);
 }
 
 .player-account-header,
@@ -250,22 +249,5 @@
   .player-account-panel,
   .player-account-form {
     gap: 0.875rem;
-  }
-}
-
-@media (min-width: 58rem) {
-  .page-container.player-account {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 29rem);
-    min-height: min(42rem, 75svh);
-    max-width: 69rem;
-  }
-
-  .page-container.player-account:has(> .player-account-panel > .player-account-modes) {
-    /* Reserve room for registration in the layout so the card can fit its own content. */
-    min-height: calc(36rem + 2 * var(--account-padding-block));
-  }
-
-  .player-account-panel:has(> .player-account-modes) {
-    align-self: start;
   }
 }
