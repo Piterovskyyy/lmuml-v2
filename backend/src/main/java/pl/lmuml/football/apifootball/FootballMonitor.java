@@ -1,5 +1,6 @@
 package pl.lmuml.football.apifootball;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -75,14 +76,15 @@ public final class FootballMonitor {
         return new Forecast(starts.getFirst().day(), starts.size(), liveRequests(starts.stream().map(Start::at).toList()));
     }
 
-    // One possible detail refresh per minute, in batches of 20. Simultaneous games share a request.
+    // Detail refreshes use batches of 20, so simultaneous games share a request.
     static int liveRequests(List<Instant> starts) {
         var minutes = new java.util.HashMap<Long, Integer>();
         for (var kickoff : starts) {
             long minute = kickoff.getEpochSecond() / 60;
             for (int i = 0; i < 120; i++) minutes.merge(minute + i, 1, Integer::sum);
         }
-        return minutes.values().stream().mapToInt(count -> (count + 19) / 20).sum();
+        int refreshesPerMinute = (int) Duration.ofMinutes(1).dividedBy(RequestKind.FIXTURE_DETAILS.interval());
+        return minutes.values().stream().mapToInt(count -> (count + 19) / 20).sum() * refreshesPerMinute;
     }
 
     private List<Day> history() {

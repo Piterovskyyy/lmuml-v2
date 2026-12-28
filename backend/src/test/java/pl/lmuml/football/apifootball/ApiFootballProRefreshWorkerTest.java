@@ -13,6 +13,8 @@ import pl.lmuml.football.apifootball.ApiFootballProRefreshStore.Season;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -290,6 +292,45 @@ class ApiFootballProRefreshWorkerTest {
 
         verify(client).fetchRecentTeamMatches(42L);
         verify(previews).importRecentTeamMatches(eq(season.id()), eq(42L), any(), eq(payload));
+    }
+
+    @Test
+    void fetchesAndImportsALeaguePositionOnlyForTheFirstClaim() {
+        var work = new ApiFootballProPreviewSchedule.TeamLeaguePosition(42L);
+        var payload = mock(ApiFootballPayload.class);
+        when(store.fixturesToRefresh(eq(season.id()), any())).thenReturn(List.of());
+        when(schedule.next(eq(season), any())).thenReturn(Optional.of(work));
+        when(client.accountUsage()).thenReturn(new ApiFootballClient.AccountUsage(true, 0, 7500));
+        when(store.reserve(eq(RequestKind.TEAM_LEAGUE_POSITIONS), any())).thenReturn(true);
+        when(schedule.noteAttempt(eq(season.id()), eq(work), any())).thenReturn(true, false);
+        when(client.fetchTeamStandings(42L, season.year())).thenReturn(payload);
+
+        worker.process();
+        worker.process();
+
+        verify(client).fetchTeamStandings(42L, season.year());
+        verify(previews).importLeaguePosition(eq(season.id()), eq(season.year()), eq(42L), any(), eq(payload));
+    }
+
+    @Test
+    void aRejectedLeagueTableDoesNotStopLiveResults() {
+        var work = new ApiFootballProPreviewSchedule.TeamLeaguePosition(42L);
+        var table = mock(ApiFootballPayload.class);
+        when(schedule.next(eq(season), any())).thenReturn(Optional.of(work));
+        when(client.accountUsage()).thenReturn(new ApiFootballClient.AccountUsage(true, 0, 7500));
+        when(store.reserve(any(), any())).thenReturn(true);
+        when(schedule.noteAttempt(eq(season.id()), eq(work), any())).thenReturn(true);
+        when(client.fetchFixtureDetails(fixtureIds)).thenReturn(mock(ApiFootballPayload.class));
+        when(client.fetchTeamStandings(42L, season.year())).thenReturn(table);
+        doThrow(new IllegalArgumentException("Invalid table"))
+                .when(previews).importLeaguePosition(any(), anyInt(), anyLong(), any(), eq(table));
+
+        worker.process();
+        worker.process();
+
+        verify(client, times(2)).fetchTeamStandings(42L, season.year());
+        verify(client, times(2)).fetchFixtureDetails(fixtureIds);
+        verify(client, times(2)).recordImportError("team_league_positions");
     }
 
     @Test

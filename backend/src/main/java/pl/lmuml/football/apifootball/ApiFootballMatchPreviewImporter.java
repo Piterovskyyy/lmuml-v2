@@ -139,6 +139,26 @@ final class ApiFootballMatchPreviewImporter {
                 .update();
     }
 
+    void importLeaguePosition(UUID seasonId, int year, long teamId, Instant capturedAt, ApiFootballPayload payload) {
+        decoder.leaguePosition(teamId, year, payload).ifPresent(club -> jdbc.sql("""
+                INSERT INTO lmuml.match_preview_team_league_positions AS stored
+                    (season_id, team_provider_id, captured_at, league_name, position)
+                SELECT :season, :team, :at, :league, :position
+                WHERE EXISTS (
+                    SELECT 1 FROM lmuml.matches m
+                    JOIN lmuml.teams t ON t.id IN (m.home_team_id, m.away_team_id)
+                    WHERE m.season_id = :season AND t.api_football_id = :team
+                )
+                ON CONFLICT (season_id, team_provider_id) DO UPDATE
+                SET captured_at = EXCLUDED.captured_at, league_name = EXCLUDED.league_name,
+                    position = EXCLUDED.position
+                WHERE stored.captured_at < EXCLUDED.captured_at
+                """).param("season", seasonId).param("team", teamId)
+                .param("at", capturedAt.atOffset(ZoneOffset.UTC))
+                .param("league", club.leagueName()).param("position", club.position())
+                .update());
+    }
+
     void importInjuries(List<Long> fixtureIds, Instant capturedAt, ApiFootballPayload payload) {
         var reports = decoder.injuries(fixtureIds, payload);
         transaction.executeWithoutResult(status -> {

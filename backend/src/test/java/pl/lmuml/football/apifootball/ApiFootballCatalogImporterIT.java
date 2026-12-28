@@ -1222,6 +1222,78 @@ class ApiFootballCatalogImporterIT {
     }
 
     @Test
+    void storesTheDomesticLeaguePositionAndIgnoresTablesThatWouldMislead() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var champions = standing(2, "UEFA Champions League", "World", tableRow(201, 9, 20));
+        var cup = standing(97, "League Cup", "Portugal", tableRow(201, 1, 3));
+        var league = standing(94, "Primeira Liga", "Portugal", tableRow(201, 3, 15));
+
+        previews.importLeaguePosition(seasonId, 2024, 201L, LATE, standings(champions, cup, league));
+        assertThat(leaguePosition()).containsEntry("league_name", "Primeira Liga").containsEntry("position", 3);
+
+        // An older response, a split league, a table without games and an empty response keep the last known place.
+        previews.importLeaguePosition(seasonId, 2024, 201L, EARLY,
+                standings(standing(94, "Primeira Liga", "Portugal", tableRow(201, 8, 14))));
+        var later = LATE.plusSeconds(60);
+        previews.importLeaguePosition(seasonId, 2024, 201L, later,
+                standings(standing(94, "Primeira Liga", "Portugal", tableRow(201, 2, 30), tableRow(201, 1, 34))));
+        previews.importLeaguePosition(seasonId, 2024, 201L, later,
+                standings(standing(94, "Primeira Liga", "Portugal", tableRow(201, 5, 0))));
+        previews.importLeaguePosition(seasonId, 2024, 201L, later, standings(champions));
+        previews.importLeaguePosition(seasonId, 2024, 201L, later, standings());
+        assertThat(leaguePosition()).containsEntry("position", 3);
+
+        assertThatThrownBy(() -> previews.importLeaguePosition(seasonId, 2025, 201L, later, standings(league)))
+                .isInstanceOf(IllegalArgumentException.class);
+        previews.importLeaguePosition(seasonId, 2024, 201L, later,
+                standings(standing(94, "Primeira Liga", "Portugal", tableRow(201, 2, 16))));
+        assertThat(leaguePosition()).containsEntry("position", 2);
+    }
+
+    private Map<String, Object> leaguePosition() {
+        return owner.queryForMap("SELECT league_name, position FROM lmuml.match_preview_team_league_positions");
+    }
+
+    private static String tableRow(long team, int rank, int played) {
+        return "[{\"rank\":%d,\"team\":{\"id\":%d,\"name\":\"North\"},\"all\":{\"played\":%d}}]".formatted(rank, team, played);
+    }
+
+    private static String standing(long league, String name, String country, String... groups) {
+        return "{\"league\":{\"id\":%d,\"name\":\"%s\",\"country\":\"%s\",\"season\":2024,\"standings\":[%s]}}"
+                .formatted(league, name, country, String.join(",", groups));
+    }
+
+    private static ApiFootballPayload standings(String... leagues) {
+        return providerPayload("""
+                {"get":"standings","parameters":{"team":"201","season":"2024"},"errors":[],"results":%d,
+                 "paging":{"current":1,"total":1},"response":[%s]}
+                """.formatted(leagues.length, String.join(",", leagues)));
+    }
+
+    @Test
+    void checksForLineupsEveryFiveMinutesInTheHourBeforeKickoffAndResultsTwiceAMinute() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var kickoff = LATE.plusSeconds(3600);
+        owner.update("UPDATE lmuml.matches SET kickoff_at = ?, provider_status = 'NS', provider_observed_at = ?",
+                kickoff.atOffset(ZoneOffset.UTC), LATE.atOffset(ZoneOffset.UTC));
+
+        assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(299))).isEmpty();
+        assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(300))).containsExactly(7001L);
+        assertThat(proStore.fixturesToRefresh(seasonId, kickoff)).containsExactly(7001L);
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = ?",
+                LATE.minusSeconds(3600).atOffset(ZoneOffset.UTC));
+        assertThat(proStore.fixturesToRefresh(seasonId, LATE.minusSeconds(1))).isEmpty();
+        assertThat(proStore.fixturesToRefresh(seasonId, LATE)).containsExactly(7001L);
+
+        var details = ApiFootballProRefreshStore.RequestKind.FIXTURE_DETAILS;
+        assertThat(proStore.reserve(details, kickoff)).isTrue();
+        assertThat(proStore.reserve(details, kickoff.plusSeconds(29))).isFalse();
+        assertThat(proStore.reserve(details, kickoff.plusSeconds(30))).isTrue();
+    }
+
+    @Test
     void previewsScheduleKnownFixturesBatchesInjuriesAndSkipsRecentlyAttemptedScopes() {
         run(2024, 7001, EARLY, "Catalog");
         run(2024, 7002, EARLY.plusSeconds(1), "Second meeting");
@@ -1242,6 +1314,12 @@ class ApiFootballCatalogImporterIT {
         assertThat(previewSchedule.noteAttempt(season.id(), secondRecent, LATE)).isTrue();
         assertThat(previewSchedule.noteAttempt(season.id(), firstRecent, LATE.plusSeconds(86399))).isFalse();
         assertThat(previewSchedule.noteAttempt(season.id(), firstRecent, LATE.plusSeconds(86400))).isTrue();
+        for (long club : List.of(201L, 202L)) {
+            var position = new ApiFootballProPreviewSchedule.TeamLeaguePosition(club);
+            assertThat(previewSchedule.next(season, LATE)).contains(position);
+            assertThat(previewSchedule.noteAttempt(season.id(), position, LATE)).isTrue();
+            assertThat(previewSchedule.noteAttempt(season.id(), position, LATE.plusSeconds(86399))).isFalse();
+        }
         var pair = new ApiFootballProPreviewSchedule.HeadToHead(201, 202);
         assertThat(previewSchedule.next(season, LATE)).contains(pair);
         previewSchedule.noteAttempt(season.id(), pair, LATE);
@@ -1264,8 +1342,8 @@ class ApiFootballCatalogImporterIT {
         var at = LATE.atOffset(ZoneOffset.UTC);
         owner.update("""
                 INSERT INTO lmuml.api_football_pro_usage (utc_day, kind, last_reserved_at, attempts)
-                VALUES (?, 'HEAD_TO_HEAD', ?, 36), (?, 'TEAM_RECENT_MATCHES', ?, 36)
-                """, at.toLocalDate(), at, at.toLocalDate(), at);
+                VALUES (?, 'HEAD_TO_HEAD', ?, 36), (?, 'TEAM_RECENT_MATCHES', ?, 36), (?, 'TEAM_LEAGUE_POSITIONS', ?, 36)
+                """, at.toLocalDate(), at, at.toLocalDate(), at, at.toLocalDate(), at);
         var season = proStore.activeSeason(LATE).orElseThrow();
 
         assertThat(previewSchedule.next(season, LATE)).contains(new ApiFootballProPreviewSchedule.TeamForm(201));

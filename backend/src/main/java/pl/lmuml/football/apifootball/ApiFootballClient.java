@@ -35,6 +35,7 @@ public final class ApiFootballClient {
     static final String FIXTURE_LINEUPS_ENDPOINT = "fixtures/lineups";
     static final String FIXTURE_PLAYERS_ENDPOINT = "fixtures/players";
     static final String HEAD_TO_HEAD_ENDPOINT = "fixtures/headtohead";
+    static final String STANDINGS_ENDPOINT = "standings";
     static final String TEAMS_ENDPOINT = "teams";
     static final String VENUES_ENDPOINT = "venues";
     static final String PLAYERS_ENDPOINT = "players";
@@ -131,7 +132,15 @@ public final class ApiFootballClient {
     }
 
     ApiFootballPayload fetchStandings(long leagueId, int season) {
-        return get("standings", "league", leagueId, season);
+        return get(STANDINGS_ENDPOINT, "league", leagueId, season);
+    }
+
+    /** Returns the club's own rows from every table it appears in during the season. */
+    ApiFootballPayload fetchTeamStandings(long teamId, int season) {
+        if (teamId <= 0 || season < 1000 || season > 9999) {
+            throw new IllegalArgumentException("A positive team ID and four-digit season are required.");
+        }
+        return get(STANDINGS_ENDPOINT, uri -> uri.queryParam("team", teamId).queryParam("season", season));
     }
 
     ApiFootballPayload fetchPlayerLeaderboard(ApiFootballSnapshot.Endpoint endpoint, long leagueId, int season) {

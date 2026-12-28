@@ -47,11 +47,11 @@ final class ApiFootballProRefreshStore {
         return jdbc.sql("""
                 SELECT api_football_id FROM lmuml.matches
                 WHERE season_id = :season AND api_football_id IS NOT NULL
-                  AND kickoff_at BETWEEN :now - interval '4 hours' AND :now + interval '40 minutes'
+                  AND kickoff_at BETWEEN :now - interval '4 hours' AND :now + interval '60 minutes'
                   AND (
                     (provider_status IN ('NS', '1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE', 'INT', 'SUSP')
                         AND (kickoff_at <= :now OR provider_observed_at IS NULL
-                             OR provider_observed_at <= :now - interval '15 minutes'))
+                             OR provider_observed_at <= :now - interval '5 minutes'))
                     OR (provider_status IN ('FT', 'AET', 'PEN')
                         AND (provider_observed_at IS NULL
                              OR (provider_observed_at <= :now - interval '30 minutes'
@@ -313,11 +313,12 @@ final class ApiFootballProRefreshStore {
 
     enum RequestKind {
         LEAGUES(3, Duration.ofMinutes(15)), FIXTURES(3, Duration.ofMinutes(15)),
-        FIXTURE_DETAILS(600, Duration.ofMinutes(1)), STANDINGS(2, Duration.ofHours(1)),
+        FIXTURE_DETAILS(900, Duration.ofSeconds(30)), STANDINGS(2, Duration.ofHours(1)),
         TOP_SCORERS(1, Duration.ZERO), TOP_ASSISTS(1, Duration.ZERO),
         TOP_YELLOW_CARDS(1, Duration.ZERO), TOP_RED_CARDS(1, Duration.ZERO),
         HEAD_TO_HEAD(36, Duration.ofSeconds(30)), TEAM_FORM(72, Duration.ofSeconds(30)),
         INJURIES(12, Duration.ofSeconds(30)), TEAM_RECENT_MATCHES(36, Duration.ofSeconds(30)),
+        TEAM_LEAGUE_POSITIONS(36, Duration.ofSeconds(30)),
         TEAM_PROFILES(1, Duration.ZERO), TEAM_PLAYERS(72, Duration.ZERO),
         COACH_PROFILES(36, Duration.ofSeconds(30)), COACH_TROPHIES(36, Duration.ofSeconds(30)),
         PLAYER_CAREER_TEAMS(120, Duration.ofSeconds(30)), PLAYER_TRANSFERS(120, Duration.ofSeconds(30)),
@@ -338,6 +339,8 @@ final class ApiFootballProRefreshStore {
         }
 
         int dailyMax() { return dailyMax; }
+
+        Duration interval() { return interval; }
     }
 
     record Season(UUID id, long leagueId, int year, boolean standingsAvailable,

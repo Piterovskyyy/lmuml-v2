@@ -908,7 +908,7 @@ class SeasonMatchesIT {
         mvc.perform(MockMvcRequestBuilders.get(path).session(browser)).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.monitor.manualCap").value(4))
-                .andExpect(jsonPath("$.monitor.proCap").value(1538))
+                .andExpect(jsonPath("$.monitor.proCap").value(1874))
                 .andExpect(content().json("{\"lastSuccessfulAt\":null,\"lastAttempt\":null}"));
 
         owner.update("""
@@ -1856,8 +1856,9 @@ class SeasonMatchesIT {
         var summaries = json.readTree(response.body()).at("/rounds/0/previewSummaries");
         assertThat(summaries.size()).isOne();
         assertThat(summaries.get(0)).isEqualTo(json.readTree("""
-                {"matchId":"%s","home":{"form":"WWD","missing":2,"questionable":0,"recentMatches":[]},
-                 "away":{"form":null,"missing":0,"questionable":1,"recentMatches":[]}}
+                {"matchId":"%s","lineupsAvailable":false,
+                 "home":{"form":"WWD","leaguePosition":null,"missing":2,"questionable":0,"recentMatches":[]},
+                 "away":{"form":null,"leaguePosition":null,"missing":0,"questionable":1,"recentMatches":[]}}
                 """.formatted(FIRST_MATCH)));
 
         owner.update("""
@@ -1907,6 +1908,56 @@ class SeasonMatchesIT {
                   "kickoffAt":"2025-11-09T19:00:00Z","goalsFor":2,"goalsAgainst":2,
                   "result":"L","penaltyGoalsFor":3,"penaltyGoalsAgainst":4}]
                 """));
+    }
+
+    @Test
+    void announcesLineupsBeforeKickoffOnlyWhenBothStartingElevensMatchTheCurrentTeams() throws Exception {
+        publishPreviewRound();
+        var match = UUID.fromString(FIRST_MATCH);
+        owner.update("""
+                INSERT INTO lmuml.match_lineups (match_id, side, team_id, captured_at)
+                SELECT id, 'HOME', home_team_id, TIMESTAMPTZ '2026-10-25 04:43:00+01' FROM lmuml.matches WHERE id = ?
+                UNION ALL
+                SELECT id, 'AWAY', away_team_id, TIMESTAMPTZ '2026-10-25 04:43:00+01' FROM lmuml.matches WHERE id = ?
+                """, match, match);
+        owner.update("""
+                INSERT INTO lmuml.match_lineup_players (match_id, side, starter, position_index, player_name, position)
+                VALUES (?, 'HOME', TRUE, 0, 'Adrian Lis', 'GOALKEEPER'), (?, 'AWAY', FALSE, 0, 'Adam Pawlak', 'UNKNOWN')
+                """, match, match);
+        assertThat(firstPublishedRound().has("previewSummaries")).isFalse();
+
+        owner.update("""
+                INSERT INTO lmuml.match_lineup_players (match_id, side, starter, position_index, player_name, position)
+                VALUES (?, 'AWAY', TRUE, 0, 'Jan Sowa', 'GOALKEEPER')
+                """, match);
+        var summaries = firstPublishedRound().path("previewSummaries");
+        assertThat(summaries.size()).isOne();
+        assertThat(summaries.at("/0/matchId").asString()).isEqualTo(FIRST_MATCH);
+        assertThat(summaries.at("/0/lineupsAvailable").asBoolean()).isTrue();
+
+        owner.update("UPDATE lmuml.matches SET away_team_id = '20000000-0000-0000-0000-000000000004' WHERE id = ?", match);
+        assertThat(firstPublishedRound().has("previewSummaries")).isFalse();
+    }
+
+    @Test
+    void showsARecentDomesticLeaguePositionAndHidesAnOutdatedOne() throws Exception {
+        publishPreviewRound();
+        owner.update("""
+                INSERT INTO lmuml.match_preview_team_league_positions
+                    (season_id, team_provider_id, captured_at, league_name, position)
+                VALUES ('10000000-0000-0000-0000-000000000001', 201, statement_timestamp() - interval '2 days', 'La Liga', 3),
+                       ('10000000-0000-0000-0000-000000000001', 202, statement_timestamp() - interval '4 days', 'Serie A', 1)
+                """);
+
+        var summary = firstPublishedRound().at("/previewSummaries/0");
+        assertThat(summary.path("matchId").asString()).isEqualTo(FIRST_MATCH);
+        assertThat(summary.at("/home/leaguePosition"))
+                .isEqualTo(json.readTree("{\"leagueName\":\"La Liga\",\"position\":3}"));
+        assertThat(summary.at("/away/leaguePosition").isNull()).isTrue();
+    }
+
+    private JsonNode firstPublishedRound() throws Exception {
+        return json.readTree(get("demo-2026", "betting-rounds").body()).at("/rounds/0");
     }
 
     private void publishPreviewRound() {
