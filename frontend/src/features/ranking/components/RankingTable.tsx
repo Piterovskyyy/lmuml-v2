@@ -88,8 +88,12 @@ export function RankingTable({
               <span className="ranking-player-name">{entry.displayName}</span>
               {entry.isCurrentPlayer && <span className="ranking-player-self">Ty</span>}
               <span className="ranking-player-detail">
-                {metricLabels[tiebreak]}: {formatMetric(entry, tiebreak, latestRound)} ·{" "}
-                {metricLabels[RankingMetric.SettledPredictions]}: {entry.settledPredictions}
+                <span>
+                  {metricLabels[tiebreak]}: {formatMetric(entry, tiebreak, latestRound)}
+                </span>{" "}
+                <span>
+                  {metricLabels[RankingMetric.SettledPredictions]}: {entry.settledPredictions}
+                </span>
               </span>
             </th>
             {columns.map((metric) => (

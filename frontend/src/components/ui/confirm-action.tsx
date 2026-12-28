@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,6 +15,8 @@ export function ConfirmAction({
   label,
   title = `${label}?`,
   description,
+  icon,
+  triggerVariant = "outline",
   busy,
   destructive = false,
   onConfirm,
@@ -24,6 +26,8 @@ export function ConfirmAction({
   label: string;
   title?: string;
   description: string;
+  icon?: ReactNode;
+  triggerVariant?: "outline" | "ghost";
   busy: boolean;
   destructive?: boolean;
   onConfirm: () => void;
@@ -35,7 +39,8 @@ export function ConfirmAction({
   return (
     <Dialog onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" disabled={busy}>
+        <Button type="button" variant={triggerVariant} disabled={busy}>
+          {icon}
           {label}
         </Button>
       </DialogTrigger>

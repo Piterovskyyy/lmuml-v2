@@ -10,6 +10,9 @@ export const venues: Record<Venue, string> = {
   [Venue.Home]: "U siebie",
   [Venue.Away]: "Na wyjeździe",
 };
+export function scopeLabel(stage: string, venue: Venue) {
+  return venue === Venue.All ? stage : stage + ", " + venues[venue].toLowerCase();
+}
 export const metrics: Record<TeamMetric, string> = {
   [TeamMetric.Attack]: "Gole strzelone na mecz",
   [TeamMetric.Defence]: "Gole stracone na mecz",

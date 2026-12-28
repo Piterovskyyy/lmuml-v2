@@ -282,9 +282,6 @@ export function PlayersPredictionsPage({
                   />
                 </div>
               </div>
-              <p className="players-predictions-rule">
-                Typy poszczególnych meczów są dostępne po ich rozpoczęciu.
-              </p>
               {players.length === 0 && (
                 <p className="shared-predictions-message">
                   {data.players.length === 0

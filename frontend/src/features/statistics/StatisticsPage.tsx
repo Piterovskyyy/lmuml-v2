@@ -350,7 +350,11 @@ export function StatisticsPage({
         {(section === StatisticsView.Teams || section === StatisticsView.Progress) && (
           <>
             {catalog.status === SeasonMatchesStatus.Loading && !catalog.data && (
-              <p role="status">Wczytuję mecze…</p>
+              <section className="ranking-panel statistics-panel">
+                <p className="statistics-message" role="status">
+                  Wczytuję mecze…
+                </p>
+              </section>
             )}
             {catalog.status === SeasonMatchesStatus.Error && (
               <StatisticsError
@@ -364,24 +368,24 @@ export function StatisticsPage({
             )}
             {catalog.data &&
               (section === StatisticsView.Teams ? (
-                <>
-                  <TeamRankings
-                    key={seasonCode}
-                    data={catalog.data}
-                    matchStats={matchStats.result?.data}
-                  />
-                  {matchStats.result?.status === "error" && (
-                    <StatisticsError
-                      message={
-                        matchStats.result.data
-                          ? "Nie udało się odświeżyć statystyk meczowych. Pokazujemy poprzednie dane."
-                          : "Nie udało się pobrać dodatkowych statystyk meczowych."
-                      }
-                      retry={matchStats.retry}
-                      busy={matchStats.retrying}
-                    />
-                  )}
-                </>
+                <TeamRankings
+                  key={seasonCode}
+                  data={catalog.data}
+                  matchStats={matchStats.result?.data}
+                  matchStatsError={
+                    matchStats.result?.status === "error" && (
+                      <StatisticsError
+                        message={
+                          matchStats.result.data
+                            ? "Nie udało się odświeżyć statystyk meczowych. Pokazujemy poprzednie dane."
+                            : "Nie udało się pobrać dodatkowych statystyk meczowych."
+                        }
+                        retry={matchStats.retry}
+                        busy={matchStats.retrying}
+                      />
+                    )
+                  }
+                />
               ) : (
                 <TeamLeagueProgress
                   key={seasonCode}

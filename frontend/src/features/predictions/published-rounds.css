@@ -174,13 +174,17 @@
   }
 }
 
-.prediction-incomplete-hint {
+.prediction-incomplete-hint,
+.prediction-save-copy [data-repeats-status="true"] {
   display: none;
 }
 
 @media (max-width: 46rem) and (max-height: 40rem) {
   .prediction-save-copy[data-editing="true"] .prediction-incomplete-hint {
     display: inline;
+  }
+  .prediction-save-copy [data-repeats-status="true"] {
+    display: block;
   }
   .prediction-save-copy[data-editing="true"] .prediction-unsaved-partial {
     display: none;

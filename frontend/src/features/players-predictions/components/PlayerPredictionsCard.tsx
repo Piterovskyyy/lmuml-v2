@@ -70,22 +70,24 @@ function SharedPredictionMatch({
           <span>{match.awayTeam.name}</span>
         </div>
       </div>
-      <dl className="shared-match-scores">
-        <div>
-          <dt>{primaryScoreLabel(match)}</dt>
-          <dd>{formatScore(primaryScore(match))}</dd>
-        </div>
-        <div>
-          <dt>Typ gracza</dt>
-          <dd>{prediction ? `${prediction.homeGoals} : ${prediction.awayGoals}` : "—"}</dd>
-        </div>
-        <div>
-          <dt>{provisionalPoints === undefined ? "Punkty" : "Punkty na żywo"}</dt>
-          <dd data-negative={(prediction?.points ?? provisionalPoints ?? 0) < 0}>
-            {points === undefined ? "—" : pointsFormat.format(points)}
-          </dd>
-        </div>
-      </dl>
+      {revealed && (
+        <dl className="shared-match-scores">
+          <div>
+            <dt>{primaryScoreLabel(match)}</dt>
+            <dd>{formatScore(primaryScore(match))}</dd>
+          </div>
+          <div>
+            <dt>Typ gracza</dt>
+            <dd>{prediction ? `${prediction.homeGoals} : ${prediction.awayGoals}` : "—"}</dd>
+          </div>
+          <div>
+            <dt>{provisionalPoints === undefined ? "Punkty" : "Punkty na żywo"}</dt>
+            <dd data-negative={(prediction?.points ?? provisionalPoints ?? 0) < 0}>
+              {points === undefined ? "—" : pointsFormat.format(points)}
+            </dd>
+          </div>
+        </dl>
+      )}
       {isExcludedFromScoring(match) ? (
         <p className="shared-match-note">
           {match.status.state === MatchState.Awarded

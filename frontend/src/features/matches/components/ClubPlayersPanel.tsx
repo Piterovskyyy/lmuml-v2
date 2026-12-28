@@ -41,14 +41,15 @@ function SquadPlayerIdentity({ player }: { player: ClubSquad["items"][number] })
 }
 
 export function ClubPlayersPanel({ data, competitionLabel, ...careerContext }: Props) {
+  const squad = data.squad;
   const season = (
     <ClubSeasonPlayers
       players={data.players}
       competitionLabel={competitionLabel}
+      titleHidden={!!squad?.items.length}
       {...careerContext}
     />
   );
-  const squad = data.squad;
   if (!squad?.items.length) return season;
 
   const seasonPlayerIds = new Set(data.players?.items.map((player) => player.id));
@@ -62,7 +63,7 @@ export function ClubPlayersPanel({ data, competitionLabel, ...careerContext }: P
       <Tabs.Content value={ClubPlayerView.Season}>{season}</Tabs.Content>
       <Tabs.Content value={ClubPlayerView.Squad}>
         <section className="club-profile-block">
-          <h3>Aktualna kadra klubu</h3>
+          <h3 className="sr-only">Aktualna kadra klubu</h3>
           <p className="club-profile-message">Stan kadry klubu w dniu pobrania danych.</p>
           <MatchDetailCaptureTime capturedAt={squad.capturedAt} />
           <ul

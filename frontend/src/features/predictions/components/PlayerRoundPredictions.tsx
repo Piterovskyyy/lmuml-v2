@@ -122,6 +122,8 @@ export function PlayerRoundPredictions({
   const review = changed.filter((match) => entry(match).needsReview);
   const interactive = active && !editor.recovering;
   const feedback = editor.feedback;
+  const editing =
+    changed.length > 0 && !feedback && !editor.loading && !editor.saving && !editor.withdrawing;
 
   function focusNextMissing() {
     const previous = lastJump.current;
@@ -205,22 +207,13 @@ export function PlayerRoundPredictions({
         )}
         {(openMatches.length > 0 || editor.saving || feedback) && (
           <div className="prediction-save-bar">
-            <div
-              className="prediction-save-copy"
-              data-editing={
-                changed.length > 0 &&
-                !feedback &&
-                !editor.loading &&
-                !editor.saving &&
-                !editor.withdrawing
-              }
-            >
+            <div className="prediction-save-copy" data-editing={editing}>
               <p role="status">{roundSaveStatus(editor, picks, round.unavailableMatchCount)}</p>
               {feedback?.kind === "saved" && missingMatches.length > 0 && (
                 <p>Do uzupełnienia: {missingMatches.length}</p>
               )}
               {changed.length > 0 && (
-                <p>
+                <p data-repeats-status={editing && ready.length === changed.length}>
                   <span className={incomplete > 0 ? "prediction-unsaved-partial" : undefined}>
                     Niezapisane zmiany: {changed.length}
                   </span>
@@ -270,7 +263,7 @@ export function PlayerRoundPredictions({
           <p className="prediction-form-legend">{predictionCopy.regulationTimeOnly}</p>
         )}
         {showsRecentMatches && (
-          <p className="prediction-form-legend">Ostatnie mecze · {teamFormLegend}</p>
+          <p className="prediction-form-legend">Ostatnie mecze: {teamFormLegend}</p>
         )}
         {showMissing && visibleMatches.length === 0 ? (
           <p className="published-message" role="status">

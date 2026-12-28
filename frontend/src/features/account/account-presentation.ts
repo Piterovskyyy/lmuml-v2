@@ -27,7 +27,6 @@ const createAccount = "Załóż konto";
 export const accountForms = {
   [AccountMode.Login]: {
     title: signIn,
-    description: "Wpisz e-mail i hasło do konta.",
     submit: signIn,
     pending: "Logowanie…",
     action: AccountAction.Login,
@@ -48,7 +47,7 @@ export const accountForms = {
   },
 } satisfies Record<
   AccountMode,
-  { title: string; description: string; submit: string; pending: string; action: AccountAction }
+  { title: string; description?: string; submit: string; pending: string; action: AccountAction }
 >;
 
 export const passwordSubmitLabels = {

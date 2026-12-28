@@ -1,5 +1,5 @@
 import type { FormEventHandler, RefObject } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -62,7 +62,7 @@ export function PlayerCredentialsForm({
     >
       <div className="player-account-form-heading">
         <h2 id="player-account-form-title">{accountForm.title}</h2>
-        <p>{accountForm.description}</p>
+        {"description" in accountForm && <p>{accountForm.description}</p>}
       </div>
       <div className="player-account-field">
         <label htmlFor="player-account-email">Adres e-mail</label>
@@ -151,7 +151,6 @@ export function PlayerCredentialsForm({
         >
           {cooldownLabel ??
             (working === accountForm.action ? accountForm.pending : accountForm.submit)}
-          {!cooldownLabel && <ArrowRight aria-hidden="true" />}
         </Button>
         {requestingReset && (
           <Button

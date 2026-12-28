@@ -13,6 +13,6 @@ const roundLabels: Record<string, string> = {
 export function roundLabel(round: string | null): string {
   if (!round) return "Runda nieokreślona";
   const leagueStage = /^League Stage - (\d+)$/.exec(round);
-  if (leagueStage) return `Faza ligowa · ${leagueStage[1]}`;
+  if (leagueStage) return `Faza ligowa, kolejka ${leagueStage[1]}`;
   return Object.hasOwn(roundLabels, round) ? roundLabels[round]! : round;
 }

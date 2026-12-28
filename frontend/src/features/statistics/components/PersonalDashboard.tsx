@@ -157,7 +157,7 @@ function PlayStyle({ picks, matches, personal }: PickProps & { personal: PlayerS
   const decisions = personal.analysis ? choiceBreakdown(personal.analysis) : [];
   return (
     <section className="prediction-tile">
-      <h4>Jak typujesz?</h4>
+      <h4>Twoje wybory 1/X/2</h4>
       <dl className="prediction-rates">
         {decisions.map((row) => (
           <div key={row.outcome}>
@@ -213,10 +213,10 @@ function PlayStyle({ picks, matches, personal }: PickProps & { personal: PlayerS
       </p>
       {eligible < picks.length && (
         <p>
-          Pominięte mecze · brak większości{" "}
-          {picks.filter((row) => row.consensus === Consensus.Split).length} · za mało typów{" "}
+          Pominięte mecze. Brak większości:{" "}
+          {picks.filter((row) => row.consensus === Consensus.Split).length}, za mało typów:{" "}
           {picks.filter((row) => row.consensus === Consensus.TooFew).length}
-          {unknown > 0 && ` · brak danych o większości ${unknown}`}
+          {unknown > 0 && `, brak danych o większości: ${unknown}`}
         </p>
       )}
     </section>

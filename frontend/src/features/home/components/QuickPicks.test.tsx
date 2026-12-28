@@ -31,7 +31,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const renderHome = () => render(<HomePage seasonCode={homeSeason} reduceMotion />);
+const renderHome = () => render(<HomePage seasonCode={homeSeason} />);
 const goals = (team: string, home: string) =>
   screen.getByRole("textbox", { name: `Gole: ${team}, mecz ${home} — Milan` });
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });

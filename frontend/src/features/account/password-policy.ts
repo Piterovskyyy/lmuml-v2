@@ -4,7 +4,7 @@ const minimumPasswordLength = 8;
 export const maximumPasswordLength = 128;
 
 export const passwordLengthHint = `Użyj od ${minimumPasswordLength} do ${maximumPasswordLength} znaków.`;
-export const passwordPolicyError = `Hasło musi mieć od ${minimumPasswordLength} do ${maximumPasswordLength} znaków i zawierać znak inny niż biały.`;
+export const passwordPolicyError = `Hasło musi mieć od ${minimumPasswordLength} do ${maximumPasswordLength} znaków, nie same spacje.`;
 
 export function isValidPlayerPassword(password: string) {
   // Native input limits count UTF-16 units. The server counts Unicode code points.

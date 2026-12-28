@@ -32,7 +32,7 @@ export function MatchRow({
       <div className="match-time">
         <time dateTime={match.kickoffAt ?? undefined}>{formatKickoffTime(match.kickoffAt)}</time>
         <span className={cn("match-status", live && "is-live")}>
-          <i aria-hidden="true" />
+          {live && <i aria-hidden="true" />}
           {statusLabel(match)}
         </span>
       </div>

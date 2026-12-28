@@ -1,4 +1,4 @@
-import { Accessibility, Eye, Sparkles } from "lucide-react";
+import { Accessibility } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -42,7 +42,6 @@ export function AppPreferences({
           <DialogDescription>Dopasuj rozmiar tekstu i animację tła.</DialogDescription>
         </DialogHeader>
         <label className="preference-row" htmlFor="comfort-mode">
-          <Accessibility aria-hidden="true" />
           <span>
             <strong id="comfort-mode-label">Widok komfortowy</strong>
             <span id="comfort-mode-description">
@@ -58,7 +57,6 @@ export function AppPreferences({
           />
         </label>
         <label className="preference-row" htmlFor="background-motion">
-          <Sparkles aria-hidden="true" />
           <span>
             <strong>Animacja tła</strong>
             <span>
@@ -66,7 +64,7 @@ export function AppPreferences({
                 ? comfort
                   ? "Ruch wyłączony w widoku komfortowym."
                   : "Ruch wyłączony przez ustawienia systemowe."
-                : "Delikatne smugi światła płyną po krawędziach piłki."}
+                : "Linie w tle powoli się poruszają."}
             </span>
           </span>
           <Switch
@@ -77,8 +75,7 @@ export function AppPreferences({
           />
         </label>
         <p className="preference-note">
-          <Eye aria-hidden="true" size={18} /> Ustawienie zapamiętamy w tej przeglądarce.
-          Respektujemy też systemowe ograniczenie ruchu.
+          Ustawienie zapamiętamy w tej przeglądarce. Respektujemy też systemowe ograniczenie ruchu.
         </p>
         <DialogClose asChild>
           <Button className="w-full">Gotowe</Button>

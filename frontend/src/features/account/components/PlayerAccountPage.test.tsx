@@ -449,7 +449,7 @@ it("shows the disabled environment without exposing the account form", async () 
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
   render(<PlayerAccountPage />);
 
-  expect(await screen.findByText(/Logowanie graczy jest wyłączone/)).toBeInTheDocument();
+  expect(await screen.findByText(/Logowanie jest teraz niedostępne/)).toBeInTheDocument();
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
 });
 

@@ -59,7 +59,7 @@ export function ClubPredictions({ picks, matches }: PickProps) {
   );
   return (
     <section className="prediction-tile personal-clubs">
-      <h4>Jak typujesz mecze drużyn?</h4>
+      <h4>Typy według drużyn</h4>
       <p>
         Skuteczność 1/X/2 w meczach każdego klubu. Ten sam mecz liczy się dla obu drużyn. Wybierz
         klub, aby zobaczyć swoje typy.
@@ -93,7 +93,7 @@ export function ClubPredictions({ picks, matches }: PickProps) {
               <b>{percent.format(hits / games.length)}</b>
             </summary>
             <p>
-              Dokładne wyniki · {exact} &nbsp; / &nbsp; Punkty · {points}
+              Dokładne wyniki: {exact}, punkty: {points}
             </p>
             <PickList picks={games} matches={matches} />
           </details>

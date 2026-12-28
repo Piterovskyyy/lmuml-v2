@@ -6,7 +6,7 @@ import { PredictionsPage } from "./PredictionsPage";
 function renderPage() {
   render(
     <LazyMotion features={domAnimation}>
-      <PredictionsPage reduceMotion />
+      <PredictionsPage />
     </LazyMotion>,
   );
 }

@@ -196,7 +196,7 @@ export function PredictionCard({
               <span id={hintId}>
                 {incomplete
                   ? "Uzupełnij oba pola wyniku."
-                  : `Możesz zmienić typ do ${now === undefined ? time : predictionDeadline(match.kickoffAt, now)}.`}
+                  : `${entry.saved || dirty ? "Możesz zmienić typ" : "Typuj"} do ${now === undefined ? time : predictionDeadline(match.kickoffAt, now)}.`}
               </span>
             ) : (
               (closedHint || (!scoreboard && !match.score)) && (

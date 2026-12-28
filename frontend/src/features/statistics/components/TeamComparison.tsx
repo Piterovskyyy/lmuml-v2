@@ -151,7 +151,7 @@ function Comparison({ teams, initial, preferredOpponent }: Props) {
           rywala.
         </p>
         <div className="form-key">
-          <span data-result="Z">Wygrana</span>
+          <span data-result="Z">Zwycięstwo</span>
           <span data-result="R">Remis</span>
           <span data-result="P">Porażka</span>
         </div>
@@ -172,7 +172,7 @@ export function TeamComparison({ children, ...props }: Props & { children: React
           <DialogTitle>
             {props.teams.length > 1 ? "Porównanie drużyn" : "Statystyki drużyny"}
           </DialogTitle>
-          <DialogDescription>{props.scope} · Po 90 minutach</DialogDescription>
+          <DialogDescription>{props.scope}. Wyniki po 90 minutach.</DialogDescription>
         </div>
         <Comparison {...props} />
       </DialogContent>

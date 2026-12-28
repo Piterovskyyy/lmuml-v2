@@ -1,6 +1,5 @@
 import { formatMatchCount } from "@/features/matches/model/match-presentation";
 import { useState } from "react";
-import { m } from "motion/react";
 import { Check, FlaskConical, LockKeyhole, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MatchState } from "@/features/matches/model/match-status";
@@ -46,7 +45,7 @@ const matchStatus = {
   [MatchState.Finished]: "Zakończony",
 } satisfies Record<DemoMatch["state"], string>;
 
-export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
+export function PredictionsPage() {
   const [scenario, setScenario] = useState(DemoScenario.Before);
   const [entries, setEntries] = useState(initialEntries);
   const [announcement, setAnnouncement] = useState("");
@@ -119,18 +118,13 @@ export function PredictionsPage({ reduceMotion }: { reduceMotion: boolean }) {
           ))}
         </div>
       </section>
-      <m.div
-        className="page-heading"
-        initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-      >
+      <div className="page-heading">
         <h1 id="predictions-heading">Moje typy</h1>
         <p>
           Przykładowa runda {round.number} · {formatMatchCount(round.matches.length)} · wynik po 90
           min
         </p>
-      </m.div>
+      </div>
       <div className="predictions-layout">
         <section className="prediction-list" aria-labelledby="round-matches-heading">
           <div className="prediction-list-heading">

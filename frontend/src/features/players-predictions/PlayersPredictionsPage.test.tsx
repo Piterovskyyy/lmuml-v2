@@ -484,7 +484,7 @@ it("compares four distinct players, shows tied leaders and returns to a duel aft
   expect(screen.getByRole("status")).toHaveTextContent(
     "Remis na prowadzeniu Żółw z trybun i Celina",
   );
-  expect(screen.getByText("12 pkt między skrajnymi wynikami")).toBeVisible();
+  expect(screen.getByText("12 pkt")).toBeVisible();
   expect(screen.getByText("5 pkt", { selector: "strong" })).toHaveTextContent("5 pkt na żywo");
   expect(screen.getAllByText("Brak typu")).toHaveLength(2);
 

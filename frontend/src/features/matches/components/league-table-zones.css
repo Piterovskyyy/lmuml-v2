@@ -51,6 +51,19 @@ html[data-comfort="true"] .league-zone-legend li,
 html[data-comfort="true"] .league-zone-projection {
   font-size: 0.95rem;
 }
+
+.league-table-footer {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.league-table-footer:empty {
+  display: none;
+}
+
 .league-team-form {
   display: flex;
   flex-wrap: wrap;
@@ -65,13 +78,13 @@ html[data-comfort="true"] .league-zone-projection {
   min-height: 1.05rem;
   border: 1px solid currentColor;
   border-radius: 0.24rem;
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   line-height: 1;
   color: var(--muted-foreground);
 }
 
 .league-team-form > [data-result="W"] {
-  color: var(--primary);
+  color: var(--success);
 }
 
 .league-team-form > [data-result="L"] {

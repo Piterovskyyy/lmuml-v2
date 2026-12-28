@@ -30,13 +30,12 @@ export function LeagueTable({
       <header className="competition-panel-heading">
         <div>
           <h2 id="league-table-heading">Tabela fazy ligowej</h2>
-          <p>
-            {table.isFinal
-              ? "Końcowa klasyfikacja"
-              : "Klasyfikacja na podstawie dostępnych wyników"}
-            {table.capturedAt ? " · API-Football" : " · Obliczona z wyników meczów"}
-          </p>
-          {table.capturedAt && <MatchDetailCaptureTime capturedAt={table.capturedAt} />}
+          {(table.isFinal || !table.capturedAt) && (
+            <p>
+              {table.isFinal ? "Końcowa klasyfikacja" : "Klasyfikacja"}
+              {!table.capturedAt && " obliczona z wyników meczów"}
+            </p>
+          )}
         </div>
         <Button
           variant="outline"
@@ -66,9 +65,6 @@ export function LeagueTable({
       </ul>
       {!table.isFinal && (
         <p className="league-zone-projection">Strefy są orientacyjne do końca fazy ligowej.</p>
-      )}
-      {rows.some((row) => row.form?.length) && (
-        <p className="competition-panel-note">Ostatnie mecze od najstarszego · {teamFormLegend}</p>
       )}
       <table id="league-table" className="league-table" data-show-balance={showBalance}>
         <caption className="sr-only">Klasyfikacja drużyn w fazie ligowej</caption>
@@ -152,6 +148,12 @@ export function LeagueTable({
           ))}
         </tbody>
       </table>
+      <footer className="league-table-footer">
+        {rows.some((row) => row.form?.length) && (
+          <p>Ostatnie mecze od najstarszego: {teamFormLegend}</p>
+        )}
+        {table.capturedAt && <MatchDetailCaptureTime capturedAt={table.capturedAt} />}
+      </footer>
     </section>
   );
 }

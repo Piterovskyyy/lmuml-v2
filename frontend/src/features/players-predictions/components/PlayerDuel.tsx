@@ -267,8 +267,8 @@ function DuelScoreboard({ duel }: { duel: Duel }) {
           </div>
           <span>
             {isGroup
-              ? `${formatPoints(swingDifference)} między skrajnymi wynikami`
-              : `${swingLeader} · ${formatPoints(swingDifference)} więcej`}
+              ? formatPoints(swingDifference)
+              : `${swingLeader}: ${formatPoints(swingDifference)} więcej`}
           </span>
         </div>
       )}

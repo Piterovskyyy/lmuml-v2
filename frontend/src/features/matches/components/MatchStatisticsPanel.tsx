@@ -64,7 +64,7 @@ function MatchTeamStatisticsPanel({ match }: { match: FootballMatch }) {
 
   return (
     <section className="match-statistics" aria-labelledby={headingId} ref={panel} tabIndex={-1}>
-      <h3 className="match-panel-title" id={headingId}>
+      <h3 className="sr-only" id={headingId}>
         Statystyki meczu
       </h3>
       {state.status === MatchDetailStatus.Loading && (

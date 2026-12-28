@@ -38,7 +38,7 @@ const playerNameError =
   minimumNameLength +
   " do " +
   maximumNameLength +
-  " znaków i nie może zawierać znaków sterujących.";
+  " znaków. Nie używaj znaków niewidocznych.";
 
 export function PlayerAccountPage() {
   const hash = usePlayerHash();
@@ -517,7 +517,7 @@ export function PlayerAccountPage() {
             </p>
           )}
           {(state.status === "loading" || checkingProfile) && <p role="status">Sprawdzam sesję…</p>}
-          {state.status === "disabled" && <p>Logowanie graczy jest wyłączone w tym środowisku.</p>}
+          {state.status === "disabled" && <p>Logowanie jest teraz niedostępne.</p>}
           {state.status === "error" && (
             <>
               <p role="alert">Nie udało się sprawdzić sesji. Spróbuj ponownie.</p>
@@ -571,13 +571,14 @@ export function PlayerAccountPage() {
                       label="Wyloguj się"
                       title="Wylogować się i usunąć szkice?"
                       description="Niezapisane typy z tej przeglądarki znikną. Wróć do Moich typów, jeśli chcesz je zapisać."
+                      icon={<LogOut aria-hidden="true" />}
                       busy={!!working}
                       onConfirm={() => signOut(AccountAction.Logout)}
                     />
                   ) : (
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="outline"
                       disabled={!!working}
                       onClick={() => signOut(AccountAction.Logout)}
                     >
@@ -590,6 +591,7 @@ export function PlayerAccountPage() {
                     label="Wyloguj ze wszystkich urządzeń"
                     title="Wylogować się wszędzie?"
                     description="Zakończysz wszystkie sesje, także w tej przeglądarce. Niezapisane szkice z tej przeglądarki znikną. Przy następnym logowaniu trzeba będzie podać hasło."
+                    triggerVariant="ghost"
                     busy={!!working}
                     onConfirm={() => signOut(AccountAction.LogoutAll)}
                   />

@@ -1,7 +1,7 @@
 import type { MatchStatistics } from "@/features/matches/api/match-statistics";
 import { PerformanceLeaders } from "./PerformanceLeaders";
 import { TeamMetricsTable, useWideRanking } from "./TeamMetricsTable";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ArrowLeftRight, ChevronRight, Search } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import {
   displayMeasure,
   metrics,
   sampleLabel,
+  scopeLabel,
   stages,
   teamSearchLabel,
   venues,
@@ -36,9 +37,11 @@ const metricOptions = Object.values(TeamMetric).map((value) => ({ value, label: 
 export function TeamRankings({
   data,
   matchStats,
+  matchStatsError,
 }: {
   data: SeasonMatchesResponse;
   matchStats?: ReadonlyMap<string, MatchStatistics>;
+  matchStatsError?: ReactNode;
 }) {
   const wide = useWideRanking();
   const [ascending, setAscending] = useState(false);
@@ -79,7 +82,7 @@ export function TeamRankings({
     seasonCode: data.season.code,
     teams: clubs,
     preferredOpponent: ranking[0]?.team.id,
-    scope: stage.label + " · " + venues[venue],
+    scope: scopeLabel(stage.label, venue),
   };
   return (
     <>
@@ -154,7 +157,7 @@ export function TeamRankings({
           </div>
         </div>
         <p className="team-method">
-          {stage.label} · Wyniki po 90 minutach z doliczonym czasem. Pomijamy walkowery.
+          {stage.label}. Wyniki po 90 minutach z doliczonym czasem. Pomijamy walkowery.
           {wide
             ? " Wybierz nagłówek kolumny, żeby zmienić sortowanie."
             : " " + (ascending ? "Od najmniejszej wartości." : "Od największej wartości.")}
@@ -241,6 +244,7 @@ export function TeamRankings({
           </p>
         )}
       </section>
+      {matchStatsError && <div className="ranking-panel statistics-panel">{matchStatsError}</div>}
       <PerformanceLeaders
         clubs={clubs}
         stage={stage.label}

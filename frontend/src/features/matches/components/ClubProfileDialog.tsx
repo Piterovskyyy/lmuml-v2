@@ -211,7 +211,7 @@ export function ClubProfileDialog({
           <TeamCrest name={team.name} logoUrl={team.logoUrl} />
           <div>
             <DialogTitle>{team.name}</DialogTitle>
-            <DialogDescription>Profil drużyny</DialogDescription>
+            <DialogDescription className="sr-only">Profil drużyny</DialogDescription>
           </div>
         </DialogHeader>
         <ClubProfileTabs

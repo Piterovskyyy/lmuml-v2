@@ -63,8 +63,7 @@ export function LeagueRecords({ steps }: { steps: RaceStep[] }) {
   return (
     <div className="league-insights">
       <p className="team-progress-note">
-        Pełne kolejki · {steps.length} &nbsp; / &nbsp; Mecze · {count} &nbsp; / &nbsp; Z wynikiem do
-        przerwy · {data.halfGames}
+        Pełne kolejki: {steps.length}, mecze: {count}, z wynikiem do przerwy: {data.halfGames}
       </p>
       <div className="insight-grid">
         <RecordList

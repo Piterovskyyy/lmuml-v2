@@ -5,19 +5,12 @@ import "./home.css";
 export function HomePage({
   seasonCode,
   seasonFallback,
-  reduceMotion,
 }: {
   seasonCode: string | null;
   seasonFallback?: ReactNode;
-  reduceMotion: boolean;
 }) {
   return (
-    <main
-      className="page-container home-page"
-      data-animate={!reduceMotion}
-      tabIndex={-1}
-      aria-labelledby="home-title"
-    >
+    <main className="page-container home-page" tabIndex={-1} aria-labelledby="home-title">
       {seasonCode ? (
         <SeasonHome key={seasonCode} seasonCode={seasonCode} />
       ) : (
