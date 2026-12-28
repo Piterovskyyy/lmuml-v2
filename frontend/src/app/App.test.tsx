@@ -86,9 +86,10 @@ vi.mock("@/features/players-predictions/PlayersPredictionsPage", () => ({
 }));
 
 vi.mock("@/features/account/components/PlayerAccountPage", () => ({
-  PlayerAccountPage: () => (
+  PlayerAccountPage: ({ preferences }: { preferences?: ReactNode }) => (
     <main tabIndex={-1}>
       <h1>Konto testowe</h1>
+      {preferences}
     </main>
   ),
 }));
@@ -373,16 +374,17 @@ describe("App navigation", () => {
   it("keeps readability settings across navigation", async () => {
     render(<App />);
     await screen.findByText("api-football-2-2024");
-    fireEvent.click(screen.getByRole("button", { name: "Czytelność" }));
-    fireEvent.click(screen.getByRole("switch", { name: /Widok komfortowy/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Gotowe" }));
+    expect(within(screen.getByRole("banner")).queryByText("Czytelność")).not.toBeInTheDocument();
+    await navigate("#konto");
+    const settings = within(await screen.findByRole("region", { name: "Czytelność" }));
+    fireEvent.click(settings.getByRole("switch", { name: /Widok komfortowy/ }));
 
     await navigate("#mecze");
 
     expect(document.documentElement).toHaveAttribute("data-comfort", "true");
     expect(localStorage.getItem("lmuml.comfort.v1")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Czytelność" }));
-    expect(screen.getByRole("switch", { name: /Widok komfortowy/ })).toHaveAttribute(
+    await navigate("#konto");
+    expect(await screen.findByRole("switch", { name: /Widok komfortowy/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -402,10 +404,9 @@ describe("App navigation", () => {
       "data-reduced-motion",
       "false",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Czytelność" }));
-    fireEvent.click(screen.getByRole("switch", { name: /^Animacja tła/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Gotowe" }));
     await navigate("#konto");
+    fireEvent.click(await screen.findByRole("switch", { name: /^Animacja tła/ }));
+    await navigate("#typy");
     expect(localStorage.getItem("lmuml.background-motion.v1")).toBe("false");
     expect(localStorage.getItem("lmuml.comfort.v1")).toBe("false");
     expect(document.querySelector(".star-backdrop")).toHaveAttribute("data-reduced-motion", "true");

@@ -547,16 +547,24 @@ it("allows requesting another link after an expired or used token is rejected", 
   expect(window.location.hash).toBe("#konto");
 });
 
+it("shows readability settings to a visitor who is not signed in", async () => {
+  vi.stubGlobal("fetch", async () => Response.json(signedOut));
+  render(<PlayerAccountPage preferences={<p>Ustawienia testowe</p>} />);
+  expect(await screen.findByLabelText("Hasło")).toBeInTheDocument();
+  expect(screen.getByText("Ustawienia testowe")).toBeInTheDocument();
+});
+
 it("offers practice instead of account forms behind the read-only gateway", async () => {
   vi.stubGlobal("fetch", async () =>
     Response.json(signedOut, { headers: { "X-LMuML-Read-Only": "true" } }),
   );
-  render(<PlayerAccountPage />);
+  render(<PlayerAccountPage preferences={<p>Ustawienia testowe</p>} />);
   expect(await screen.findByRole("link", { name: "Wypróbuj typowanie" })).toHaveAttribute(
     "href",
     "?season=portfolio-2026&demo=1#typy",
   );
   expect(screen.queryByLabelText("Hasło")).toBeNull();
+  expect(screen.getByText("Ustawienia testowe")).toBeInTheDocument();
 });
 
 it("unmounts the password confirmation before a delayed session check completes", async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
@@ -40,7 +40,7 @@ const playerNameError =
   maximumNameLength +
   " znaków. Nie używaj znaków niewidocznych.";
 
-export function PlayerAccountPage() {
+export function PlayerAccountPage({ preferences }: { preferences?: ReactNode }) {
   const hash = usePlayerHash();
   const returnHash = readPredictionReturnHash(hash);
   const [state, setState] = useState<SessionState>({ status: "loading" });
@@ -466,6 +466,7 @@ export function PlayerAccountPage() {
         <div className="player-account-panel">
           <PracticeNotice />
         </div>
+        {preferences && <div className="player-account-panel">{preferences}</div>}
       </main>
     );
   }
@@ -641,6 +642,7 @@ export function PlayerAccountPage() {
           )}
         </div>
       </div>
+      {preferences && <div className="player-account-panel">{preferences}</div>}
     </main>
   );
 }

@@ -134,13 +134,6 @@ export function App() {
                   {PLAYER_PAGES[AppPage.Account].label}
                 </a>
               </Button>
-              <AppPreferences
-                comfort={comfort}
-                onComfortChange={setComfort}
-                backgroundMotion={backgroundMotion}
-                onBackgroundMotionChange={setBackgroundMotion}
-                reduceMotion={reduceMotion}
-              />
             </div>
           </div>
         </header>
@@ -222,7 +215,18 @@ export function App() {
             {page === AppPage.Account && (
               <div data-page={page} id={MAIN_CONTENT_ID}>
                 <DeferredContent fallback={loadingPage}>
-                  <PlayerAccountPage key={sessionVersion} />
+                  <PlayerAccountPage
+                    key={sessionVersion}
+                    preferences={
+                      <AppPreferences
+                        comfort={comfort}
+                        onComfortChange={setComfort}
+                        backgroundMotion={backgroundMotion}
+                        onBackgroundMotionChange={setBackgroundMotion}
+                        reduceMotion={reduceMotion}
+                      />
+                    }
+                  />
                 </DeferredContent>
               </div>
             )}
