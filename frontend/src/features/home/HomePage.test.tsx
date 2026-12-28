@@ -1,288 +1,359 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
-import type { PlayerSession } from "@/features/account/api/player-account";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
-import type { PublishedRounds } from "@/features/predictions/api/published-rounds";
-import type { PlayerRanking } from "@/features/ranking/api/player-ranking";
+import {
+  guest,
+  homeMatch,
+  homeRound,
+  homeSeason,
+  matchId,
+  playerId,
+  rankingEntry,
+  roundId,
+  serveHome,
+  standings,
+} from "@/test/home-server";
+import { mockWebSocket } from "@/test/mock-web-socket";
 import type { RoundRecap } from "./api/round-recap";
 import { HomePage } from "./HomePage";
 
-vi.mock("./components/HomeCompetitionPreview", () => ({
-  HomeCompetitionPreview: ({ onResultsRefresh }: { onResultsRefresh: () => void }) => (
-    <button type="button" onClick={onResultsRefresh}>
-      Odbierz aktualizację wyników
-    </button>
-  ),
-}));
-
-const seasonCode = "sample-2026";
-const sessionPath = "/api/v1/player/session";
-const gamePath = `/api/v1/seasons/${seasonCode}/prediction-statistics`;
-const rankingPath = `/api/v1/player/seasons/${seasonCode}/ranking`;
-const roundsPath = `/api/v1/seasons/${seasonCode}/betting-rounds`;
-const recapPath = `/api/v1/seasons/${seasonCode}/round-recap`;
-const player = {
-  id: "50000000-0000-0000-0000-000000000001",
-  displayName: "Ala",
-  email: "ala@example.test",
-};
-const noScore = { home: null, away: null };
-const rounds: PublishedRounds = {
-  season: {
-    id: "10000000-0000-0000-0000-000000000001",
-    code: seasonCode,
-    name: "Sezon testowy",
-    startYear: 2026,
-  },
-  competition: {
-    id: "20000000-0000-0000-0000-000000000001",
-    code: "sample",
-    name: "Liga Mistrzów",
-    logoUrl: null,
-  },
-  rounds: [
-    {
-      id: "30000000-0000-0000-0000-000000000001",
-      number: 1,
-      name: "Runda 1",
-      publishedAt: "2026-10-01T10:00:00Z",
-      awaitingFinal: false,
-      matches: [
-        {
-          id: "40000000-0000-0000-0000-000000000001",
-          tournamentRound: "League Stage - 1",
-          kickoffAt: "2099-10-01T19:00:00Z",
-          status: {
-            state: MatchState.Scheduled,
-            finishType: null,
-            elapsedMinutes: null,
-            extraMinutes: null,
-          },
-          homeTeam: {
-            id: "60000000-0000-0000-0000-000000000001",
-            name: "Bayern",
-            logoUrl: null,
-          },
-          awayTeam: {
-            id: "60000000-0000-0000-0000-000000000002",
-            name: "Inter",
-            logoUrl: null,
-          },
-          scores: {
-            total: noScore,
-            halfTime: noScore,
-            regulationTime: noScore,
-            extraTime: noScore,
-            penalties: noScore,
-          },
-          homeWinner: null,
-          awayWinner: null,
-        },
-      ],
-    },
+const { Finished, Live, Postponed } = MatchState;
+const latestScoredRound = { id: roundId(3), number: 3, name: "Runda 3" };
+const recap: RoundRecap = {
+  round: latestScoredRound,
+  winners: [
+    { displayName: "Marek", points: 71 },
+    { displayName: "Nina", points: 71 },
+    { displayName: "Olek", points: 71 },
   ],
-};
-const publicLeader: PlayerRanking["entries"][number] = {
-  position: 2,
-  displayName: "Marek",
-  points: 19,
-  exactScores: 1,
-  correctOutcomes: 2,
-  settledPredictions: 4,
-  isCurrentPlayer: false,
-};
-
-function gameResponse(leader = publicLeader) {
-  return Response.json({
-    seasonName: rounds.season.name,
-    playersWithSettledPredictions: 2,
-    settledPredictions: 4,
-    exactScores: 1,
-    correctOutcomes: 2,
-    leaders: [leader],
-  });
-}
-
-function rankingResponse(entries: PlayerRanking["entries"]) {
-  return Response.json({ seasonName: rounds.season.name, rounds: [], roundId: null, entries });
-}
-
-function serveHome(
-  session: PlayerSession,
-  entries: PlayerRanking["entries"] = [publicLeader],
-  recap: RoundRecap | null = null,
-) {
-  const fetchHome = vi.fn(async (path: string) => {
-    if (path === sessionPath) return Response.json(session);
-    if (path === roundsPath) return Response.json(rounds);
-    if (path === gamePath) return gameResponse();
-    if (path === recapPath) return Response.json({ recap });
-    if (path === rankingPath) return rankingResponse(entries);
-    throw new Error(`Nieobsługiwany adres w teście: ${path}`);
-  });
-  vi.stubGlobal("fetch", fetchHome);
-  render(<HomePage seasonCode={seasonCode} reduceMotion />);
-  return fetchHome;
-}
-
-afterEach(() => vi.unstubAllGlobals());
-
-it("shows public leaders to guests without loading a personal overview", async () => {
-  const fetchHome = serveHome({ authenticated: false, player: null, csrfToken: "guest-token" });
-
-  const ranking = within(screen.getByRole("region", { name: "Ranking graczy" }));
-  expect(await ranking.findByText(publicLeader.displayName)).toBeInTheDocument();
-  expect(await screen.findByRole("link", { name: "Zaloguj się, by typować" })).toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "Twoja gra" })).not.toBeInTheDocument();
-  const paths = fetchHome.mock.calls.map(([path]) => path);
-  expect(paths.filter((path) => path === sessionPath)).toHaveLength(1);
-  expect(paths).not.toContain(rankingPath);
-});
-
-const sampleRecap: RoundRecap = {
-  round: { id: rounds.rounds[0].id, number: 2, name: "Runda 2" },
-  winners: [{ displayName: "Marek z młyna", points: 45 }],
   biggestClimbers: [{ displayName: "Jan z trybun", placesGained: 2 }],
   personal: {
-    points: 33,
+    points: 56,
+    position: 14,
+    previousPosition: 6,
     bestMatch: {
-      matchId: rounds.rounds[0].matches[0].id,
+      matchId: matchId(1),
       homeTeamName: "Bayern",
-      awayTeamName: "Inter",
+      awayTeamName: "Milan",
       points: 10,
     },
   },
 };
+const played = homeRound(3, [homeMatch(1, "Bayern", "2026-10-20T19:00:00Z", Finished, [2, 1])]);
+const upcoming = homeRound(4, [
+  homeMatch(2, "Arsenal", "2026-10-21T18:45:00Z"),
+  homeMatch(3, "Barcelona", "2026-10-21T19:00:00Z"),
+]);
+const liveRound = homeRound(4, [
+  homeMatch(2, "Arsenal", "2026-10-21T17:00:00Z", Live, [1, 0]),
+  homeMatch(3, "Barcelona", "2026-10-21T19:00:00Z"),
+]);
 
-it("links guests to the exact round and suppresses personal information", async () => {
-  serveHome({ authenticated: false, player: null, csrfToken: "guest-token" }, [], sampleRecap);
+let sockets: ReturnType<typeof mockWebSocket>;
 
-  const recap = within(await screen.findByRole("region", { name: "Podsumowanie rundy" }));
-  expect(recap.getByText("Marek z młyna")).toBeVisible();
-  expect(recap.getByText("Awans o 2 miejsca")).toBeVisible();
-  expect(recap.queryByText("Twoje punkty w rundzie")).not.toBeInTheDocument();
-  expect(recap.getByRole("link", { name: "Zobacz ranking rundy" })).toHaveAttribute(
-    "href",
-    `#ranking?round=${sampleRecap.round.id}`,
-  );
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  sockets = mockWebSocket();
 });
 
-it("keeps the previous recap during a live results refresh, then updates the personal highlight", async () => {
-  const fetchHome = serveHome(
-    { authenticated: true, player, csrfToken: "player-token" },
-    [],
-    sampleRecap,
-  );
-  const recap = within(await screen.findByRole("region", { name: "Podsumowanie rundy" }));
-  expect(recap.getByRole("link", { name: /Najlepszy typ.*Bayern.*Inter.*10 pkt/ })).toHaveAttribute(
-    "href",
-    `#mecze?match=${sampleRecap.personal?.bestMatch.matchId}`,
-  );
-  expect(recap.getByText("33 pkt")).toBeVisible();
-  const defaultFetch = fetchHome.getMockImplementation();
-  let finishRecap!: (response: Response) => void;
-  const pendingRecap = new Promise<Response>((resolve) => {
-    finishRecap = resolve;
-  });
-  fetchHome.mockImplementation(async (path) =>
-    path === recapPath ? pendingRecap : defaultFetch!(path),
-  );
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
-  fireEvent.click(screen.getByRole("button", { name: "Odbierz aktualizację wyników" }));
-  expect(recap.getByText("33 pkt")).toBeVisible();
+const renderHome = (seasonCode = homeSeason) =>
+  render(<HomePage seasonCode={seasonCode} reduceMotion />);
+const title = (name: string | RegExp) => screen.findByRole("heading", { level: 1, name });
+const region = async (name: string) => within(await screen.findByRole("region", { name }));
+
+async function receiveResults(revision: number) {
   await act(async () => {
-    finishRecap(
-      Response.json({
-        recap: { ...sampleRecap, personal: { ...sampleRecap.personal, points: 37 } },
-      }),
-    );
+    sockets[0].open();
+    sockets[0].fixtures("2026-10-21T17:40:00Z", undefined, revision);
   });
-  expect(recap.getByText("37 pkt")).toBeVisible();
+}
+
+it("tells a player their place, the distance to the next one and what is left to pick", async () => {
+  const { countRequests } = serveHome({
+    rounds: [upcoming, played],
+    ranking: { latestScoredRound },
+  });
+  renderHome();
+
+  expect(await title("Jesteś na 4. miejscu")).toBeVisible();
+  expect(screen.getByText(/Do 3\. miejsca brakuje Ci 2\spkt\./)).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Brakuje 2 typów" })).toBeVisible();
+
+  const ranking = await region("Ranking");
+  expect(ranking.getByRole("row", { name: "4. Ala 40 Ty" })).toBeVisible();
+  expect(ranking.getByRole("link", { name: "Pojedynek: Bartek" })).toHaveAttribute(
+    "href",
+    `#pojedynek?round=${roundId(3)}&player=${playerId(2)}`,
+  );
+  expect(ranking.getByRole("link", { name: /Dokładne wyniki.*miejsce/ })).toHaveAttribute(
+    "href",
+    "#ranking?sort=EXACT_SCORES",
+  );
+  for (const path of ["/session", "/betting-rounds", "/ranking", "/round-recap"]) {
+    expect(countRequests(path)).toBe(1);
+  }
+  expect(countRequests("/players-predictions")).toBe(0);
 });
 
-it("shares the authenticated session and shows an empty personal overview before scoring", async () => {
-  const fetchHome = serveHome({ authenticated: true, player, csrfToken: "player-token" });
+it("shows the live place next to the official one and leads to the missing picks", async () => {
+  const live = [
+    ...standings.slice(0, 2),
+    rankingEntry(3, 1, "Ala", 48),
+    rankingEntry(4, 2, "Bartek", 42),
+  ].map((entry) => ({
+    ...entry,
+    officialPosition: entry.playerId === playerId(1) ? 4 : entry.position,
+    livePoints: entry.playerId === playerId(1) ? 8 : 0,
+    livePredictions: 1,
+  }));
+  serveHome({
+    rounds: [liveRound, played],
+    ranking: { projectedEntries: live, latestScoredRound },
+    shared: [
+      {
+        id: playerId(1),
+        displayName: "Ala",
+        isCurrentPlayer: true,
+        predictions: [
+          { matchId: matchId(2), homeGoals: 2, awayGoals: 1, points: null, provisionalPoints: 8 },
+        ],
+      },
+    ],
+  });
+  renderHome();
 
-  const personal = within(await screen.findByRole("region", { name: "Twoja gra" }));
-  expect(personal.getByText(/po rozliczeniu pierwszego typu/)).toBeInTheDocument();
-  expect(await screen.findByRole("button", { name: "Typuj rundę" })).toBeInTheDocument();
-  const paths = fetchHome.mock.calls.map(([path]) => path);
-  expect(paths.filter((path) => path === sessionPath)).toHaveLength(1);
-  expect(paths.filter((path) => path === rankingPath)).toHaveLength(1);
+  expect(await title(/Na żywo: 3\.\smiejsce/)).toBeVisible();
+  expect(screen.getByText("Oficjalnie 4. miejsce.")).toBeVisible();
+  const matches = await region("Teraz grają");
+  expect(await matches.findByText(/Twój typ/)).toHaveTextContent(/Twój typ 2 : 1, 8\spkt/);
+  expect(matches.getByText("30. min")).toBeVisible();
+  const ranking = await region("Ranking na żywo");
+  expect(ranking.getByRole("row", { name: "3. Ala 48 40" })).toBeVisible();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Wpisz typy" }));
+  expect(
+    screen.getByRole("textbox", { name: "Gole: Barcelona, mecz Barcelona — Milan" }),
+  ).toHaveFocus();
 });
 
-it("uses the authenticated player's row for the personal overview", async () => {
-  serveHome({ authenticated: true, player, csrfToken: "player-token" }, [
-    publicLeader,
-    {
-      ...publicLeader,
-      position: 1,
-      displayName: player.displayName,
-      points: 31,
-      isCurrentPlayer: true,
-    },
+it("treats a match as live from kickoff, before the first result arrives", async () => {
+  serveHome({ rounds: [homeRound(4, [homeMatch(2, "Arsenal", "2026-10-21T17:29:00Z")]), played] });
+  renderHome();
+  expect(await title(/Na żywo: 4\.\smiejsce/)).toBeVisible();
+  expect(screen.getByText("Oficjalnie też 4. miejsce.")).toBeVisible();
+  expect((await region("Teraz grają")).getByText("Arsenal")).toBeVisible();
+});
+
+it("does not call a pick missing before the server reveals it at kickoff", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  const pick = (number: number) => ({
+    matchId: matchId(number),
+    homeGoals: 2,
+    awayGoals: 1,
+    points: null,
+  });
+  const ala = { id: playerId(1), displayName: "Ala", isCurrentPlayer: true };
+  const server = serveHome({ rounds: [liveRound], shared: [{ ...ala, predictions: [pick(2)] }] });
+  await act(async () => renderHome());
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  const live = within(screen.getByRole("region", { name: "Teraz grają" }));
+  expect(live.getAllByText(/Twój typ/)).toHaveLength(1);
+  // Keep the connection open, so nothing but the kickoff itself can refresh the picks.
+  await receiveResults(1);
+
+  server.state.shared = [{ ...ala, predictions: [pick(2), pick(3)] }];
+  await act(async () => vi.advanceTimersByTimeAsync(90 * 60_000 - 2));
+  expect(live.queryByText("Barcelona")).toBeNull();
+  const reads = server.countRequests("/players-predictions");
+  await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  expect(live.getByText("Barcelona")).toBeVisible();
+  expect(server.countRequests("/players-predictions")).toBe(reads + 1);
+  expect(live.getAllByText(/Twój typ/)).toHaveLength(2);
+  expect(live.queryByText("Brak typu")).toBeNull();
+});
+
+it("shows the place without claiming that nothing is open when matches cannot be read", async () => {
+  const server = serveHome({ rounds: [upcoming], failing: ["rounds"] });
+  renderHome();
+  expect(await title("Jesteś na 4. miejscu")).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent("Nie udało się pobrać meczów.");
+  expect(screen.queryByText(/nie ma meczów do typowania/)).toBeNull();
+  server.state.failing = [];
+  fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+  expect(await screen.findByRole("heading", { name: "Brakuje 2 typów" })).toBeVisible();
+});
+
+it("sums up a finished round and compares the picks of all players", async () => {
+  const pick = (homeGoals: number, awayGoals: number) => [
+    { matchId: matchId(1), homeGoals, awayGoals, points: 0 },
+  ];
+  serveHome({
+    rounds: [played],
+    recap,
+    ranking: { latestScoredRound },
+    shared: [
+      { id: playerId(1), displayName: "Ala", isCurrentPlayer: true, predictions: pick(2, 1) },
+      { id: playerId(2), displayName: "Bartek", isCurrentPlayer: false, predictions: pick(1, 1) },
+      { id: playerId(3), displayName: "Celina", isCurrentPlayer: false, predictions: pick(1, 1) },
+    ],
+  });
+  renderHome();
+
+  expect(await title(/4\. miejsce po rundzie\s3/)).toBeVisible();
+  expect(
+    screen.getByText(
+      /Runda dała Ci 56\spkt, to 14\. wynik\. Przed nią było 6\. miejsce\. Teraz nie ma meczów/,
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Porównaj ze znajomym" })).toHaveAttribute(
+    "href",
+    `#pojedynek?round=${roundId(3)}&player=${playerId(2)}`,
+  );
+  const summary = await region("Runda 3, podsumowanie");
+  expect(summary.getByText(/Marek, Nina i jeszcze 1, 71\spkt/)).toBeVisible();
+  expect(summary.getByText(/Jan z trybun, o\s2\smiejsca/)).toBeVisible();
+  expect(summary.getByRole("link", { name: /Bayern – Milan, 10\spkt/ })).toHaveAttribute(
+    "href",
+    `#mecze?match=${matchId(1)}`,
+  );
+  // The header has already given it.
+  expect(summary.queryByText("Twój wynik")).toBeNull();
+
+  const spread = await region("Jak typowali gracze");
+  expect(spread.getByText("Dokładny wynik 2 : 1 trafiło 1 z 3 osób.")).toBeVisible();
+  expect(spread.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "1 : 12 osoby",
+    "2 : 11 osobawynik meczu, Twój typ",
   ]);
-
-  const personal = within(await screen.findByRole("region", { name: "Twoja gra" }));
-  expect(personal.getByText("31")).toBeInTheDocument();
-  expect(personal.getByText("50%")).toBeInTheDocument();
 });
 
-it("keeps the previous scores visible while a results update refreshes both overviews", async () => {
-  const personalEntry = {
-    ...publicLeader,
-    position: 1,
-    displayName: player.displayName,
-    points: 31,
-    isCurrentPlayer: true,
-  };
-  const fetchHome = serveHome({ authenticated: true, player, csrfToken: "player-token" }, [
-    personalEntry,
-  ]);
-  const ranking = within(screen.getByRole("region", { name: "Ranking graczy" }));
-  const personal = within(await screen.findByRole("region", { name: "Twoja gra" }));
-  const refresh = screen.getByRole("button", { name: "Odbierz aktualizację wyników" });
-  let finishGame!: (response: Response) => void;
-  let finishRanking!: (response: Response) => void;
-  const pendingGame = new Promise<Response>((resolve) => {
-    finishGame = resolve;
+it("says which match is still missing from an unfinished round", async () => {
+  const postponed = homeMatch(9, "Inter", "2026-10-20T19:00:00Z", Postponed);
+  serveHome({
+    rounds: [{ ...played, matches: [...played.matches, postponed] }],
+    recap: { ...recap, round: { id: roundId(2), number: 2, name: "Runda 2" } },
+    ranking: { latestScoredRound },
   });
-  const pendingRanking = new Promise<Response>((resolve) => {
-    finishRanking = resolve;
+  renderHome();
+  expect(await title("Jesteś na 4. miejscu")).toBeVisible();
+  expect(screen.getByText(/Runda 3 dała Ci 9\spkt\. Mecz Inter – Milan przełożono/)).toBeVisible();
+  expect((await region("Runda 2, podsumowanie")).getByText("Twój wynik")).toBeVisible();
+});
+
+it("welcomes a new player who has no place yet", async () => {
+  serveHome({ rounds: [upcoming], ranking: { entries: standings.slice(0, 3) } });
+  renderHome();
+  expect(await title("Nie masz jeszcze miejsca w rankingu")).toBeVisible();
+  expect(screen.getByText("Pojawi się po rozliczeniu pierwszego typu.")).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Brakuje 2 typów" })).toBeVisible();
+  expect((await region("Ranking")).getByRole("row", { name: /1\. .*Daria 60 1/ })).toBeVisible();
+});
+
+it("lets a guest open registration, try the scoring and see the ranking without personal data", async () => {
+  const { countRequests } = serveHome({ session: guest, rounds: [upcoming, played], recap });
+  renderHome();
+
+  expect(await title("Typuj wyniki meczów ze znajomymi")).toBeVisible();
+  expect(await screen.findByText("Najbliższe mecze")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Załóż konto" })).toHaveAttribute(
+    "href",
+    `#konto?view=register&round=${roundId(4)}`,
+  );
+  expect(screen.getByRole("link", { name: "Zaloguj się" })).toHaveAttribute(
+    "href",
+    `#konto?round=${roundId(4)}`,
+  );
+  const scoring = await region("Sprawdź, ile dałby Twój typ");
+  expect(scoring.getByRole("status")).toHaveTextContent(
+    /Taki typ dałby 10\spkt: 10 za trafionego zwycięzcę\./,
+  );
+  fireEvent.change(scoring.getByRole("textbox", { name: "Typ na próbę, gole: Milan" }), {
+    target: { value: "4" },
   });
-  fetchHome.mockImplementation(async (path) => {
-    if (path === gamePath) return pendingGame;
-    if (path === rankingPath) return pendingRanking;
-    if (path === roundsPath) return Response.json(rounds);
-    if (path === recapPath) return Response.json({ recap: null });
-    throw new Error(`Unexpected request: ${path}`);
-  });
+  expect(scoring.getByRole("status")).toHaveTextContent(
+    /dałby 2\spkt: 5, bo nie trafia zwycięzcy, minus 3 za różnicę w golach\./,
+  );
+  const summary = await region("Runda 3, podsumowanie");
+  expect(summary.queryByText(/Twój/)).toBeNull();
+  expect(summary.getByRole("link", { name: "Ranking rundy" })).toHaveAttribute(
+    "href",
+    `#ranking?round=${roundId(3)}`,
+  );
+  expect((await region("Ranking")).queryByRole("link", { name: /Pojedynek/ })).toBeNull();
+  expect(countRequests("/session")).toBe(1);
+  expect(countRequests("/predictions")).toBe(0);
+});
 
-  fireEvent.click(refresh);
+it("offers practice instead of an account in the portfolio demo", async () => {
+  serveHome({ session: guest, rounds: [upcoming] });
+  renderHome("portfolio-2026");
+  expect(await screen.findByRole("link", { name: "Wypróbuj typowanie" })).toHaveAttribute(
+    "href",
+    "?season=portfolio-2026&demo=1#typy",
+  );
+  expect(screen.queryByRole("link", { name: "Załóż konto" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
+});
 
-  expect(ranking.getByText("19 pkt")).toBeInTheDocument();
-  expect(personal.getByText("31")).toBeInTheDocument();
-  await act(async () => {
-    finishGame(gameResponse({ ...publicLeader, points: 24 }));
-    finishRanking(new Response(null, { status: 500 }));
-  });
+it("refreshes everything after new results and keeps the last ones when that fails", async () => {
+  const server = serveHome({ rounds: [liveRound, played] });
+  renderHome();
+  expect(await title(/Na żywo: 4\.\smiejsce/)).toBeVisible();
 
-  expect(ranking.getByText("24 pkt")).toBeInTheDocument();
-  expect(personal.getByText("31")).toBeInTheDocument();
-  expect(screen.getByText(/Nie udało się odświeżyć Twoich statystyk/)).toBeInTheDocument();
+  server.state.failing = ["ranking"];
+  await receiveResults(2);
+  expect(await title(/O 19:21: 4\.\smiejsce/)).toBeVisible();
+  expect(
+    screen.getByText(/Nie udało się odświeżyć wyników\. Pokazujemy dane z 19:21\./),
+  ).toBeVisible();
 
-  fetchHome.mockImplementation(async (path) => {
-    if (path === gamePath) return gameResponse({ ...publicLeader, points: 24 });
-    if (path === rankingPath) return rankingResponse([{ ...personalEntry, points: 35 }]);
-    if (path === roundsPath) return Response.json(rounds);
-    if (path === recapPath) return Response.json({ recap: null });
-    throw new Error(`Unexpected request: ${path}`);
-  });
-  fireEvent.click(refresh);
+  server.state.failing = [];
+  server.state.ranking = { entries: [rankingEntry(1, 1, "Ala", 90), ...standings.slice(0, 2)] };
+  fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+  expect(await title(/Na żywo: 1\.\smiejsce/)).toBeVisible();
+  expect(screen.queryByText(/Nie udało się/)).toBeNull();
+  expect(server.countRequests("/session")).toBe(1);
+});
 
-  expect(await personal.findByText("35")).toBeInTheDocument();
-  expect(screen.queryByText(/Nie udało się odświeżyć Twoich statystyk/)).not.toBeInTheDocument();
-  const paths = fetchHome.mock.calls.map(([path]) => path);
-  expect(paths.filter((path) => path === sessionPath)).toHaveLength(1);
-  expect(paths.filter((path) => path === roundsPath)).toHaveLength(3);
+it("compares live points with the player's previous visit", async () => {
+  localStorage.setItem(
+    `lmuml.last-visit.v1.${playerId(1)}`,
+    JSON.stringify({
+      latest: {
+        at: Date.parse("2026-10-21T17:05:00Z"),
+        roundId: roundId(4),
+        goals: 0,
+        points: 46,
+      },
+    }),
+  );
+  serveHome({ rounds: [liveRound] });
+  const home = renderHome();
+  expect(await screen.findByText(/Od Twojej wizyty o 19:05: 1 gol, 6\spkt mniej\./)).toBeVisible();
+  home.unmount();
+  const stored = JSON.parse(localStorage.getItem(`lmuml.last-visit.v1.${playerId(1)}`) ?? "");
+  expect(stored.latest).toMatchObject({ goals: 1, points: 40, at: Date.now() });
+});
+
+it("hides personal data and offers a retry when the session cannot be checked", async () => {
+  const server = serveHome({ rounds: [upcoming, played], recap, failing: ["session"] });
+  renderHome();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Nie udało się sprawdzić sesji gracza.",
+  );
+  expect(screen.queryByRole("link", { name: "Załóż konto" })).toBeNull();
+  expect((await region("Runda 3, podsumowanie")).queryByText(/Twój/)).toBeNull();
+  expect((await region("Ranking")).queryByText("Ty")).toBeNull();
+
+  server.state.failing = [];
+  fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+  expect(await title("Jesteś na 4. miejscu")).toBeVisible();
 });

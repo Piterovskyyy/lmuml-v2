@@ -102,7 +102,8 @@ class RoundRecapQuery {
             }
         }
 
-        var winners = PredictionLeaderboard.rank(roundTotals.values(), Sort.POINTS).stream()
+        var roundPlacements = PredictionLeaderboard.rank(roundTotals.values(), Sort.POINTS);
+        var winners = roundPlacements.stream()
                 .takeWhile(placement -> placement.position() == 1)
                 .map(placement -> new Winner(placement.player().displayName(), placement.player().points()))
                 .toList();
@@ -116,8 +117,16 @@ class RoundRecapQuery {
                 .toList();
         int biggestGain = climbers.stream().mapToInt(Climber::placesGained).max().orElse(0);
         var biggestClimbers = climbers.stream().filter(climber -> climber.placesGained() == biggestGain).toList();
-        var personal = bestMatch == null ? null : new Personal(roundTotals.get(currentPlayerId).points(), bestMatch);
-        return new Recap(round, winners, biggestClimbers, personal);
+        return new Recap(round, winners, biggestClimbers,
+                personal(roundPlacements, currentPlayerId, before.get(currentPlayerId), bestMatch));
+    }
+
+    private static Personal personal(List<PredictionLeaderboard.Placement> round, UUID playerId,
+            Integer previousPosition, BestMatch bestMatch) {
+        return round.stream().filter(placement -> placement.player().playerId().equals(playerId)).findFirst()
+                .map(placement -> new Personal(placement.player().points(), placement.position(), previousPosition,
+                        bestMatch))
+                .orElse(null);
     }
 
     record Response(@JsonInclude(JsonInclude.Include.ALWAYS) Recap recap) {}
@@ -126,6 +135,7 @@ class RoundRecapQuery {
     record Round(UUID id, int number, String name) {}
     record Winner(String displayName, long points) {}
     record Climber(String displayName, int placesGained) {}
-    record Personal(long points, BestMatch bestMatch) {}
+    /** position covers this round only; previousPosition is the season ranking before it, null without earlier points. */
+    record Personal(long points, int position, Integer previousPosition, BestMatch bestMatch) {}
     record BestMatch(UUID matchId, String homeTeamName, String awayTeamName, long points) {}
 }

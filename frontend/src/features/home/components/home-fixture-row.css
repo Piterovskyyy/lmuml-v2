@@ -1,0 +1,92 @@
+.home-club {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.home-club .team-crest {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.home-club .team-crest svg {
+  width: 100%;
+  height: 100%;
+}
+.home-fixtures {
+  container-type: inline-size;
+}
+.home-fixture-row {
+  display: grid;
+  grid-template-columns: 3.9rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding-block: 0.7rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.9375rem;
+  text-align: start;
+  cursor: pointer;
+}
+.home-fixture-row:hover {
+  background: var(--surface-tint);
+}
+.home-fixture-row > svg {
+  color: var(--muted-foreground);
+}
+.home-fixture-time {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.home-fixture-time[data-live="true"] {
+  color: var(--success);
+  font-weight: 600;
+}
+.home-fixture-time > time {
+  display: grid;
+}
+.home-fixture-time strong {
+  color: var(--foreground);
+}
+.home-fixture-teams {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.home-fixture-team {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+}
+.home-fixture-team > strong {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+}
+.home-fixture-note {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.home-fixture-note b {
+  color: var(--foreground);
+  font-weight: 650;
+}
+/* Small phones with larger text: the time moves above the team names. */
+@container (max-width: 15rem) {
+  .home-fixture-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .home-fixture-time {
+    grid-column: 1 / -1;
+  }
+  .home-fixture-time > time {
+    display: flex;
+    gap: 0.4rem;
+  }
+}

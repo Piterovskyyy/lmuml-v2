@@ -89,6 +89,9 @@ export function PlayersPredictionsPage({
         )
       : undefined;
   const duel = useDuelSelection(seasonCode, isDuel ? data : undefined);
+  const viewer = data?.players.find((player) => player.isCurrentPlayer);
+  const linkedPlayerId = readPlayerRouteId(hash, PLAYER_PAGES[AppPage.PlayerDuel].href, "player");
+  const linkedDuel = viewer && linkedPlayerId ? [viewer.id, linkedPlayerId] : undefined;
 
   function refresh() {
     if (loading) return;
@@ -223,8 +226,11 @@ export function PlayersPredictionsPage({
             <PlayerDuel
               matches={round.matches}
               data={data}
-              playerIds={duel.playerIds}
-              onPlayersChange={duel.choose}
+              playerIds={linkedDuel ?? duel.playerIds}
+              onPlayersChange={(ids) => {
+                duel.choose(ids);
+                if (linkedDuel) writePlayerHash(roundHash(AppPage.PlayerDuel, round.id));
+              }}
             />
           )}
           {data && !isDuel && (

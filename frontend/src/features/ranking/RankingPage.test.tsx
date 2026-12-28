@@ -4,7 +4,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { writePlayerHash } from "@/lib/player-location";
 import { matchdayRefreshIntervalMs } from "@/features/matches/model/use-matchday-refresh";
 import { mockWebSocket } from "@/test/mock-web-socket";
-import type { PlayerRanking } from "./api/player-ranking";
+import { rankingSortHash } from "@/lib/player-routes";
+import { RankingSort, type PlayerRanking } from "./api/player-ranking";
 import { RankingPage } from "./RankingPage";
 
 const seasonCode = "demo-2026";
@@ -69,6 +70,17 @@ it("opens the round in a shared ranking link and reacts to navigation within the
   expect(await screen.findByRole("table", { name: "Klasyfikacja sezonu" })).toBeInTheDocument();
   act(() => writePlayerHash(hash));
   expect(await screen.findByRole("table", { name: "Runda 3" })).toBeInTheDocument();
+});
+
+it("opens the classification chosen in a link", async () => {
+  window.history.replaceState(null, "", `/${rankingSortHash(RankingSort.ExactScores)}`);
+  const fetchRanking = vi.fn(async (_path: string, _init?: RequestInit) => Response.json(season));
+  vi.stubGlobal("fetch", fetchRanking);
+  render(<RankingPage seasonCode={seasonCode} />);
+  expect(
+    await screen.findByRole("button", { name: "Dokładne wyniki", pressed: true }),
+  ).toBeInTheDocument();
+  expect(fetchRanking.mock.calls.map(([path]) => path)).toEqual([`${endpoint}?sort=EXACT_SCORES`]);
 });
 
 it("explains scoring to visitors and restores focus when dismissed with Escape", async () => {

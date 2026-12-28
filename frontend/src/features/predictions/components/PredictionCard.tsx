@@ -5,7 +5,6 @@ import {
   type PredictionOutcomeCounts,
 } from "@/components/football/PredictionOutcomeBar";
 import { TeamCrest } from "@/components/football/TeamCrest";
-import { Input } from "@/components/ui/input";
 import { formatKickoffTime, predictionDeadline } from "@/features/matches/model/match-presentation";
 import { cn } from "@/lib/utils";
 import type { NextGoalScenario } from "../api/prediction-contract";
@@ -13,52 +12,17 @@ import type { MatchPreviewSummary } from "../api/published-rounds";
 import { predictionCopy } from "../model/prediction-copy";
 import {
   draftChanged,
-  isPredictionGoalDraft,
-  PREDICTION_GOAL_DIGITS,
-  PREDICTION_GOAL_PATTERN,
   scoreFromDraft,
   type PredictionDraft,
   type PredictionEntry,
   type PredictionScore,
 } from "../model/prediction-score";
 import { PredictionScoreboard, type ScoreboardMatch } from "./PredictionScoreboard";
+import { PredictionScoreInputs } from "./PredictionScoreInputs";
 import { PredictionTeamContext } from "./PredictionTeamContext";
 import { NextGoalPreview } from "./NextGoalPreview";
 
 const pointsFormat = new Intl.NumberFormat("pl-PL");
-
-// WebKit can collapse the selection after a tap. Restore it before the first edit
-// or on the next frame, whichever comes first. Never reselect an already typed digit.
-function selectScoreOnEntry(input: HTMLInputElement | null) {
-  if (!input) return;
-  let frame: number | undefined;
-  const cancel = () => {
-    if (frame !== undefined) cancelAnimationFrame(frame);
-    frame = undefined;
-  };
-  const restore = () => {
-    if (frame === undefined) return;
-    cancel();
-    input.select();
-  };
-  const select = () => {
-    cancel();
-    if (!input.value) return;
-    input.select();
-    frame = requestAnimationFrame(restore);
-  };
-  const controller = new AbortController();
-  const options = { signal: controller.signal };
-  input.addEventListener("focus", select, options);
-  input.addEventListener("click", select, options);
-  input.addEventListener("keydown", restore, options);
-  input.addEventListener("beforeinput", restore, options);
-  input.addEventListener("blur", cancel, options);
-  return () => {
-    cancel();
-    controller.abort();
-  };
-}
 
 type PredictionCardMatch = ScoreboardMatch & {
   started?: boolean;
@@ -132,10 +96,6 @@ export function PredictionCard({
     ) : null;
   const preview = editable ? previewSummary : undefined;
 
-  function change(side: keyof PredictionDraft, value: string) {
-    if (isPredictionGoalDraft(value)) onChange({ ...entry.draft, [side]: value });
-  }
-
   return (
     <article
       className={cn("prediction-card", !editable && "prediction-locked")}
@@ -170,34 +130,12 @@ export function PredictionCard({
             <div className="prediction-score">
               <span className="prediction-score-label">Twój typ</span>
               {editable ? (
-                <div className="prediction-inputs">
-                  <Input
-                    id={`${match.id}-home`}
-                    aria-label={`Gole: ${match.homeTeam.name}, mecz ${label}`}
-                    aria-describedby={incomplete || rejection ? hintId : undefined}
-                    inputMode="numeric"
-                    pattern={PREDICTION_GOAL_PATTERN}
-                    maxLength={PREDICTION_GOAL_DIGITS}
-                    autoComplete="off"
-                    placeholder="–"
-                    value={entry.draft.home}
-                    ref={selectScoreOnEntry}
-                    onChange={(event) => change("home", event.target.value)}
-                  />
-                  <span aria-hidden="true">:</span>
-                  <Input
-                    aria-label={`Gole: ${match.awayTeam.name}, mecz ${label}`}
-                    aria-describedby={incomplete || rejection ? hintId : undefined}
-                    inputMode="numeric"
-                    pattern={PREDICTION_GOAL_PATTERN}
-                    maxLength={PREDICTION_GOAL_DIGITS}
-                    autoComplete="off"
-                    placeholder="–"
-                    value={entry.draft.away}
-                    ref={selectScoreOnEntry}
-                    onChange={(event) => change("away", event.target.value)}
-                  />
-                </div>
+                <PredictionScoreInputs
+                  match={match}
+                  draft={entry.draft}
+                  describedBy={incomplete || rejection ? hintId : undefined}
+                  onChange={onChange}
+                />
               ) : (
                 <strong className="prediction-readonly">
                   {entry.saved ? `${entry.saved.home} : ${entry.saved.away}` : "– : –"}

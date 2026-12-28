@@ -1,18 +1,17 @@
+import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { MatchDetailsDialog } from "@/features/matches/components/MatchDetailsDialog";
-import { MatchState } from "@/features/matches/model/match-status";
-import { isResolvedMatch } from "@/features/matches/model/competition-stage";
 import {
   DISPLAY_TIME_ZONE,
   formatKickoffTime,
-  formatScore,
   primaryScore,
-  primaryScoreLabel,
   statusLabel,
 } from "@/features/matches/model/match-presentation";
-import "./home-preview.css";
+import { MatchState } from "@/features/matches/model/match-status";
+import { isLiveMatch } from "../model/home-stage";
+import "./home-fixture-row.css";
 
 const matchDate = new Intl.DateTimeFormat("pl-PL", {
   day: "numeric",
@@ -20,48 +19,58 @@ const matchDate = new Intl.DateTimeFormat("pl-PL", {
   timeZone: DISPLAY_TIME_ZONE,
 });
 
-export function HomePreviewTeam({ team }: { team: FootballMatch["homeTeam"] }) {
+export function HomeTeam({ team }: { team: FootballMatch["homeTeam"] }) {
   return (
-    <span className="home-preview-team">
+    <span className="home-club">
       <TeamCrest name={team.name} logoUrl={team.logoUrl} />
       <span>{team.name}</span>
     </span>
   );
 }
 
+export function matchClock(match: FootballMatch) {
+  const { state, elapsedMinutes } = match.status;
+  return state === MatchState.Live && elapsedMinutes !== null
+    ? `${elapsedMinutes}. min`
+    : statusLabel(match);
+}
+
 export function HomeFixtureRow({
   match,
   seasonCode,
-  onOpenMatchChange,
+  note,
 }: {
   match: FootballMatch;
   seasonCode: string;
-  onOpenMatchChange: (matchId: string | null) => void;
+  note?: ReactNode;
 }) {
-  const live = match.status.state === MatchState.Live || match.status.state === MatchState.Break;
-  const result = live || isResolvedMatch(match);
-  const kickoff = match.kickoffAt;
+  const live = isLiveMatch(match);
+  const score = primaryScore(match);
+  const scheduled = match.status.state === MatchState.Scheduled && match.kickoffAt;
+  const team = (side: "home" | "away") => (
+    <span className="home-fixture-team">
+      <HomeTeam team={side === "home" ? match.homeTeam : match.awayTeam} />
+      {score[side] !== null && <strong>{score[side]}</strong>}
+    </span>
+  );
 
   return (
-    <MatchDetailsDialog match={match} seasonCode={seasonCode} onOpenMatchChange={onOpenMatchChange}>
+    <MatchDetailsDialog match={match} seasonCode={seasonCode}>
       <button type="button" className="home-fixture-row">
-        <span className="home-fixture-teams">
-          <HomePreviewTeam team={match.homeTeam} />
-          <HomePreviewTeam team={match.awayTeam} />
+        <span className="home-fixture-time" data-live={live}>
+          {scheduled ? (
+            <time dateTime={scheduled}>
+              <strong>{formatKickoffTime(scheduled)}</strong>
+              <span>{matchDate.format(new Date(scheduled))}</span>
+            </time>
+          ) : (
+            matchClock(match)
+          )}
         </span>
-        <span className="home-fixture-time">
-          {result ? (
-            <strong aria-label={`${primaryScoreLabel(match)} ${formatScore(primaryScore(match))}`}>
-              {formatScore(primaryScore(match))}
-            </strong>
-          ) : (
-            <strong>{formatKickoffTime(kickoff)}</strong>
-          )}
-          {live ? (
-            <span className="text-primary">{statusLabel(match)}</span>
-          ) : (
-            kickoff && <time dateTime={kickoff}>{matchDate.format(new Date(kickoff))}</time>
-          )}
+        <span className="home-fixture-teams">
+          {team("home")}
+          {team("away")}
+          {note && <span className="home-fixture-note">{note}</span>}
         </span>
         <ChevronRight size={16} aria-hidden="true" />
       </button>

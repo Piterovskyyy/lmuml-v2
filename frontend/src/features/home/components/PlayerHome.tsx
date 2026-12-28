@@ -1,0 +1,174 @@
+import { lazy, useRef, useState, type ReactNode } from "react";
+import { DeferredContent } from "@/components/DeferredContent";
+import type { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
+import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
+import { canEditPrediction } from "@/features/predictions/model/prediction-availability";
+import { RankingSort } from "@/features/ranking/api/player-ranking";
+import { playerPlaces } from "@/features/ranking/model/player-places";
+import { HomeStage, isUnderway } from "../model/home-stage";
+import { sinceLastVisit, useLastVisit, type VisitSnapshot } from "../model/last-visit";
+import { playerStanding, standingRows } from "../model/standing";
+import type { HomeData } from "../model/use-home-data";
+import { HomeRanking } from "./HomeRanking";
+import { HomeRoundRecap } from "./HomeRoundRecap";
+import { LiveMatches } from "./LiveMatches";
+import { MissingPicksShortcut } from "./MissingPicksShortcut";
+import { PickSpread } from "./PickSpread";
+import { PlayerHeader } from "./PlayerHeader";
+import type { MissingPicks, QuickPicksHandle } from "./QuickPicks";
+
+const QuickPicks = lazy(() =>
+  import("./QuickPicks").then(({ QuickPicks }) => ({ default: QuickPicks })),
+);
+
+type Session = ReturnType<typeof usePredictionSession>;
+
+export function PlayerHome({
+  data,
+  notice,
+  player,
+  confirmed,
+  refreshSession,
+}: {
+  data: HomeData;
+  notice: ReactNode;
+  player: NonNullable<Session["player"]>;
+  /** False while the session is checked again, for example after returning to the tab. */
+  confirmed: boolean;
+  refreshSession: () => void;
+}) {
+  const { seasonCode, stage, round, rounds, now, shownAt } = data;
+  const playerId = player.player.id;
+  const ranking = data.ranking.data;
+  const live = stage === HomeStage.Live;
+  const rows = ranking && standingRows(ranking, live);
+  const standing = rows && playerStanding(rows);
+
+  const visitSnapshot: VisitSnapshot | undefined =
+    live && round && standing
+      ? {
+          roundId: round.id,
+          points: standing.player.points,
+          goals: round.matches.reduce(
+            (goals, { scores }) => goals + (scores.total.home ?? 0) + (scores.total.away ?? 0),
+            0,
+          ),
+        }
+      : undefined;
+  const visit = useLastVisit(playerId, visitSnapshot);
+
+  const quickPicks = useRef<QuickPicksHandle>(null);
+  const [missing, setMissing] = useState<MissingPicks>();
+  // Another round can become the closest one while the player is still typing in this one.
+  const [editedRoundId, setEditedRoundId] = useState<string>();
+  const editedRound = rounds.find(({ id }) => id === editedRoundId);
+  const picksRound = editedRound?.matches.some((match) => canEditPrediction(match, now))
+    ? editedRound
+    : // After the last kickoff the edited round stays, to report picks that were not saved in time.
+      (rounds.find(({ id }) => id === data.openRoundId) ?? editedRound);
+
+  const { recap, picks } = data;
+  const recapCard = data.loadingRecap ? (
+    <p key="recap" className="published-message home-recap home-loading-recap" role="status">
+      Wczytuję podsumowanie rundy…
+    </p>
+  ) : (
+    recap && (
+      <HomeRoundRecap
+        key="recap"
+        recap={recap}
+        showResult={!(stage === HomeStage.After && recap.round.id === round?.id)}
+      />
+    )
+  );
+  const picksCard = picksRound && (
+    <DeferredContent
+      key="picks"
+      fallback={
+        <p className="published-message home-loading-picks" role="status">
+          Wczytuję Twoje typy…
+        </p>
+      }
+    >
+      <QuickPicks
+        ref={quickPicks}
+        playerId={playerId}
+        round={picksRound}
+        active={confirmed}
+        csrfToken={player.csrfToken}
+        refreshSession={refreshSession}
+        refreshFixtures={data.refresh}
+        onEdit={setEditedRoundId}
+        onMissingChange={setMissing}
+      />
+    </DeferredContent>
+  );
+  const side = (
+    <div className="home-side" key="side">
+      {(rows || !data.ranking.failed) && (
+        <HomeRanking
+          rows={rows}
+          live={live ? { shownAt } : undefined}
+          duelRoundId={ranking?.latestScoredRound?.id}
+          places={playerPlaces(ranking?.entries ?? []).filter(
+            ({ sort }) => sort !== RankingSort.Points,
+          )}
+        />
+      )}
+      {live && recapCard}
+    </div>
+  );
+  const liveCard = live && round && (
+    <LiveMatches
+      key="live"
+      matches={round.matches.filter((match) => isUnderway(match, now))}
+      shared={picks}
+      seasonCode={seasonCode}
+    />
+  );
+  const spreadCard = round && picks && (
+    <PickSpread
+      key="spread"
+      round={round}
+      players={picks.players}
+      preferredMatchId={recap?.personal?.bestMatch.matchId}
+    />
+  );
+  // What the player can do now comes first. Keys keep typed scores in place when the stage changes.
+  const cards = {
+    [HomeStage.Live]: [liveCard, side, picksCard],
+    [HomeStage.Before]: [picksCard, side, recapCard],
+    [HomeStage.After]: [recapCard, side, spreadCard],
+  }[stage];
+
+  return (
+    <div
+      className="home-start"
+      // Hide personal data until the session is confirmed, but keep the player's place on the page.
+      inert={!confirmed}
+      style={{ visibility: confirmed ? undefined : "hidden" }}
+    >
+      <div className="home-top">
+        <PlayerHeader
+          stage={stage}
+          round={round}
+          ranking={ranking}
+          rankingFailed={data.ranking.failed}
+          standing={standing}
+          recap={recap}
+          shownAt={shownAt}
+          sinceLastVisit={visitSnapshot ? sinceLastVisit(visit, visitSnapshot, Date.now()) : ""}
+        />
+        {notice}
+        <IncompleteRoundsNotice rounds={rounds} />
+        {live && picksRound && missing && (
+          <MissingPicksShortcut
+            missing={missing}
+            onOpen={() => quickPicks.current?.showMissing()}
+          />
+        )}
+      </div>
+      {cards}
+    </div>
+  );
+}

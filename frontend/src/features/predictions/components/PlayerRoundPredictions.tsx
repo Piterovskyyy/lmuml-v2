@@ -1,8 +1,8 @@
 import { ArrowDown, Check, ChevronRight, ListFilter } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
-import type { FootballMatch, ScorePair } from "@/features/matches/api/season-matches";
+import type { ScorePair } from "@/features/matches/api/season-matches";
 import { MatchDetailsDialog } from "@/features/matches/components/MatchDetailsDialog";
 import { teamFormLegend } from "@/features/matches/components/TeamFormResults";
 import { isKnockoutMatch } from "@/features/matches/model/competition-stage";
@@ -15,44 +15,25 @@ import {
 import { MatchState } from "@/features/matches/model/match-status";
 import { roundLabel } from "@/features/matches/model/round-label";
 import { commonCopy } from "@/lib/common-copy";
-import { cn } from "@/lib/utils";
-import { canRevealPrediction, isExcludedFromScoring } from "../model/prediction-availability";
-import { formatPredictionFeedback, predictionCopy } from "../model/prediction-copy";
-import { PredictionWriteStatus } from "../model/prediction-status";
+import { canRevealPrediction } from "../model/prediction-availability";
+import { predictionCopy } from "../model/prediction-copy";
 import type { PublishedRounds } from "../api/published-rounds";
 import {
-  currentRejection,
-  editableMatch,
-  predictionParticipants,
-  useRoundPredictions,
-} from "../model/use-round-predictions";
+  closedMatchHint,
+  pickNotice,
+  roundSaveStatus,
+  summarizeRoundPicks,
+} from "../model/round-picks";
+import { editableMatch, useRoundPredictions } from "../model/use-round-predictions";
 import { draftChanged, scoreFromDraft } from "../model/prediction-score";
 import { PredictionCard } from "./PredictionCard";
-import { PredictionInterruption } from "./PredictionInterruption";
 import { ConfirmPredictionWithdrawal } from "./ConfirmPredictionWithdrawal";
 import { PublishedRoundMatches } from "./PublishedRoundMatches";
+import { picksPending, RoundPicksPending } from "./RoundPicksPending";
 import "../predictions.css";
 
 function completeScore({ home, away }: ScorePair) {
   return home === null || away === null ? null : { home, away };
-}
-
-function closedMatchHint(match: FootballMatch, hasDraft: boolean, now: number) {
-  const state = match.status.state;
-  if (state === MatchState.Awarded) return predictionCopy.awarded;
-  if (
-    match.predictionsLocked &&
-    (state === MatchState.Postponed ||
-      (state === MatchState.Scheduled && match.kickoffAt && Date.parse(match.kickoffAt) > now))
-  ) {
-    return hasDraft ? predictionCopy.alreadyRevealedDraft : predictionCopy.alreadyRevealed;
-  }
-  if (state === MatchState.Postponed) {
-    return hasDraft ? predictionCopy.postponedDraft : predictionCopy.postponed;
-  }
-  if (state === MatchState.Cancelled) {
-    return hasDraft ? predictionCopy.cancelledDraft : predictionCopy.cancelled;
-  }
 }
 
 export function PlayerRoundPredictions({
@@ -60,24 +41,20 @@ export function PlayerRoundPredictions({
   round,
   seasonCode,
   active,
-  visible = true,
   checkingSession = false,
   csrfToken,
   refreshSession,
   refreshFixtures,
-  onProgress,
   onEdit,
 }: {
   playerId: string;
   round: PublishedRounds["rounds"][number];
   seasonCode?: string;
   active: boolean;
-  visible?: boolean;
   checkingSession?: boolean;
   csrfToken: string;
   refreshSession: () => void;
   refreshFixtures: () => void;
-  onProgress?: (roundId: string, missing: number | null, unsaved: number) => void;
   onEdit?: () => void;
 }) {
   const form = useRef<HTMLFormElement>(null);
@@ -90,19 +67,7 @@ export function PlayerRoundPredictions({
     review?: boolean;
   }>();
   const lastJump = useRef<typeof focusMatch>(undefined);
-  const {
-    editor,
-    entry,
-    now,
-    updateDraft,
-    confirmDraft,
-    resetDrafts,
-    draftSnapshot,
-    temporary,
-    save,
-    withdraw,
-    withdrawMany,
-  } = useRoundPredictions(
+  const predictions = useRoundPredictions(
     playerId,
     round.id,
     round.matches,
@@ -111,49 +76,30 @@ export function PlayerRoundPredictions({
     refreshSession,
     refreshFixtures,
   );
-  const openMatches = round.matches.filter((match) => editableMatch(editor, match, now));
-  const missingMatches = openMatches.filter((match) => entry(match).saved === null);
-  const missingCount = active && editor.clock && !editor.loadError ? missingMatches.length : null;
-  const changed = openMatches.filter((match) => {
-    const { draft, saved } = entry(match);
-    return draftChanged(draft, saved);
-  });
-  useEffect(() => {
-    onProgress?.(round.id, missingCount, changed.length);
-  }, [changed.length, missingCount, onProgress, round.id]);
+  const { editor, entry, now, updateDraft, confirmDraft, resetDrafts, draftSnapshot, temporary } =
+    predictions;
+  const { save, withdraw, withdrawMany } = predictions;
 
-  if (!visible || !(active || checkingSession)) return null;
-  if (!editor.clock || (editor.recovering && editor.loadError)) {
-    const interrupted = editor.outcomesCheckedAt !== null;
+  if (!(active || checkingSession)) return null;
+  if (picksPending(editor)) {
     return (
       <>
-        {!active ? null : editor.loadError && interrupted ? (
-          <PredictionInterruption
+        {active && (
+          <RoundPicksPending
+            editor={editor}
             playerId={playerId}
             roundId={round.id}
-            message={predictionCopy.picksUnavailable}
             onRetry={refreshSession}
           />
-        ) : editor.loadError ? (
-          <div className="published-message">
-            <p role="alert">{predictionCopy.picksUnavailable}</p>
-            <Button type="button" variant="outline" onClick={refreshSession}>
-              {commonCopy.retry}
-            </Button>
-          </div>
-        ) : (
-          <p
-            className={cn("published-message", interrupted && "prediction-interruption")}
-            role="status"
-          >
-            Wczytuję Twoje typy…
-          </p>
         )}
         <PublishedRoundMatches matches={round.matches} seasonCode={seasonCode} />
       </>
     );
   }
 
+  const picks = summarizeRoundPicks(predictions, round.matches);
+  const { openMatches, missingMatches, changed, ready, savedCount, countedCount } = picks;
+  const incomplete = picks.incompleteCount;
   const openWithdrawals = openMatches.flatMap((match) => {
     const saved = entry(match).saved;
     return saved ? [{ matchId: match.id, expectedRevision: saved.revision }] : [];
@@ -161,9 +107,7 @@ export function PlayerRoundPredictions({
   const unfinishedMatches = missingMatches.filter(
     (match) => scoreFromDraft(entry(match).draft) === null,
   );
-  const counted = round.matches.filter((match) => !isExcludedFromScoring(match));
-  const savedCount = counted.filter((match) => entry(match).saved !== null).length;
-  const closedWithoutPick = counted.length - savedCount - missingMatches.length;
+  const closedWithoutPick = countedCount - savedCount - missingMatches.length;
   const showMissing = missingRoundId === round.id;
   const visibleMatches = showMissing
     ? round.matches.filter((match) => match.id === openMatchId || missingMatches.includes(match))
@@ -177,24 +121,7 @@ export function PlayerRoundPredictions({
   });
   const review = changed.filter((match) => entry(match).needsReview);
   const interactive = active && !editor.recovering;
-  const ready = changed.flatMap((match) => {
-    const { draft, expectedRevision, needsReview } = entry(match);
-    const score = scoreFromDraft(draft);
-    return score && !needsReview && expectedRevision !== undefined
-      ? [
-          {
-            matchId: match.id,
-            homeGoals: score.home,
-            awayGoals: score.away,
-            expectedRevision,
-            ...predictionParticipants(match),
-          },
-        ]
-      : [];
-  });
-  const incomplete = changed.filter((match) => !scoreFromDraft(entry(match).draft)).length;
   const feedback = editor.feedback;
-  const feedbackText = feedback ? formatPredictionFeedback(feedback) : "";
 
   function focusNextMissing() {
     const previous = lastJump.current;
@@ -248,13 +175,13 @@ export function PlayerRoundPredictions({
             </Button>
           </div>
         )}
-        {counted.length > 0 && (
+        {countedCount > 0 && (
           <div className="prediction-round-progress">
             <div aria-live="polite" aria-atomic="true">
               <p>
                 {predictionCopy.savedCount}{" "}
                 <strong>
-                  {savedCount} z {counted.length}
+                  {savedCount} z {countedCount}
                 </strong>
               </p>
               {closedWithoutPick > 0 && (
@@ -288,23 +215,7 @@ export function PlayerRoundPredictions({
                 !editor.withdrawing
               }
             >
-              <p role="status">
-                {editor.withdrawing
-                  ? "Wycofuję typy…"
-                  : editor.saving
-                    ? "Zapisuję typy…"
-                    : editor.loading
-                      ? "Odświeżam Twoje typy…"
-                      : feedbackText ||
-                        (ready.length > 0
-                          ? predictionCopy.readyToSave(ready.length)
-                          : !missingMatches.length && !changed.length
-                            ? round.unavailableMatchCount
-                              ? "Typy dostępnych meczów zapisane."
-                              : "Wszystkie typy zapisane."
-                            : "Wpisz wynik i zapisz typy.")}
-                {incomplete > 0 && " Uzupełnij oba pola w pozostałych typach."}
-              </p>
+              <p role="status">{roundSaveStatus(editor, picks, round.unavailableMatchCount)}</p>
               {feedback?.kind === "saved" && missingMatches.length > 0 && (
                 <p>Do uzupełnienia: {missingMatches.length}</p>
               )}
@@ -374,34 +285,14 @@ export function PlayerRoundPredictions({
             onMatchFocused={() => setFocusMatch(undefined)}
             renderMatch={(match) => {
               const currentEntry = entry(match);
-              const { saved, draft, previous, needsReview } = currentEntry;
+              const { saved, draft, needsReview } = currentEntry;
               const points = saved?.points;
               const score = completeScore(primaryScore(match));
               const live =
                 match.status.state === MatchState.Live || match.status.state === MatchState.Break;
               const nextGoal = live && !editor.loadError ? saved?.nextGoal : undefined;
               const editable = editableMatch(editor, match, now);
-              const reason = currentRejection(editor, match);
-              const hasDraft = draftChanged(draft, saved);
-              const closedHint = closedMatchHint(match, hasDraft, now);
-              let rejection;
-              if (reason === PredictionWriteStatus.NotInRound) {
-                rejection = predictionCopy.matchUnavailable;
-              } else if (reason === PredictionWriteStatus.ParticipantsChanged) {
-                rejection = predictionCopy.participantsChanged;
-              } else if (editable && needsReview) {
-                const latest = saved
-                  ? predictionCopy.reviewSavedScore(saved.home, saved.away)
-                  : predictionCopy.reviewNoSavedScore;
-                rejection = `${latest} ${predictionCopy.reviewDraft}`;
-              } else if (!editable && hasDraft) {
-                rejection = closedHint ?? predictionCopy.lockedDraft;
-              } else if (previous) {
-                const notice = editable
-                  ? predictionCopy.participantsChanged
-                  : predictionCopy.previousPickClosed;
-                rejection = `${notice} ${predictionCopy.previousPick(previous.home, previous.away)}`;
-              }
+              const closedHint = closedMatchHint(match, draftChanged(draft, saved), now);
               return (
                 <PredictionCard
                   key={match.id}
@@ -445,7 +336,7 @@ export function PlayerRoundPredictions({
                       ? nextGoal
                       : undefined
                   }
-                  rejection={rejection}
+                  rejection={pickNotice(predictions, match)}
                   closedHint={closedHint}
                   onChange={(draft) => {
                     onEdit?.();

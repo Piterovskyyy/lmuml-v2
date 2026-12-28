@@ -6,7 +6,7 @@ Frontend React/TypeScript pokazuje opublikowane kolejki typowania oraz katalog z
 
 Aktywna jest oprawa Ligi Mistrzów, ustawiona w `frontend/index.html` przez `data-event-theme="champions-league"` i zgodny kolor `meta[name="theme-color"]`. [Wspólne palety i konfiguracja](event-themes.md) obejmują tła, formularze, szkło i animowaną sieć. Euro 2028 i Mundial 2030 pozostają zachowane na przyszłość; tymczasowy przełącznik został usunięty.
 
-- Start (`/` i `#start`): publiczna czołówka rankingu graczy, statystyki typowania po rundach, mecze, tabela lub drabinka oraz statystyki rozgrywek z aktywnego sezonu. Wykresy rozgrywek korzystają z tego samego odczytu co terminarz. „Typuj rundę” rozwija wszystkie otwarte mecze najbliższej opublikowanej rundy, z podziałem według dni w czasie polskim. Licznik pomija rozpoczęty mecz po osiągnięciu jego terminu, bez ponownego pobierania rund. Otwarty edytor zachowuje szkice, a backend rozstrzyga, czy typ można zapisać. Zalogowany gracz zapisuje uzupełnione typy jedną akcją i widzi własną punktację. Animacja wejścia respektuje ograniczenie ruchu i widok komfortowy.
+- Start (`/` i `#start`): miejsce gracza i to, co może teraz zrobić. Układ zależy od [etapu dnia meczowego](#start). Gość widzi zasady, próbę punktacji, ranking i najbliższe mecze.
 - `#typy`: odczyt opublikowanych kolejek z wybranego sezonu. Lista startuje od kolejki o najwyższym numerze. Można wybrać konkretny dzień, zobaczyć mecze zgrupowane według dat w czasie polskim i otworzyć szczegóły. Filtr dnia zachowuje szkice z pozostałych dni. Oczekiwanie na dopięcie zarezerwowanego finału ma osobny komunikat.
 - `?demo=1#typy`: osobny podgląd formularza na przykładowych danych. Przełączniki pokazują sytuację przed meczami, w trakcie kolejki i po spotkaniach.
 - `#rozgrywki`: tabela w fazie ligowej, drabinka w fazie pucharowej, a przed fazą ligową lista meczów. Zakładki `#tabela`, `#drabinka` i `#mecze` pozwalają otworzyć dostępny widok. Tabela pozostaje dostępna po fazie ligowej. Odnośnik `#o-wynikach` prowadzi do listy meczów. Parametr `?season=` wskazuje sezon.
@@ -22,7 +22,24 @@ Podgląd `?demo=1` przechowuje typy w pamięci komponentu React do odświeżenia
 
 Adresy `/?season=KOD#typy?round=UUID` i `/?season=KOD#ranking?round=UUID` prowadzą do wskazanej opublikowanej rundy. `/?season=KOD#mecze?match=UUID` otwiera szczegóły publicznego meczu w danym sezonie. Link do typowania zachowuje wybraną rundę przy przejściu przez logowanie.
 
-Start pokazuje [podsumowanie ostatniej rozliczonej rundy](season-matches-api.md#podsumowanie-rundy) z linkiem do jej rankingu. Zalogowany uczestnik widzi również swoje punkty z rundy i może przejść do meczu, w którym zdobył ich najwięcej. Podsumowanie odświeża się po aktualizacji meczów.
+`#konto?view=register` otwiera rejestrację i zachowuje rundę z linku. `#pojedynek?round=UUID&player=UUID` porównuje zalogowanego gracza ze wskazanym. `#ranking?sort=EXACT_SCORES` i `#ranking?sort=OUTCOMES` otwierają pozostałe klasyfikacje.
+
+## Start
+
+Etap wyznacza `homeStage` z opublikowanych rund. Mecz po planowanej godzinie rozpoczęcia liczy się jako trwający jeszcze przed pierwszym wynikiem z API, najdłużej przez 3 godziny.
+
+| Etap | Nagłówek | Kolejność kart |
+| --- | --- | --- |
+| Trwa mecz | Miejsce na żywo i oficjalne, zmiana od ostatniej wizyty, skrót do brakujących typów | Trwające mecze z typem i punktami, ranking na żywo, typy, podsumowanie rundy |
+| Otwarte typy | Miejsce i strata do wyższego | Typy, ranking, podsumowanie rundy |
+| Po rundzie | Miejsce i wynik rundy, pojedynek z najbliższym rywalem | Podsumowanie rundy, ranking, rozkład typów wybranego meczu |
+
+- Typy najbliższej rundy są podzielone według godziny rozpoczęcia. Na początku otwarta jest pierwsza godzina z brakami. Zapis obejmuje kompletne zmiany ze wszystkich godzin. Edytor, szkice i obsługa konfliktów są wspólne z „Moimi typami” (`useRoundPredictions`, `round-picks.ts`).
+- Runda, w której gracz zaczął pisać, pozostaje na Starcie, dopóki ma otwarte mecze. Szkic meczu, który ruszył przed zapisem, ma osobny komunikat.
+- „Od Twojej wizyty” porównuje punkty i gole z ostatnim stanem zapisanym w tej przeglądarce (`last-visit.ts`). Wylogowanie i usunięcie konta kasują ten zapis.
+- Gość sprawdza punktację na trwającym albo ostatnim meczu. Liczy ją `scorePrediction` w przeglądarce. Typy rozlicza backend, a zgodność obu wersji sprawdzają [wspólne przykłady](../../backend/src/test/resources/scoring-examples.csv).
+- Mecze, ranking, podsumowanie i typy graczy odświeżają się razem po zmianie wyników i po powrocie do karty. Po błędzie zostają poprzednie dane z godziną ich pobrania.
+- [Podsumowanie rundy](season-matches-api.md#podsumowanie-rundy) prowadzi do jej rankingu i do meczu z najlepszym typem gracza.
 
 ## Uruchomienie
 
@@ -62,7 +79,7 @@ Start, Moje typy, Typy graczy, Rozgrywki i Ranking otwierają sezon ustawiony w 
 - „Przebieg” w szczegółach rozegranego meczu pokazuje chronologicznie minuty, drużynę i uczestników bramek, kartek, zmian i decyzji VAR. Przełącznik „Statystyki” otwiera porównanie drużyn w tym samym oknie. [Kontrakt przebiegu meczu](season-matches-api.md#przebieg-meczu).
 - „Składy” pokazują obie drużyny i trenerów. Gdy znane są pozycje obu jedenastek, zajmują przeciwne połowy wspólnego boiska. Na telefonie boisko jest pionowe. Pod nim są pełne listy obu składów i rozwijane listy rezerwowych. Oznaczenia przy zawodnikach pokazują dostępne oceny, gole, asysty oraz minuty wejścia i zejścia. Jeśli brakuje danych do rozrysowania ustawienia, pozostają listy. Składy są dostępne także przed meczem po imporcie. [Kontrakt składów meczu](season-matches-api.md#składy-meczu).
 - Pierwsze ładowanie, pusty sezon, brak wyników wyszukiwania i błąd połączenia mają osobne stany. Ponowienie po nieudanym odświeżeniu zachowuje ostatnie dane, sezon i filtry; informacja o błędzie nie sugeruje, że dane są świeże.
-- Start, Rozgrywki, Ranking i Statystyki subskrybują wersję wyników wybranego sezonu przez WebSocket. Zmiana wersji meczów uruchamia odczyt odpowiednich danych przez REST. Na Starcie i w Statystykach obejmuje to publiczne zestawienia gry oraz dane zalogowanego gracza. Zmiana samej wersji tabeli odświeża katalog rozgrywek. Widoki zachowują dotychczasowe dane i filtry przy odświeżaniu. Ukrycie karty lub przejście do innego widoku zamyka połączenie. Po powrocie aktualna wersja z serwera pozwala wykryć pominiętą zmianę. [Kontrakt aktualizacji](season-matches-api.md#aktualizacje-wyników).
+- Start, Rozgrywki, Ranking i Statystyki subskrybują wersję wyników wybranego sezonu przez WebSocket. Zmiana wersji meczów uruchamia odczyt odpowiednich danych przez REST. W Statystykach obejmuje to publiczne zestawienia gry oraz dane zalogowanego gracza. Zmiana samej wersji tabeli odświeża katalog rozgrywek. Widoki zachowują dotychczasowe dane i filtry przy odświeżaniu. Ukrycie karty lub przejście do innego widoku zamyka połączenie. Po powrocie aktualna wersja z serwera pozwala wykryć pominiętą zmianę. [Kontrakt aktualizacji](season-matches-api.md#aktualizacje-wyników).
 - Gdy połączenie jest niedostępne albo sezon nie ma jeszcze zapisanej wersji wyników, aplikacja odczytuje dane w oknie meczowym mniej więcej co minutę. Okno trwa od 15 minut przed rozpoczęciem spotkania do 3 godzin i 5 minut po jego starcie. Ranking korzysta z `refreshKickoffs`, czyli terminów z opublikowanych kolejek wybranego zakresu. Ręczne odświeżanie działa niezależnie od WebSocket.
 - Ranking sezonu pokazuje sumę punktów i wkład ostatniej rozliczanej rundy, np. `60 (+20)`. Podpis wskazuje numer rundy. Brak typu w tej rundzie daje wkład `0`, a ujemna punktacja daje wartość z minusem. Nazwa rundy i wkład pochodzą z pól `latestScoredRound` oraz `latestRoundPoints` odpowiedzi rankingu.
 - Ustawienie „Widok komfortowy” powiększa tekst i odstępy oraz ogranicza ruch. Jest zapisywane tylko lokalnie w przeglądarce. Brak dostępu do localStorage nie blokuje korzystania. Systemowe `prefers-reduced-motion` jest respektowane również w widoku standardowym.

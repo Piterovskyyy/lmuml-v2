@@ -5,7 +5,7 @@ import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { FinishType, MatchState } from "@/features/matches/model/match-status";
 import { matchdayRefreshIntervalMs } from "@/features/matches/model/use-matchday-refresh";
 import type { PublishedRounds } from "@/features/predictions/api/published-rounds";
-import { AppPage } from "@/lib/player-routes";
+import { AppPage, duelHash } from "@/lib/player-routes";
 import type { PlayersPredictions } from "./api/players-predictions";
 import { PlayersPredictionsPage } from "./PlayersPredictionsPage";
 
@@ -371,6 +371,22 @@ it("opens a linked duel round and compares two players using that round's data",
   expect(
     screen.queryByRole("heading", { name: /Gospodarze 10.*Goście 10/ }),
   ).not.toBeInTheDocument();
+});
+
+it("opens a duel with the linked player and forgets the link after another choice", async () => {
+  const rival = { ...predictions.players[1], id: matchId(100), displayName: "Celina" };
+  window.history.replaceState(null, "", `/${duelHash(roundId, rival.id)}`);
+  installFetch(async () =>
+    Response.json({ ...predictions, players: [...predictions.players, rival] }),
+  );
+  render(<PlayersPredictionsPage seasonCode={seasonCode} page={AppPage.PlayerDuel} />);
+
+  const right = await screen.findByRole("combobox", { name: "Drugi gracz" });
+  expect(screen.getByRole("combobox", { name: "Pierwszy gracz" })).toHaveValue(playerId);
+  expect(right).toHaveValue(rival.id);
+  chooseOption(right, "Bartek");
+  expect(right).toHaveValue(predictions.players[1].id);
+  expect(window.location.hash).toBe(`#pojedynek?round=${roundId}`);
 });
 
 it("keeps the compared players when a signed-in player changes the round", async () => {

@@ -4,6 +4,8 @@ The guest home page loads the next round and season summary first. The browser r
 
 ## What changed on first load
 
+These numbers describe the earlier home page with competition charts. The current one, built around the player's place, has not been measured yet.
+
 The comparison used a local production build of the fictional `portfolio-2026` season over HTTPS through Caddy, with the same backend on both sides. The baseline was the working build after the fixture and navigation fixes, before the loading changes. Numbers below are medians of three Lighthouse 13.8.0 runs per profile and build. The mobile profile is emulated. Results on a hosted site and physical phones can differ.
 
 | Metric | Mobile before | Mobile after | Desktop before | Desktop after |

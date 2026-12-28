@@ -12,6 +12,7 @@ import {
   AppPage,
   PLAYER_PAGES,
   readPlayerRouteId,
+  readRankingSort,
   roundHash,
   roundHref,
 } from "@/lib/player-routes";
@@ -71,7 +72,9 @@ function SeasonRanking({ seasonCode, navigation }: RankingPageProps) {
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const playerRow = useRef<HTMLTableRowElement>(null);
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState(RankingSort.Points);
+  const [sort, setSort] = useState(
+    () => rankingSorts.find((option) => option === readRankingSort(hash)) ?? RankingSort.Points,
+  );
   const [attempt, setAttempt] = useState(0);
   const requestKey = `${scope?.roundId ?? ""}:${scope?.throughRoundId ?? ""}:${sort}`;
   const [snapshot, setSnapshot] = useState<{ key: string; state: LoadState }>();
