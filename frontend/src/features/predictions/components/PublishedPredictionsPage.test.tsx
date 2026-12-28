@@ -427,6 +427,11 @@ it("keeps a postponed draft separate from the saved pick until the new kickoff i
   await act(async () => sockets[0].fixtures(serverNow, null, ++revision));
   expect(screen.getByRole("textbox", { name: /Gole: Bayern/ })).toHaveValue("4");
   expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toBeEnabled();
+  expect(screen.getByText("Gotowe do zapisania: 1.")).toBeInTheDocument();
+  expect(screen.getByText("Niezapisane zmiany: 1").closest("p")).toHaveAttribute(
+    "data-repeats-status",
+    "true",
+  );
   match.predictionsLocked = true;
   await act(async () => sockets[0].fixtures(serverNow, null, ++revision));
   expect(screen.queryByRole("textbox", { name: /Gole: Bayern/ })).toBeNull();
@@ -547,7 +552,7 @@ it("shows round preview summaries on editable cards without loading a preview fo
   expect(context.getByText("2 nieobecnych")).toBeInTheDocument();
   expect(context.getByText("1 niepewny występ")).toBeInTheDocument();
   expect(context.queryByText(/^0 /)).not.toBeInTheDocument();
-  const legend = "Ostatnie mecze · Z – zwycięstwo · R – remis · P – porażka";
+  const legend = "Ostatnie mecze: Z – zwycięstwo · R – remis · P – porażka";
   expect(screen.getAllByText(legend)).toHaveLength(1);
 
   fireEvent.click(home);
@@ -629,7 +634,8 @@ it("shows editable days before completed days and includes the date for future p
   const cards = form.getAllByRole("article");
   expect(cards[0]).toHaveAccessibleName(/Bayern/);
   expect(cards.at(-1)).toHaveAccessibleName(/Arsenal/);
-  expect(form.getAllByText(/Możesz zmienić typ do 30 kwietnia/).length).toBeGreaterThan(0);
+  expect(form.getAllByText(/Typuj do 30 kwietnia/).length).toBeGreaterThan(0);
+  expect(form.queryByText(/Możesz zmienić typ/)).not.toBeInTheDocument();
 });
 
 it("moves to the next missing score across match days and focuses its first empty field", async () => {

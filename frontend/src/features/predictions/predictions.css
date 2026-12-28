@@ -110,7 +110,7 @@
 .prediction-date > span {
   margin-left: auto;
   white-space: nowrap;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 .prediction-cards {
   display: grid;
@@ -611,7 +611,6 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .preview-scenarios .ui-button {
-    font-size: 0.6875rem;
     padding-inline: 0.25rem;
   }
   .prediction-list-heading {
@@ -626,10 +625,7 @@
   }
   .prediction-date {
     gap: 0.45rem;
-    font-size: 0.6875rem;
-  }
-  .prediction-date > span {
-    font-size: 0.625rem;
+    font-size: 0.75rem;
   }
   .prediction-card-content {
     padding: 0.875rem 0.875rem 0;

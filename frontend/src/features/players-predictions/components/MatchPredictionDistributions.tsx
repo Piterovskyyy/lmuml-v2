@@ -77,7 +77,9 @@ export function MatchPredictionDistributions({
   const byMatch = countRevealedOutcomes(matches, data);
   return (
     <section className="match-distributions" aria-labelledby={headingId}>
-      <h2 id={headingId}>Rozkład typów</h2>
+      <h2 id={headingId} className="sr-only">
+        Rozkład typów
+      </h2>
       {matches.length === 0 && (
         <p className="match-distribution-card">W tej rundzie nie ma jeszcze meczów.</p>
       )}

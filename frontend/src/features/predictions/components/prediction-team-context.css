@@ -22,7 +22,7 @@
   flex: 0 1 var(--team-form-marker-size);
   min-inline-size: 0.75rem;
   padding-inline: 0.16rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 
 .prediction-availability {
