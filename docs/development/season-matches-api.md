@@ -124,6 +124,8 @@ Pole `entries` obejmuje punkty rozliczone. `liveEntries` zawiera osobny podgląd
 
 `projectedEntries` zwraca przewidywaną klasyfikację, gdy w danym zakresie można policzyć punkty na żywo. Stosuje wybrane sortowanie i reguły remisów rankingu. Każdy wpis obejmuje `position`, `officialPosition`, `displayName`, łączne `points`, składowe `livePoints` i `livePredictions`, a także `exactScores`, `correctOutcomes` oraz `isCurrentPlayer`. Dla gracza bez rozliczonego typu `officialPosition` ma wartość `null`. Gdy podgląd punktów na żywo jest niedostępny, lista jest pusta.
 
+`nextGoals` odpowiada zalogowanemu graczowi, które miejsce miałby w przewidywanej klasyfikacji po jednym kolejnym golu. Każdy wpis dotyczy jednego meczu w regulaminowym czasie gry i ma `matchId`, wynik wyjściowy `homeGoals` i `awayGoals` oraz `home` i `away` z polami `position` i `points`. Gol zmienia punkty wszystkich, którzy typowali ten mecz, więc własne miejsce może się zmienić także bez własnego typu. Lista jest pusta dla gościa, administratora, gracza spoza klasyfikacji i wtedy, gdy nic nie trwa. Mecz bez żadnego typu nie ma wpisu. Start pokazuje odpowiedź tylko wtedy, gdy wynik wyjściowy zgadza się z pokazywanym wynikiem meczu. Uzasadnienie: [ADR 0015](../decisions/0015-trial-goals.md).
+
 ## Typy graczy
 
 `GET /api/v1/player/betting-rounds/{roundId}/players-predictions` jest dostępny dla gości i zalogowanych graczy. Zwraca `roundId`, `serverNow` (ISO 8601 UTC) i `players`. Uczestnik ma `id`, `displayName`, `isCurrentPlayer` oraz `predictions`. Każdy ujawniony typ zawiera `matchId`, `homeGoals`, `awayGoals` i nullable `points`. Nie ma adresów e-mail ani danych uwierzytelnienia. Metadane spotkań pochodzą z publicznego odczytu opublikowanych rund.

@@ -18,7 +18,7 @@ ADR zapisuje istotny wybór, jego powód i konsekwencje. Dokument badawczy lub p
 | [0012](0012-season-result-updates.md) | Aktualizacje wyników w Rozgrywkach i Rankingu przez SSE | Zastąpiony przez ADR 0013 |
 | [0013](0013-season-result-websocket.md) | Aktualizacje wyników przez WebSocket | Przyjęty |
 | [0014](0014-season-catalog-cache.md) | Cache katalogu Rozgrywek w Redisie | Przyjęty |
-| [0015](0015-trial-goals.md) | Miejsce gracza po golu na próbę | Propozycja |
+| [0015](0015-trial-goals.md) | Miejsce gracza po następnym golu liczy serwer | Przyjęty |
 
 ## Wymagające uzgodnienia przed implementacją danego obszaru
 
@@ -26,7 +26,6 @@ ADR zapisuje istotny wybór, jego powód i konsekwencje. Dokument badawczy lub p
 | --- | --- |
 | Rozliczanie meczów przerwanych, odwołanych i rozstrzygniętych administracyjnie ([granice ADR 0007](0007-prediction-score-and-deadline.md#granice)) | Przed pierwszą rundą z takim meczem |
 | Potwierdzanie e-maila przy rejestracji i powiązanie starych kont ([ADR 0011](0011-player-accounts.md)) | Przed udostępnieniem graczom |
-| Gdzie liczyć miejsce po golu na próbę ([ADR 0015](0015-trial-goals.md)) | Przed kartą „Komu kibicować” na Starcie |
 | Hosting, kopie, domena i przełączenie danych | Przed udostępnieniem nowej wersji użytkownikom |
 
 [Zakres pierwszego przepływu](../planning/first-slice.md) i [plan wdrożenia](../operations/deployment-plan.md) oddzielają propozycje od ustaleń.

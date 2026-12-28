@@ -141,6 +141,43 @@ it("shows the live place next to the official one and leads to the missing picks
   ).toHaveFocus();
 });
 
+it("says which goal helps the most and what the other one costs", async () => {
+  const live = [
+    ...standings.slice(0, 3),
+    { ...rankingEntry(4, 1, "Ala", 41), latestRoundPoints: null },
+  ].map((entry) => ({
+    ...entry,
+    officialPosition: entry.position,
+    livePoints: 1,
+    livePredictions: 1,
+  }));
+  const nextGoal = {
+    matchId: matchId(2),
+    homeGoals: 1,
+    awayGoals: 0,
+    home: { position: 3, points: 45 },
+    away: { position: 5, points: 34 },
+  };
+  const server = serveHome({
+    rounds: [liveRound, played],
+    ranking: { projectedEntries: live, nextGoals: [nextGoal] },
+  });
+  renderHome();
+
+  const card = await region("Komu kibicować");
+  expect(card.getByText("Gol drużyny Arsenal da Ci 3. miejsce.")).toBeVisible();
+  expect(card.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "Gol: Arsenal3. miejsce+4 pkt",
+    "Gol: Milan5. miejsce-7 pkt",
+  ]);
+
+  // The ranking answered before the goal that the match already shows.
+  server.state.ranking.nextGoals = [{ ...nextGoal, homeGoals: 0 }];
+  await receiveResults(1);
+  expect(await region("Teraz grają")).toBeTruthy();
+  expect(screen.queryByText(/Gol drużyny/)).toBeNull();
+});
+
 it("treats a match as live from kickoff, before the first result arrives", async () => {
   serveHome({ rounds: [homeRound(4, [homeMatch(2, "Arsenal", "2026-10-21T17:29:00Z")]), played] });
   renderHome();
