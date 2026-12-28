@@ -96,7 +96,7 @@
   grid-template-columns: auto minmax(12rem, 22rem);
   justify-content: space-between;
 }
-.club-filters-wide .venue-picker {
+.club-filters-wide .segmented-control {
   grid-column: auto;
   grid-row: auto;
 }

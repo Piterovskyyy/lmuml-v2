@@ -181,8 +181,11 @@ export function barRanking(
   const lowerFirst = metric === RaceMetric.Position || metric === RaceMetric.Conceded;
   const rows = [...day.rows].sort((a, b) => (a[metric] - b[metric]) * (lowerFirst ? 1 : -1));
   const values = rows.map((row) => row[metric]);
-  const min = Math.min(0, ...values);
-  const max = Math.max(0, ...values);
+  // Places are labelled with points, so their bars show points too.
+  const length = metric === RaceMetric.Position ? RaceMetric.Points : metric;
+  const lengths = rows.map((row) => row[length]);
+  const min = Math.min(0, ...lengths);
+  const max = Math.max(0, ...lengths);
   const scale = 100 / (max - min || 1);
   let rank = 1;
   return rows.flatMap((row, i) => {
@@ -197,11 +200,8 @@ export function barRanking(
         rank,
         value,
         zero: -min * scale,
-        offset: (Math.min(0, value) - min) * scale,
-        width:
-          metric === RaceMetric.Position
-            ? (100 * (rows.length + 1 - value)) / rows.length
-            : Math.abs(value) * scale,
+        offset: (Math.min(0, row[length]) - min) * scale,
+        width: Math.abs(row[length]) * scale,
       },
     ];
   });

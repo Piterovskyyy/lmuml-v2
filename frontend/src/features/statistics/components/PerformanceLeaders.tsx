@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -6,6 +6,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { FieldSelect } from "@/components/ui/field-select";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import type { MatchStatistics } from "@/features/matches/api/match-statistics";
 import { Performance as Stat, performanceLeaders } from "../model/performance-leaders";
@@ -20,37 +21,37 @@ type Props = {
   venue: Venue;
   games: number;
 };
-type Card = { title: string; subtitle: string; options: readonly Stat[] };
-const halves: Card[] = [
-  { title: "Pierwsza połowa", subtitle: "Punkty na mecz", options: [Stat.First] },
-  { title: "Druga połowa", subtitle: "Punkty na mecz po przerwie", options: [Stat.Second] },
-  {
-    title: "Do przerwy",
-    subtitle: "Odsetek spotkań drużyny",
-    options: [Stat.Leading, Stat.Level, Stat.Trailing],
-  },
-];
-const details: Card[] = [
-  { title: "Strzały", subtitle: "Średnio na mecz", options: [Stat.Shots, Stat.OnTarget] },
-  {
-    title: "Skuteczność",
-    subtitle: "Udział w łącznej liczbie strzałów",
-    options: [Stat.Conversion, Stat.Accuracy],
-  },
-  { title: "Posiadanie piłki", subtitle: "Średnio na mecz", options: [Stat.Possession] },
-  { title: "Rzuty rożne", subtitle: "Średnio na mecz", options: [Stat.Corners] },
-  { title: "Faule", subtitle: "Średnio na mecz", options: [Stat.Fouls] },
-  { title: "Obrony bramkarza", subtitle: "Średnio na mecz", options: [Stat.Saves] },
-];
-const labels: Partial<Record<Stat, string>> = {
-  [Stat.Shots]: "Wszystkie",
-  [Stat.OnTarget]: "Celne",
-  [Stat.Conversion]: "Gole",
-  [Stat.Accuracy]: "Celne",
-  [Stat.Leading]: "Prowadzi",
-  [Stat.Level]: "Remis",
-  [Stat.Trailing]: "Przegrywa",
+type Category = { label: string; unit: string };
+const perGame = "Średnio na mecz";
+const shareOfGames = "Odsetek meczów drużyny";
+const shareOfShots = "Odsetek wszystkich strzałów drużyny";
+const halves: Partial<Record<Stat, Category>> = {
+  [Stat.First]: { label: "Punkty w 1. połowie", unit: perGame },
+  [Stat.Second]: { label: "Punkty w 2. połowie", unit: perGame },
+  [Stat.Leading]: { label: "Prowadzenie do przerwy", unit: shareOfGames },
+  [Stat.Level]: { label: "Remis do przerwy", unit: shareOfGames },
+  [Stat.Trailing]: { label: "Przegrywanie do przerwy", unit: shareOfGames },
 };
+const details: Partial<Record<Stat, Category>> = {
+  [Stat.Shots]: { label: "Strzały", unit: perGame },
+  [Stat.OnTarget]: { label: "Celne strzały", unit: perGame },
+  [Stat.Conversion]: { label: "Strzały zakończone golem", unit: shareOfShots },
+  [Stat.Accuracy]: { label: "Celność strzałów", unit: shareOfShots },
+  [Stat.Possession]: { label: "Posiadanie piłki", unit: perGame },
+  [Stat.Corners]: { label: "Rzuty rożne", unit: perGame },
+  [Stat.Fouls]: { label: "Faule", unit: perGame },
+  [Stat.Saves]: { label: "Obrony bramkarza", unit: perGame },
+};
+const categories = [
+  { group: "Połowy meczu", stats: halves },
+  { group: "Statystyki meczowe", stats: details },
+].flatMap(({ group, stats }) =>
+  (Object.entries(stats) as [Stat, Category][]).map(([value, category]) => ({
+    value,
+    group,
+    ...category,
+  })),
+);
 
 function formatValue(value: number, metric: Stat) {
   if (metric === Stat.Possession) return percent.format(value / 100);
@@ -86,64 +87,64 @@ function LeaderList({
     </ol>
   );
 }
-function LeadersCard({
-  clubs,
-  snapshots = empty,
-  card,
-}: {
-  clubs: TeamRecord[];
-  snapshots?: Props["snapshots"];
-  card: Card;
-}) {
-  const [metric, setMetric] = useState(card.options[0]);
-  const rows = performanceLeaders(clubs, snapshots, metric);
-  if (!rows.length && card.options.length === 1) return null;
-  const max = rows[0]?.value || 1;
+
+export function PerformanceLeaders({ clubs, snapshots = empty, stage, venue, games }: Props) {
+  const [chosen, setChosen] = useState<Stat>();
+  const rankings = useMemo(
+    () =>
+      categories
+        .map((category) => ({
+          ...category,
+          rows: performanceLeaders(clubs, snapshots, category.value),
+        }))
+        .filter(({ rows }) => rows.length > 0),
+    [clubs, snapshots],
+  );
+  const ranking = rankings.find(({ value }) => value === chosen) ?? rankings[0];
+  if (!ranking) return null;
+  const { value: metric, label, unit, rows } = ranking;
+  const covered = new Set(
+    clubs.flatMap((record) =>
+      record.games.filter((g) => snapshots.has(g.match.id)).map((g) => g.match.id),
+    ),
+  ).size;
+  const max = rows[0].value || 1;
   const coverage =
     rows.length === clubs.length ? String(rows.length) : rows.length + " z " + clubs.length;
   return (
-    <section className="top-clubs" aria-label={card.title}>
-      <h3>{card.title}</h3>
-      <p>{card.subtitle}</p>
-      {card.options.length > 1 && (
-        <div className="leader-options" role="group" aria-label={card.title}>
-          {card.options.map((option) => (
-            <button
-              type="button"
-              key={option}
-              aria-pressed={metric === option}
-              onClick={() => setMetric(option)}
-            >
-              {labels[option]}
-            </button>
-          ))}
-        </div>
-      )}
-      {!rows.length ? (
-        <p>Brak danych.</p>
-      ) : (
-        <LeaderList rows={rows.slice(0, previewSize)} metric={metric} max={max} />
-      )}
+    <section
+      className="ranking-panel statistics-panel performance-leaders"
+      aria-label="Liderzy statystyk"
+    >
+      <div className="club-heading">
+        <h2>Liderzy statystyk</h2>
+        <FieldSelect
+          label="Statystyka liderów"
+          value={metric}
+          options={rankings}
+          onChange={setChosen}
+        />
+      </div>
+      <p>
+        {scopeLabel(stage, venue)}. {unit}. M oznacza liczbę uwzględnionych meczów drużyny.
+      </p>
+      <LeaderList rows={rows.slice(0, previewSize)} metric={metric} max={max} />
       {rows.length > previewSize ? (
         <Dialog>
           <DialogTrigger asChild>
             <button
               type="button"
               className="leaders-more"
-              aria-label={card.title + " · Pokaż ranking (" + coverage + ")"}
+              aria-label={label + " · Pokaż ranking (" + coverage + ")"}
             >
               Pokaż ranking ({coverage})
             </button>
           </DialogTrigger>
           <DialogContent className="leaders-dialog">
             <div>
-              <DialogTitle>
-                {card.title}
-                {labels[metric] && " · " + labels[metric]}
-              </DialogTitle>
+              <DialogTitle>{label}</DialogTitle>
               <DialogDescription>
-                {card.subtitle}. Drużyny z danymi: {rows.length} z {clubs.length}. M oznacza liczbę
-                meczów.
+                {unit}. Drużyny z danymi: {rows.length} z {clubs.length}. M oznacza liczbę meczów.
               </DialogDescription>
             </div>
             <div className="leaders-scroll" tabIndex={0} role="region" aria-label="Ranking drużyn">
@@ -151,59 +152,22 @@ function LeadersCard({
             </div>
           </DialogContent>
         </Dialog>
-      ) : rows.length > 0 && rows.length < clubs.length ? (
-        <p className="leaders-coverage">Drużyny z danymi: {coverage}</p>
+      ) : rows.length < clubs.length ? (
+        <p>Drużyny z danymi: {coverage}</p>
       ) : null}
-    </section>
-  );
-}
-
-export function PerformanceLeaders({ clubs, snapshots, stage, venue, games }: Props) {
-  const covered = new Set(
-    clubs.flatMap((record) =>
-      record.games.filter((g) => snapshots?.has(g.match.id)).map((g) => g.match.id),
-    ),
-  ).size;
-  const hasHalves = clubs.some(({ games }) => games.some((game) => game.beforeBreak !== null));
-  if (!covered && !hasHalves) return null;
-  return (
-    <section
-      className="ranking-panel statistics-panel performance-leaders"
-      aria-label="Liderzy statystyk"
-    >
-      <h2>Liderzy statystyk</h2>
-      <p>{scopeLabel(stage, venue)}. M oznacza liczbę uwzględnionych meczów drużyny.</p>
-      {hasHalves && (
-        <>
-          <h3>Statystyki połów</h3>
-          <p>Każdą połowę liczymy od 0 : 0. Wygrana daje 3 punkty, remis 1.</p>
-          <div className="leader-grid">
-            {halves.map((card) => (
-              <LeadersCard key={card.title} clubs={clubs} card={card} />
-            ))}
-          </div>
-        </>
-      )}
-      {snapshots && (
-        <>
-          <h3>Statystyki meczowe</h3>
-          <p>
+      <p className="leaders-note">
+        {metric in halves ? (
+          "Każdą połowę liczymy od 0 : 0. Wygrana daje 3 punkty, remis 1."
+        ) : (
+          <>
             Dane dla{" "}
             <strong>
               {covered} z {games}
             </strong>{" "}
-            spotkań. W każdej kategorii pokazujemy tylko drużyny z dostępnymi danymi. Pomijamy mecze
-            z dogrywką.
-          </p>
-          {covered > 0 && (
-            <div className="leader-grid">
-              {details.map((card) => (
-                <LeadersCard key={card.title} clubs={clubs} snapshots={snapshots} card={card} />
-              ))}
-            </div>
-          )}
-        </>
-      )}
+            spotkań. Pomijamy mecze z dogrywką.
+          </>
+        )}
+      </p>
     </section>
   );
 }

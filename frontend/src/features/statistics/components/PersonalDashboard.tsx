@@ -10,6 +10,7 @@ import { choiceBreakdown, percent } from "../model/prediction-insights";
 import { crowdChoices, radarLabels, radarValues, streaks } from "../model/personal-dashboard";
 import { PersonalChart } from "./PersonalCharts";
 import { ClubPredictions, PickList, ScoreMap, type PickProps } from "./PersonalPicks";
+import { SegmentedControl } from "./SegmentedControl";
 import "./personal-dashboard.css";
 
 enum View {
@@ -24,6 +25,7 @@ const labels: Record<View, string> = {
   [View.Clubs]: "Drużyny",
   [View.Map]: "Mapa typów",
 };
+const views = Object.values(View).map((value) => ({ value, label: labels[value] }));
 type Props = {
   personal: PlayerStatistics;
   history: PredictionHistory;
@@ -227,13 +229,7 @@ export function PersonalDashboard({ personal, game, history, matches, reduceMoti
   const byId = useMemo(() => new Map(matches?.map((match) => [match.id, match])), [matches]);
   return (
     <section className="personal-dashboard">
-      <div className="prediction-mode" role="group" aria-label="Moje analizy">
-        {Object.values(View).map((key) => (
-          <button type="button" key={key} aria-pressed={view === key} onClick={() => setView(key)}>
-            {labels[key]}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl label="Moje analizy" options={views} value={view} onChange={setView} />
       {view === View.Form && <Form history={history} reduceMotion={reduceMotion} />}
       {view === View.Profile && (
         <div className="personal-columns">

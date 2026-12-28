@@ -11,6 +11,7 @@ import {
   margins,
   percent,
 } from "../model/prediction-insights";
+import { SegmentedControl } from "./SegmentedControl";
 
 export function HitRing({ counts }: { counts: PredictionCounts }) {
   const { settledPredictions: total, correctOutcomes, exactScores } = counts;
@@ -56,21 +57,28 @@ export function HitRing({ counts }: { counts: PredictionCounts }) {
   );
 }
 
+enum ChoiceView {
+  Accuracy = "accuracy",
+  Matrix = "matrix",
+}
+const choiceViews = [
+  { value: ChoiceView.Accuracy, label: "Skuteczność" },
+  { value: ChoiceView.Matrix, label: "Typ a wynik" },
+];
+
 export function ChoiceGrid({ analysis }: { analysis: PredictionAnalysis }) {
-  const [matrix, setMatrix] = useState(false);
+  const [view, setView] = useState(ChoiceView.Accuracy);
   const choices = choiceBreakdown(analysis);
   return (
     <section className="prediction-tile">
       <h4>Typy 1/X/2</h4>
-      <div className="prediction-mode" role="group" aria-label="Analiza typów 1/X/2">
-        <button type="button" aria-pressed={!matrix} onClick={() => setMatrix(false)}>
-          Skuteczność
-        </button>
-        <button type="button" aria-pressed={matrix} onClick={() => setMatrix(true)}>
-          Typ a wynik
-        </button>
-      </div>
-      {matrix ? (
+      <SegmentedControl
+        label="Analiza typów 1/X/2"
+        options={choiceViews}
+        value={view}
+        onChange={setView}
+      />
+      {view === ChoiceView.Matrix ? (
         <>
           <table className="prediction-matrix" aria-label="Typowane i rzeczywiste rozstrzygnięcia">
             <thead>

@@ -6,6 +6,16 @@ import type { FootballMatch } from "@/features/matches/api/season-matches";
 import type { SettledPick } from "../api/prediction-statistics";
 import { clubRecords, rankClubs, scoreMap, goalBuckets } from "../model/personal-dashboard";
 import { percent } from "../model/prediction-insights";
+import { SegmentedControl } from "./SegmentedControl";
+
+enum ClubOrder {
+  Easiest = "easiest",
+  Hardest = "hardest",
+}
+const clubOrders = [
+  { value: ClubOrder.Easiest, label: "Najłatwiejsze" },
+  { value: ClubOrder.Hardest, label: "Najtrudniejsze" },
+];
 
 export type PickProps = {
   picks: readonly SettledPick[];
@@ -50,11 +60,11 @@ export function PickList({ picks, matches }: PickProps) {
 }
 
 export function ClubPredictions({ picks, matches }: PickProps) {
-  const [hardest, setHardest] = useState(false);
+  const [order, setOrder] = useState(ClubOrder.Easiest);
   const [search, setSearch] = useState("");
   const clubs = useMemo(() => clubRecords(picks, matches), [picks, matches]);
   const term = normalizedSearch(search.trim());
-  const ranking = rankClubs(clubs, hardest).filter((row) =>
+  const ranking = rankClubs(clubs, order === ClubOrder.Hardest).filter((row) =>
     normalizedSearch(row.team.name).includes(term),
   );
   return (
@@ -65,14 +75,12 @@ export function ClubPredictions({ picks, matches }: PickProps) {
         klub, aby zobaczyć swoje typy.
       </p>
       <div className="personal-filters">
-        <div className="prediction-mode" role="group" aria-label="Kolejność drużyn">
-          <button type="button" aria-pressed={!hardest} onClick={() => setHardest(false)}>
-            Najłatwiejsze
-          </button>
-          <button type="button" aria-pressed={hardest} onClick={() => setHardest(true)}>
-            Najtrudniejsze
-          </button>
-        </div>
+        <SegmentedControl
+          label="Kolejność drużyn"
+          options={clubOrders}
+          value={order}
+          onChange={setOrder}
+        />
         <Input
           type="search"
           value={search}
