@@ -28,11 +28,13 @@ import {
   venues,
 } from "../model/team-statistics-copy";
 import { FixtureSummary } from "./FixtureSummary";
+import { SegmentedControl } from "./SegmentedControl";
 import { TeamComparison } from "./TeamComparison";
 import "./team-rankings.css";
 
 const previewCount = 8;
 const metricOptions = Object.values(TeamMetric).map((value) => ({ value, label: metrics[value] }));
+const venueOptions = Object.values(Venue).map((value) => ({ value, label: venues[value] }));
 
 export function TeamRankings({
   data,
@@ -133,18 +135,12 @@ export function TeamRankings({
               onChange={sortBy}
             />
           )}
-          <div role="group" aria-label="Miejsce meczu" className="venue-picker">
-            {Object.values(Venue).map((value) => (
-              <button
-                type="button"
-                key={value}
-                aria-pressed={venue === value}
-                onClick={() => setVenue(value)}
-              >
-                {venues[value]}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            label="Miejsce meczu"
+            options={venueOptions}
+            value={venue}
+            onChange={setVenue}
+          />
           <div className="club-search">
             <Search aria-hidden="true" size={18} />
             <Input

@@ -8,6 +8,7 @@ import {
 import { ChevronDown } from "lucide-react";
 import { type TeamGame } from "../model/team-statistics";
 import { decimal, percent } from "../model/team-statistics-copy";
+import { SegmentedControl } from "./SegmentedControl";
 
 function Frequency({ label, count, total }: { label: string; count: number; total: number }) {
   return (
@@ -23,6 +24,7 @@ function Frequency({ label, count, total }: { label: string; count: number; tota
 }
 
 const outcomes = Object.values(Outcome);
+const periods = Object.values(Period).map((value) => ({ value, label: value }));
 function OutcomeName({ label }: { label: Outcome }) {
   return label === Outcome.Home ? (
     <>
@@ -96,18 +98,7 @@ function GoalBreakdown({ fixtures }: { fixtures: TeamGame[] }) {
   const { played, homeGoals, awayGoals, common, over, margins } = stats;
   return (
     <>
-      <div className="venue-picker" role="group" aria-label="Część meczu">
-        {Object.values(Period).map((value) => (
-          <button
-            type="button"
-            key={value}
-            aria-pressed={period === value}
-            onClick={() => setPeriod(value)}
-          >
-            {value}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl label="Część meczu" options={periods} value={period} onChange={setPeriod} />
       {played === 0 ? (
         <p>Brak wyników do przerwy.</p>
       ) : (

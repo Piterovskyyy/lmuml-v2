@@ -17,9 +17,34 @@ import {
 } from "../model/league-race";
 import { teamSearchLabel } from "../model/team-statistics-copy";
 import { LeagueRaceChart, raceColor } from "./LeagueRaceChart";
+import { SegmentedControl } from "./SegmentedControl";
 import "./league-race.css";
 
 const metrics = Object.values(RaceMetric).map((value) => ({ value, label: raceLabels[value] }));
+enum ChartKind {
+  Lines = "lines",
+  Bars = "bars",
+}
+const chartKinds = [
+  {
+    value: ChartKind.Lines,
+    label: (
+      <>
+        <ChartLine aria-hidden="true" />
+        Linie
+      </>
+    ),
+  },
+  {
+    value: ChartKind.Bars,
+    label: (
+      <>
+        <ChartBar aria-hidden="true" />
+        Słupki
+      </>
+    ),
+  },
+];
 type Props = { active: boolean; steps: RaceStep[]; partial: boolean; reduceMotion: boolean };
 function Movement({ change }: { change: number | null }) {
   if (change === null) return <span>—</span>;
@@ -208,16 +233,12 @@ export function LeagueRace({ active, steps, partial, reduceMotion }: Props) {
   return (
     <div className="league-race">
       <div className="race-tools">
-        <div className="progress-view" role="group" aria-label="Rodzaj wykresu">
-          <button type="button" aria-pressed={!bars} onClick={() => setBars(false)}>
-            <ChartLine aria-hidden="true" />
-            Linie
-          </button>
-          <button type="button" aria-pressed={bars} onClick={() => setBars(true)}>
-            <ChartBar aria-hidden="true" />
-            Słupki
-          </button>
-        </div>
+        <SegmentedControl
+          label="Rodzaj wykresu"
+          options={chartKinds}
+          value={bars ? ChartKind.Bars : ChartKind.Lines}
+          onChange={(kind) => setBars(kind === ChartKind.Bars)}
+        />
         <div className="race-metric">
           <FieldSelect
             label="Miara na wykresie"

@@ -173,6 +173,11 @@ it("ranks bars by the correct direction, shares tied ranks and retains league ra
     expect(bars[18].rank).toEqual(19);
     expect(bars.every((bar) => bar.width >= 0 && bar.width + bar.offset <= 100.0001)).toBe(true);
   }
+  // Places are labelled with points, so teams with equal points get equal bars.
+  const places = barRanking(day, RaceMetric.Position, [], false);
+  expect(places.map(({ width }) => width)).toEqual(
+    barRanking(day, RaceMetric.Points, [], false).map(({ width }) => width),
+  );
   const isolated = barRanking(day, RaceMetric.Difference, [team(18).id], true);
   expect(isolated).toMatchObject([{ rank: 19, zero: 50, offset: 0, width: 50, value: -1 }]);
 });

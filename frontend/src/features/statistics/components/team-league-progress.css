@@ -32,12 +32,6 @@
   line-height: 1.45;
 }
 
-.team-progress-modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
 .team-progress-figure {
   margin-top: 1.1rem;
 }
@@ -171,11 +165,5 @@
 @media (max-width: 560px) {
   .team-progress-picker {
     flex-basis: 100%;
-  }
-}
-
-@media (max-width: 380px) {
-  .team-progress-modes > button {
-    flex: 1 1 auto;
   }
 }

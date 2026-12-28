@@ -4,8 +4,17 @@ import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
 import type { GameStatistics, PlayerStatistics } from "../api/prediction-statistics";
 import { ChoiceGrid, HitRing, ScoreDistance } from "./PredictionBreakdown";
 import { PredictionTrend } from "./PredictionTrend";
+import { SegmentedControl } from "./SegmentedControl";
 import "./game-statistics-detail.css";
 
+enum Scope {
+  Everyone = "everyone",
+  Mine = "mine",
+}
+const scopes = [
+  { value: Scope.Everyone, label: "Wszyscy" },
+  { value: Scope.Mine, label: "Moje typy" },
+];
 type Props = { data: GameStatistics; personal?: PlayerStatistics; reduceMotion: boolean };
 
 function LeadingPlayers({
@@ -51,14 +60,12 @@ export function GameStatisticsDetail({ data, personal, reduceMotion }: Props) {
       <div className="prediction-heading">
         <h3>Analiza typów</h3>
         {player && (
-          <div className="prediction-mode" role="group" aria-label="Zakres analizy">
-            <button type="button" aria-pressed={!selected} onClick={() => setMine(false)}>
-              Wszyscy
-            </button>
-            <button type="button" aria-pressed={!!selected} onClick={() => setMine(true)}>
-              Moje typy
-            </button>
-          </div>
+          <SegmentedControl
+            label="Zakres analizy"
+            options={scopes}
+            value={selected ? Scope.Mine : Scope.Everyone}
+            onChange={(scope) => setMine(scope === Scope.Mine)}
+          />
         )}
       </div>
       <div className="prediction-insight-grid">

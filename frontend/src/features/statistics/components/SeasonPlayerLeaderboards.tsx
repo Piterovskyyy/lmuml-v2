@@ -4,6 +4,7 @@ import { PlayerPhoto } from "@/components/football/PlayerPhoto";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
 import { PlayerLeaderboardCategory, type PlayerLeaderboards } from "../api/player-leaderboards";
+import "./segmented-control.css";
 import "./season-player-leaderboards.css";
 
 type Leaderboard = PlayerLeaderboards["categories"][number];
@@ -147,7 +148,7 @@ export function SeasonPlayerLeaderboards({ data }: { data: PlayerLeaderboards })
           <span>{copy.sample}</span>
         </div>
       )}
-      <Tabs.List className="season-leaderboard-tabs" aria-label={copy.tabs}>
+      <Tabs.List className="segmented-control" aria-label={copy.tabs}>
         {categories.map((option) => (
           <Tabs.Trigger key={option} value={option}>
             {categoryLabels[option].tab}

@@ -11,39 +11,6 @@
   color: var(--primary);
 }
 
-.season-leaderboard-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.3rem;
-  max-width: 39rem;
-  padding: 0.3rem;
-  border: 1px solid var(--border);
-  border-radius: 0.85rem;
-  background: var(--surface-tint);
-}
-
-.season-leaderboard-tabs button {
-  min-height: max(44px, 2.75rem);
-  padding: 0.4rem 0.3rem;
-  border: 1px solid transparent;
-  border-radius: 0.6rem;
-  color: var(--muted-foreground);
-  font-weight: 650;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.season-leaderboard-tabs button:is(:hover, [data-state="active"]) {
-  color: var(--foreground);
-  background: var(--surface-tint);
-}
-
-.season-leaderboard-tabs button[data-state="active"] {
-  border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
-  color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
 .season-leaderboard-content {
   margin-top: 0.9rem;
 }
@@ -114,10 +81,6 @@
 }
 
 @media (max-width: 36rem) {
-  .season-leaderboard-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .ranking-table.season-leaderboard-table tr > :first-child {
     width: 2rem;
     padding-inline: 0.2rem;

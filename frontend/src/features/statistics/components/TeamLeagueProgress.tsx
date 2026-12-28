@@ -22,6 +22,7 @@ import {
   type ClubProgress,
 } from "../model/league-progress";
 import { statisticsLabels } from "../model/statistics-labels";
+import { SegmentedControl } from "./SegmentedControl";
 import "./team-league-progress.css";
 
 type PlacementPoint = { key: string; axisLabel: string; position: number; shared?: boolean };
@@ -38,6 +39,7 @@ const views: Record<ProgressView, string> = {
   [ProgressView.Records]: "Rekordy",
   [ProgressView.Club]: "Jedna drużyna",
 };
+const viewOptions = Object.values(ProgressView).map((value) => ({ value, label: views[value] }));
 
 enum ChartMode {
   Points = "points",
@@ -51,10 +53,10 @@ function isPlacementMode(mode: ChartMode): boolean {
 }
 
 const chartModes = [
-  { id: ChartMode.Points, label: statisticsLabels.points },
-  { id: ChartMode.Goals, label: statisticsLabels.goals },
-  { id: ChartMode.Placement, label: statisticsLabels.placement },
-  { id: ChartMode.OfficialPlacement, label: statisticsLabels.officialPlacement },
+  { value: ChartMode.Points, label: statisticsLabels.points },
+  { value: ChartMode.Goals, label: statisticsLabels.goals },
+  { value: ChartMode.Placement, label: statisticsLabels.placement },
+  { value: ChartMode.OfficialPlacement, label: statisticsLabels.officialPlacement },
 ] as const;
 
 const observationDay = new Intl.DateTimeFormat("pl-PL", {
@@ -374,18 +376,12 @@ export function TeamLeagueProgress({
       <div className="team-progress-header">
         <h2 id={`${id}-title`}>Przebieg fazy ligowej</h2>
         {placementHistory.length > 0 && (
-          <div className="progress-view" role="group" aria-label="Widok kolejek">
-            {Object.values(ProgressView).map((key) => (
-              <button
-                type="button"
-                key={key}
-                aria-pressed={active === key}
-                onClick={() => setView(key)}
-              >
-                {views[key]}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            label="Widok kolejek"
+            options={viewOptions}
+            value={active}
+            onChange={setView}
+          />
         )}
       </div>
       {steps.length > 0 && (
@@ -418,19 +414,12 @@ export function TeamLeagueProgress({
             </p>
           ) : (
             <>
-              <div className="team-progress-modes" role="group" aria-label="Dane na wykresie">
-                {chartModes.map(({ id, label }) => (
-                  <Button
-                    key={id}
-                    type="button"
-                    variant={mode === id ? "default" : "outline"}
-                    aria-pressed={mode === id}
-                    onClick={() => setMode(id)}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
+              <SegmentedControl
+                label="Dane na wykresie"
+                options={chartModes}
+                value={mode}
+                onChange={setMode}
+              />
               {official && history?.failed && (
                 <div className="statistics-message statistics-message-action">
                   <p role="status">Nie udało się odświeżyć oficjalnej historii tabeli.</p>

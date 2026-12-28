@@ -5,16 +5,6 @@
   gap: 1rem;
   font-variant-numeric: tabular-nums;
 }
-.personal-dashboard > .prediction-mode {
-  justify-self: start;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  width: min(100%, 32rem);
-}
-.personal-dashboard > .prediction-mode button {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 .personal-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -179,17 +169,11 @@
   .personal-columns {
     grid-template-columns: minmax(0, 1fr);
   }
-  .personal-dashboard > .prediction-mode {
-    width: 100%;
-  }
   .personal-filters input {
     width: 100%;
   }
 }
 @media (max-width: 40rem) {
-  .personal-dashboard > .prediction-mode {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .personal-match-list li > div {
     flex-basis: 100%;
   }

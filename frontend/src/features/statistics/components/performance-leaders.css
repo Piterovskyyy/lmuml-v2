@@ -1,53 +1,11 @@
-.performance-leaders > h3 {
-  margin-top: 1.55rem;
-  font-size: 1.16rem;
-  font-weight: 700;
-}
 .performance-leaders p {
   font-size: 0.92rem;
   color: var(--muted-foreground);
 }
-.leader-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
-  align-items: start;
-  gap: 1.5rem 2.25rem;
-  margin-top: 1rem;
-}
-.top-clubs {
-  border-top: 1px solid var(--border);
-  padding-top: 0.9rem;
-  min-width: 0;
-}
-.top-clubs h3 {
-  font-size: 1.05rem;
-  font-weight: 700;
-  margin-bottom: 0.15rem;
-}
-.leader-options {
-  display: flex;
-  gap: 0.22rem;
-  background: var(--surface-locked);
-  border-radius: 0.7rem;
-  padding: 0.2rem;
-  margin-top: 0.7rem;
-}
-.leader-options button,
 .leaders-more {
   min-height: 2.75rem;
   font-size: 0.88rem;
   font-weight: 600;
-}
-.leader-options button {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  border-radius: 0.5rem;
-  color: var(--muted-foreground);
-}
-.leader-options button[aria-pressed="true"] {
-  color: var(--primary);
-  background: var(--accent);
 }
 .leaders-more {
   color: var(--primary);
@@ -59,13 +17,10 @@
 }
 .leader-list {
   min-width: 0;
-}
-.top-clubs .leader-list {
   margin-top: 0.7rem;
 }
-.leaders-coverage {
-  padding-top: 0.7rem;
-  text-align: center;
+.leaders-note {
+  margin-top: 0.7rem;
 }
 .leaders-dialog[data-slot="dialog-content"] {
   width: min(32rem, calc(100% - 1.25rem));
@@ -109,7 +64,7 @@
 .leader-list small {
   color: var(--muted-foreground);
 }
-.top-clubs small {
+.leader-list small {
   white-space: nowrap;
   font-size: 0.78rem;
 }
@@ -120,12 +75,6 @@
   .leader-list li {
     gap: 0.3rem;
     font-size: 0.86rem;
-  }
-  .leader-options {
-    flex-wrap: wrap;
-  }
-  .leader-options button {
-    min-width: 4.7rem;
   }
 }
 
