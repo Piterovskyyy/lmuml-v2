@@ -145,7 +145,7 @@ function Coverage({ data, action }: { data: FootballMonitor; action: ReactNode }
         <p>
           {day.format(new Date(forecast.day))} · liczba spotkań {forecast.fixtures} · około{" "}
           <b>{forecast.liveRequests} zapytań</b> o wyniki na żywo. Szacunek dla Pro zakłada 120
-          minut na mecz i wspólne pobieranie do 20 spotkań co minutę.
+          minut na mecz i wspólne pobieranie do 20 spotkań co pół minuty.
         </p>
       ) : (
         <p>Brak kolejnych spotkań z ustalonym terminem.</p>

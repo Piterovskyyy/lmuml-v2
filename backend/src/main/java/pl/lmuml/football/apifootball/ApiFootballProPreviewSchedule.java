@@ -19,6 +19,7 @@ final class ApiFootballProPreviewSchedule {
     private static final Duration FORECAST_WINDOW = Duration.ofDays(1);
     private static final Duration RETRY_DELAY = Duration.ofHours(2);
     private static final Duration TEAM_RECENT_MATCHES_FRESHNESS = Duration.ofDays(1);
+    private static final Duration TEAM_LEAGUE_POSITION_FRESHNESS = Duration.ofDays(1);
     private static final String UPCOMING = """
             WITH upcoming AS (
                 SELECT m.id, m.api_football_id AS fixture, m.kickoff_at, m.home_team_id, m.away_team_id,
@@ -66,6 +67,7 @@ final class ApiFootballProPreviewSchedule {
             if (!fixtures.isEmpty()) return Optional.of(new Injuries(fixtures));
         }
         return recentTeamMatches(season.id(), now)
+                .or(() -> teamLeaguePosition(season.id(), now))
                 .or(() -> headToHead(season.id(), now))
                 .or(() -> teamForm(season.id(), now));
     }
@@ -151,6 +153,12 @@ final class ApiFootballProPreviewSchedule {
                 .<Work>query((row, index) -> new RecentTeamMatches(row.getLong(1))).optional();
     }
 
+    private Optional<Work> teamLeaguePosition(UUID season, Instant now) {
+        return upcoming(UPCOMING_CLUB.formatted("match_preview_team_league_positions"),
+                season, now, PREVIEW_WINDOW, TEAM_LEAGUE_POSITION_FRESHNESS, RequestKind.TEAM_LEAGUE_POSITIONS)
+                .<Work>query((row, index) -> new TeamLeaguePosition(row.getLong(1))).optional();
+    }
+
     private JdbcClient.StatementSpec upcoming(String sql, UUID season, Instant now, Duration horizon,
             Duration freshness, RequestKind kind) {
         var at = now.atOffset(ZoneOffset.UTC);
@@ -172,10 +180,14 @@ final class ApiFootballProPreviewSchedule {
     }
 
     private static Duration retryDelay(RequestKind kind) {
-        return kind == RequestKind.TEAM_RECENT_MATCHES ? TEAM_RECENT_MATCHES_FRESHNESS : RETRY_DELAY;
+        return switch (kind) {
+            case TEAM_RECENT_MATCHES -> TEAM_RECENT_MATCHES_FRESHNESS;
+            case TEAM_LEAGUE_POSITIONS -> TEAM_LEAGUE_POSITION_FRESHNESS;
+            default -> RETRY_DELAY;
+        };
     }
 
-    sealed interface Work permits HeadToHead, TeamForm, Injuries, RecentTeamMatches, ModelForecast {
+    sealed interface Work permits HeadToHead, TeamForm, Injuries, RecentTeamMatches, TeamLeaguePosition, ModelForecast {
         RequestKind kind();
         List<String> subjects();
     }
@@ -197,6 +209,11 @@ final class ApiFootballProPreviewSchedule {
 
     record RecentTeamMatches(long team) implements Work {
         @Override public RequestKind kind() { return RequestKind.TEAM_RECENT_MATCHES; }
+        @Override public List<String> subjects() { return List.of(Long.toString(team)); }
+    }
+
+    record TeamLeaguePosition(long team) implements Work {
+        @Override public RequestKind kind() { return RequestKind.TEAM_LEAGUE_POSITIONS; }
         @Override public List<String> subjects() { return List.of(Long.toString(team)); }
     }
 

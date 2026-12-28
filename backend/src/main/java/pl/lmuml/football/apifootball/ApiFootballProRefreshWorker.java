@@ -20,6 +20,7 @@ import pl.lmuml.football.apifootball.ApiFootballProPreviewSchedule.Injuries;
 import pl.lmuml.football.apifootball.ApiFootballProPreviewSchedule.ModelForecast;
 import pl.lmuml.football.apifootball.ApiFootballProPreviewSchedule.RecentTeamMatches;
 import pl.lmuml.football.apifootball.ApiFootballProPreviewSchedule.TeamForm;
+import pl.lmuml.football.apifootball.ApiFootballProPreviewSchedule.TeamLeaguePosition;
 import pl.lmuml.football.apifootball.ApiFootballProPreviewSchedule.Work;
 import pl.lmuml.football.apifootball.ApiFootballProRefreshStore.Club;
 import pl.lmuml.football.apifootball.ApiFootballProRefreshStore.FixtureReference;
@@ -169,6 +170,7 @@ final class ApiFootballProRefreshWorker {
                 case HeadToHead pair -> client.fetchHeadToHead(pair.first(), pair.second());
                 case TeamForm form -> client.fetchTeamStatistics(season.leagueId(), season.year(), form.team());
                 case RecentTeamMatches recent -> client.fetchRecentTeamMatches(recent.team());
+                case TeamLeaguePosition club -> client.fetchTeamStandings(club.team(), season.year());
                 case ModelForecast forecast -> client.fetchFixtureForecast(forecast.fixture());
                 case Injuries injuries -> injuries.fixtures().size() == 1
                         ? client.fetchFixtureInjuries(injuries.fixtures().getFirst())
@@ -180,6 +182,8 @@ final class ApiFootballProRefreshWorker {
                         season.id(), season.leagueId(), season.year(), form.team(), capturedAt, payload);
                 case RecentTeamMatches recent -> previews.importRecentTeamMatches(
                         season.id(), recent.team(), capturedAt, payload);
+                case TeamLeaguePosition club -> previews.importLeaguePosition(
+                        season.id(), season.year(), club.team(), capturedAt, payload);
                 case Injuries injuries -> previews.importInjuries(injuries.fixtures(), capturedAt, payload);
                 case ModelForecast forecast -> previews.importForecast(season.id(), forecast, Instant.now(), payload);
             }

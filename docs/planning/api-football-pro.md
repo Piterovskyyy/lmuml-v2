@@ -32,13 +32,14 @@ The worker checks the subscription through `/status`. The configured minimum is 
 | --- | --- |
 | `/leagues` and `/fixtures` | Refresh the active season's catalog and coverage daily. Fixture results support the schedule, league phase, and knockout bracket. |
 | `/fixtures/rounds?dates=true` | Import official stage dates for the admin round builder once per UTC day. LMuML numbers rounds and selects their matches from its own catalog. |
-| `/fixtures?id=…` and `/fixtures?ids=…` | Refresh up to 20 known fixtures per request, including scores, status, and supported details. The worker checks from 40 minutes before kickoff and up to once a minute during play. A later refresh reflects post-match reports. |
+| `/fixtures?id=…` and `/fixtures?ids=…` | Refresh up to 20 known fixtures per request, including scores, status, and supported details. The worker checks every five minutes during the hour before kickoff, so that lineups arrive while picks are open, and about every 30 seconds during play. A later refresh reflects post-match reports. |
 | `/fixtures/events`, `/fixtures/lineups`, `/fixtures/players` | Load the timeline, starting elevens, benches, ratings, and individual match statistics. These dedicated paths can refresh one section. |
 | `/fixtures/statistics` | Show team totals and, where covered from the 2024 season, each half. The worker requests `half=true` 135 minutes to 48 hours after kickoff once match totals exist, with up to three attempts at least two hours apart. |
 | `/standings` | Refresh the supported single-table standings and retain a history of official positions after a league-phase matchday settles. |
 | `/players/topscorers`, `/players/topassists`, `/players/topyellowcards`, `/players/topredcards` | Refresh the supported player leaderboards after a matchday. Empty responses and responses that conflict with the catalog leave the last accepted data in place. |
 | `/fixtures/headtohead` and `/teams/statistics` | Show past meetings and season form for matches within seven days. The snapshots are refreshed after 48 hours for the pair and 24 hours for team form. |
 | `/fixtures` with team and final-status filters | Show up to five recent results across competitions on the prediction card. Refresh at most once per 24 hours for a team. |
+| `/standings` by team | Show the club's place in its domestic league on the prediction card for matches within seven days. Uses one request per club at most once per 24 hours. International tables, tables without games and split leagues with several ranks for one club are skipped. The card hides a place older than three days. |
 | `/injuries` | Show fixture-specific availability within 48 hours of kickoff when coverage is available. Refresh after eight hours, in batches of up to 20 fixtures. Attempts for the same scope are at least two hours apart. |
 | `/predictions` | Store the first valid pre-match 1/X/2 forecast for a published fixture's teams and kickoff. Fetch within 24 hours of kickoff and compare with players after picks close. An empty response can be retried after two hours. |
 | `/teams` | Import the active season's club or national team profiles in bulk. Refresh after seven days with at most one attempt per UTC day. |
@@ -73,18 +74,19 @@ Fixture revisions over WebSocket tell the frontend when to refresh its REST data
 | Historical player season statistics | 120 | 120 |
 | Player trophies | 12 | 12 |
 | Player absence history | 12 | 12 |
-| Fixture detail batches | 600 | 240 |
+| Fixture detail batches | 900 | 480 |
 | Half-by-half statistics | 36 | 18 |
 | Standings | 2 | 2 |
 | Player leaderboards | 4 | 4 |
 | Head-to-head results | 36 | 18 |
 | Recent team results | 36 | 36 |
 | Team form | 72 | 36 |
+| Domestic league positions | 36 | 36 |
 | Fixture availability | 12 | 1 |
 | Model forecasts | 36 | 18 |
-| **Total** | **1,538** | **1,073** |
+| **Total** | **1,874** | **1,349** |
 
-The example assumes four hours of fixture refreshes, initial enrichment for 36 teams where applicable, two pages of player statistics per club, and coverage for availability and forecasts. Preview data uses 109 of those requests. Reusing fresh records reduces the total. Full batches for player trophies or absences can cover up to 240 players within each 12-request cap.
+The example assumes four hours of fixture refreshes, initial enrichment for 36 teams where applicable, two pages of player statistics per club, and coverage for availability and forecasts. Preview data uses 145 of those requests. Reusing fresh records reduces the total. Full batches for player trophies or absences can cover up to 240 players within each 12-request cap.
 
 An operator can also refresh the four leaderboard categories for a season that is already in the database.
 
@@ -100,7 +102,7 @@ Open `/admin`, select a season and expand **Centrum API-Football**. The authenti
 - **Reservations** show the Pro worker and manual queue separately. Each reserves capacity before making a request. Manual synchronization has a shared cap of four requests per UTC day. The Pro budget is the sum of the individual request caps.
 - **Traffic** counts observed calls from the two worker profiles, including failed attempts. The seven-day chart excludes status checks. The endpoint breakdown includes status checks. The incident list shows up to 15 recent failures and automatic retry attempts. A Pro retry matches a previously failed HTTP request in the same running process, with up to 500 pending request identifiers in memory. Restarting clears those identifiers. The journal stores endpoint names, counts, status codes and timestamps. It excludes query strings, response bodies and credentials. Workers prune rows older than 30 days when recording traffic.
 - **Coverage** counts finished fixtures with matching participants. Both sides must be present for player stats, team statistics and lineups. An event snapshot can contain no events. Coverage measures stored sections and does not guarantee every individual metric is available.
-- **Forecast** estimates live scores for the next scheduled Warsaw matchday. Kickoffs share batches of up to 20 fixtures over a modelled 120-minute window. This excludes optional enrichment, pre-match and post-match traffic, pauses, extra time and provider throttling.
+- **Forecast** estimates live scores for the next scheduled Warsaw matchday. Kickoffs share batches of up to 20 fixtures, refreshed every 30 seconds over a modelled 120-minute window. This excludes optional enrichment, pre-match and post-match traffic, pauses, extra time and provider throttling.
 
 Run the manual worker with `mise exec java node -- node scripts/run-backend.mjs --manual-sync-worker`. The **Uzupełnij braki** action queues one CSRF-protected `POST /api/admin/seasons/{seasonCode}/sync-status/DETAILS`. It selects finished provider fixtures with missing supported sections, newest untried fixtures first. A single call covers one match unless a daily quota of at least 7,500 has been observed today, in which case the worker can batch up to 20. A validated response writes only missing sections and leaves the score untouched. Each processed match then waits 24 hours before becoming eligible again, including when a section was unavailable. The dashboard shows the resulting coverage. A successful request alone does not guarantee new data.
 
@@ -108,6 +110,6 @@ Run the manual worker with `mise exec java node -- node scripts/run-backend.mjs 
 
 Historical responses on a Free account confirmed paginated player data, team profiles and squads, career changes, venue metadata, trophy and absence batches, and text percentages in 1/X/2 forecasts. Samples also showed missing fields, tied forecast percentages, and batch order that differed from the request. The importer validates these cases before persisting records.
 
-Free-plan checks rejected the 2026 season and selected `last` and fixture-batch filters. Before using Pro in production, verify the active season's coverage, a multi-fixture request, and the current player leaderboards on the target account. CI uses local fixture data for the deployment rehearsal.
+Free-plan checks rejected the 2026 season and selected `last` and fixture-batch filters. Before using Pro in production, verify the active season's coverage, a multi-fixture request, club standings requested by team, and the current player leaderboards on the target account. CI uses local fixture data for the deployment rehearsal.
 
 [Provider API reference](https://www.api-football.com/documentation-v3) · [Request optimization](https://www.api-football.com/news/post/how-to-optimize-api-sports-calls-and-quota-usage)

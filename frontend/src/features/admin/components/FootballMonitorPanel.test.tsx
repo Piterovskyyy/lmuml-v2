@@ -11,7 +11,7 @@ function setup(overrides: Partial<FootballMonitor>) {
     manualReserved: 0,
     manualCap: 4,
     proReserved: 24,
-    proCap: 1538,
+    proCap: 1874,
     batchSize: 1,
     coverage: { finished: 279, lineups: 30, events: 27, statistics: 7, players: 7, eligible: 272 },
     account: null,

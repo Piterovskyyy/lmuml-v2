@@ -9,13 +9,19 @@ import {
 const { season, competition, matches, fixturesCapturedAt, fixturesRevision } =
   seasonMatchesResponseSchema.shape;
 const total = z.number().int().nonnegative();
+const leaguePositionSchema = z.object({
+  leagueName: z.string().min(1),
+  position: z.number().int().positive(),
+});
 const teamPreviewSummarySchema = z.object({
+  leaguePosition: leaguePositionSchema.nullable().catch(null).optional(),
   recentMatches: recentTeamMatchesSchema.catch([]).optional(),
   missing: total.nullable(),
   questionable: total.nullable(),
 });
 const matchPreviewSummarySchema = z.object({
   matchId: z.guid(),
+  lineupsAvailable: z.boolean().catch(false).optional(),
   home: teamPreviewSummarySchema,
   away: teamPreviewSummarySchema,
 });

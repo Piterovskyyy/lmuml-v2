@@ -13,8 +13,8 @@ class FootballMonitorTest {
     void overlappingKickoffsShareRequestsWithinEachBatch() {
         var first = Instant.parse("2026-03-22T18:45:00Z");
         assertThat(FootballMonitor.liveRequests(List.of())).isZero();
-        assertThat(FootballMonitor.liveRequests(Collections.nCopies(18, first))).isEqualTo(120);
-        assertThat(FootballMonitor.liveRequests(Collections.nCopies(21, first))).isEqualTo(240);
-        assertThat(FootballMonitor.liveRequests(List.of(first, first.plusSeconds(3600)))).isEqualTo(180);
+        assertThat(FootballMonitor.liveRequests(Collections.nCopies(18, first))).isEqualTo(240);
+        assertThat(FootballMonitor.liveRequests(Collections.nCopies(21, first))).isEqualTo(480);
+        assertThat(FootballMonitor.liveRequests(List.of(first, first.plusSeconds(3600)))).isEqualTo(360);
     }
 }

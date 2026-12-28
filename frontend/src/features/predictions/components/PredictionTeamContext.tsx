@@ -85,9 +85,14 @@ export function PredictionTeamContext({
   name: string;
   summary: MatchPreviewSummary["home"];
 }) {
-  const { recentMatches, missing, questionable } = summary;
+  const { leaguePosition, recentMatches, missing, questionable } = summary;
   return (
     <>
+      {leaguePosition && (
+        <span className="prediction-league-position">
+          {leaguePosition.leagueName}: {leaguePosition.position}. miejsce
+        </span>
+      )}
       {recentMatches && recentMatches.length > 0 && (
         <RecentTeamMatches name={name} matches={recentMatches} />
       )}

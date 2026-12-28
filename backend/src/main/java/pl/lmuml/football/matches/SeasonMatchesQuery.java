@@ -74,6 +74,29 @@ final class SeasonMatchesQuery {
              AND away_recent.captured_at <= m.kickoff_at AND (%1$s)
             """.formatted(UPCOMING_PREVIEW);
 
+    // A league table changes every few days. An older place would mislead more than a missing one.
+    private static final String LEAGUE_POSITION_JOINS = """
+            LEFT JOIN lmuml.match_preview_team_league_positions home_league
+              ON home_league.season_id = m.season_id AND home_league.team_provider_id = h.api_football_id
+             AND home_league.captured_at BETWEEN statement_timestamp() - interval '3 days' AND m.kickoff_at AND (%1$s)
+            LEFT JOIN lmuml.match_preview_team_league_positions away_league
+              ON away_league.season_id = m.season_id AND away_league.team_provider_id = a.api_football_id
+             AND away_league.captured_at BETWEEN statement_timestamp() - interval '3 days' AND m.kickoff_at AND (%1$s)
+            """.formatted(UPCOMING_PREVIEW);
+
+    // Matches the conditions of MatchLineupsQuery, so the card never announces lineups the details cannot show.
+    private static final String LINEUPS_AVAILABLE = """
+            (%s) AND EXISTS (
+                SELECT 1 FROM lmuml.match_lineups home_lineup
+                JOIN lmuml.match_lineups away_lineup
+                  ON away_lineup.match_id = home_lineup.match_id AND away_lineup.side = 'AWAY'
+                 AND away_lineup.team_id = m.away_team_id AND away_lineup.captured_at = home_lineup.captured_at
+                WHERE home_lineup.match_id = m.id AND home_lineup.side = 'HOME'
+                  AND home_lineup.team_id = m.home_team_id
+                  AND (SELECT count(DISTINCT player.side) FROM lmuml.match_lineup_players player
+                       WHERE player.match_id = m.id AND player.starter) = 2
+            )""".formatted(UPCOMING_PREVIEW);
+
     private static final String SELECT_PUBLISHED_ROUNDS = """
             SELECT %s, snapshot.captured_at AS fixtures_captured_at, snapshot.fixtures_revision,
                 br.id AS round_id, br.number AS round_number, br.name AS round_name, br.published_at,
@@ -81,6 +104,9 @@ final class SeasonMatchesQuery {
                 home_form.recent_form AS home_form, away_form.recent_form AS away_form,
                 CAST(home_recent.items AS text) AS home_recent_matches,
                 CAST(away_recent.items AS text) AS away_recent_matches,
+                home_league.league_name AS home_league_name, home_league.position AS home_league_position,
+                away_league.league_name AS away_league_name, away_league.position AS away_league_position,
+                %s AS lineups_available,
                 availability.home_missing, availability.home_questionable,
                 availability.away_missing, availability.away_questionable,
                 forecast.captured_at AS forecast_captured_at,
@@ -93,6 +119,7 @@ final class SeasonMatchesQuery {
             LEFT JOIN lmuml.betting_round_groups g ON g.season_id = s.id AND g.betting_round_id = br.id
             LEFT JOIN lmuml.betting_round_matches rm ON rm.season_id = g.season_id AND rm.group_key = g.group_key
             LEFT JOIN lmuml.matches m ON m.season_id = rm.season_id AND m.id = rm.match_id
+            %s
             %s
             %s
             %s
@@ -111,8 +138,9 @@ final class SeasonMatchesQuery {
             ) availability ON absences.match_id IS NOT NULL
             WHERE s.code = :seasonCode
             ORDER BY br.number DESC, m.kickoff_at ASC NULLS LAST, m.id ASC
-            """.formatted(SEASON_COLUMNS, pl.lmuml.bettingrounds.FinalReservation.PENDING, MATCH_COLUMNS, TEAM_JOINS,
-                    MatchPreviewQuery.CONTEXT_JOINS.formatted(UPCOMING_PREVIEW), RECENT_MATCHES_JOINS);
+            """.formatted(SEASON_COLUMNS, pl.lmuml.bettingrounds.FinalReservation.PENDING, MATCH_COLUMNS,
+                    LINEUPS_AVAILABLE, TEAM_JOINS, MatchPreviewQuery.CONTEXT_JOINS.formatted(UPCOMING_PREVIEW),
+                    RECENT_MATCHES_JOINS, LEAGUE_POSITION_JOINS);
 
     private static final String SELECT_STANDINGS = """
             SELECT st.position, st.played, st.won, st.drawn, st.lost, st.goals_for, st.goals_against,
@@ -234,7 +262,8 @@ final class SeasonMatchesQuery {
                 if (rows.getObject("match_id", UUID.class) != null) {
                     var match = readMatch(rows);
                     matches.add(match);
-                    var preview = new MatchPreviewSummary(match.id(), readPreviewTeam(rows, "home", match.kickoffAt()),
+                    var preview = new MatchPreviewSummary(match.id(), rows.getBoolean("lineups_available"),
+                            readPreviewTeam(rows, "home", match.kickoffAt()),
                             readPreviewTeam(rows, "away", match.kickoffAt()));
                     if (preview.hasSummaryData()) previewSummaries.add(preview);
                     readModelForecast(rows, match).ifPresent(modelForecasts::add);
@@ -259,10 +288,16 @@ final class SeasonMatchesQuery {
     }
 
     private MatchPreviewSummary.Team readPreviewTeam(ResultSet row, String side, Instant kickoffAt) throws SQLException {
-        return new MatchPreviewSummary.Team(row.getString(side + "_form"),
+        return new MatchPreviewSummary.Team(row.getString(side + "_form"), readLeaguePosition(row, side),
                 row.getObject(side + "_missing", Integer.class),
                 row.getObject(side + "_questionable", Integer.class),
                 readRecentTeamMatches(row.getString(side + "_recent_matches"), kickoffAt));
+    }
+
+    private static MatchPreviewSummary.LeaguePosition readLeaguePosition(ResultSet row, String side) throws SQLException {
+        var position = row.getObject(side + "_league_position", Integer.class);
+        return position == null ? null
+                : new MatchPreviewSummary.LeaguePosition(row.getString(side + "_league_name"), position);
     }
 
     private List<RecentTeamMatch> readRecentTeamMatches(String items, Instant kickoffAt) {

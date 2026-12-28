@@ -292,6 +292,15 @@ class ApiFootballClientTest {
     }
 
     @Test
+    void fetchesEveryTableOfOneClubWithoutNamingALeague() {
+        respond(200, EMPTY.replace("\"get\":\"fixtures\"", "\"get\":\"standings\""));
+
+        client.fetchTeamStandings(42, 2026);
+
+        assertThat(requests).containsExactly(new Request("GET", "/standings?team=42&season=2026", KEY));
+    }
+
+    @Test
     void fetchesInjuriesInBatchesWithoutAPerFixtureRequest() {
         respond(200, EMPTY.replace("\"get\":\"fixtures\"", "\"get\":\"injuries\""));
 

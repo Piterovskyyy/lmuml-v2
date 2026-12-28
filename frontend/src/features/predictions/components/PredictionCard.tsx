@@ -1,4 +1,4 @@
-import { Check, Clock3, LockKeyhole, PencilLine } from "lucide-react";
+import { Check, Clock3, LockKeyhole, PencilLine, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   PredictionOutcomeBar,
@@ -112,6 +112,11 @@ export function PredictionCard({
           <div className="prediction-meta-timing">
             {match.kickoffAt && <time dateTime={match.kickoffAt}>{time}</time>}
             <span>{match.statusLabel}</span>
+            {preview?.lineupsAvailable && (
+              <span className="prediction-lineups-ready">
+                <Users aria-hidden="true" size={14} /> {predictionCopy.lineupsReady}
+              </span>
+            )}
           </div>
         </div>
         {scoreboard ? (

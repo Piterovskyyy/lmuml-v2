@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -14,6 +15,7 @@ import pl.lmuml.football.apifootball.dto.ApiFootballFixture;
 import pl.lmuml.football.apifootball.dto.ApiFootballFixture.ScorePair;
 import pl.lmuml.football.apifootball.dto.ApiFootballForecast;
 import pl.lmuml.football.apifootball.dto.ApiFootballInjuryReport;
+import pl.lmuml.football.apifootball.dto.ApiFootballStanding;
 import pl.lmuml.football.apifootball.dto.ApiFootballTeamStatistics;
 import pl.lmuml.football.apifootball.dto.ApiFootballTeamStatistics.GoalCount;
 import pl.lmuml.football.apifootball.dto.ApiFootballTeamStatistics.Total;
@@ -32,6 +34,8 @@ final class ApiFootballMatchPreviewDecoder {
     private static final Set<String> FINAL_STATUSES = Set.of(COMPLETED_FIXTURE_STATUSES.split("-"));
     private static final TypeReference<List<ApiFootballFixture>> FIXTURES = new TypeReference<>() {};
     private static final TypeReference<List<ApiFootballInjuryReport>> INJURIES = new TypeReference<>() {};
+    private static final TypeReference<List<ApiFootballStanding>> STANDINGS = new TypeReference<>() {};
+    private static final String INTERNATIONAL_COMPETITIONS = "World";
     private static final Pattern FORECAST_PERCENT = Pattern.compile("(100|[1-9]?[0-9])%");
 
     private final JsonMapper json;
@@ -221,6 +225,40 @@ final class ApiFootballMatchPreviewDecoder {
                 && scored == null && conceded == null && cleanSheets == null) return Optional.empty();
         return Optional.of(new TeamForm(capturedAt, form, played, won, drawn, lost, scored, conceded, cleanSheets));
     }
+
+    /** A cup with a group stage also has tables, so the domestic league is the one with the most games played. */
+    Optional<LeaguePosition> leaguePosition(long team, int season, ApiFootballPayload payload) {
+        var response = payload.requireCompleteResponse(STANDINGS_ENDPOINT, Map.of(
+                "team", Long.toString(team), "season", Integer.toString(season)));
+        if (!response.isArray()) throw invalid(STANDINGS_ENDPOINT);
+
+        LeaguePosition domestic = null;
+        for (var item : json.convertValue(response, STANDINGS)) {
+            var league = item == null ? null : item.league();
+            if (league == null || league.standings() == null || !Integer.valueOf(season).equals(league.season())) {
+                throw invalid(STANDINGS_ENDPOINT);
+            }
+            if (league.country() == null || INTERNATIONAL_COMPETITIONS.equals(league.country())) continue;
+
+            var rows = league.standings().stream().filter(Objects::nonNull).flatMap(List::stream)
+                    .filter(row -> row != null && row.team() != null && Long.valueOf(team).equals(row.team().id()))
+                    .toList();
+            // After a league splits into groups, one club can have two different ranks.
+            if (rows.size() != 1) continue;
+
+            var row = rows.getFirst();
+            String name = validText(league.name(), 200);
+            int played = row.all() == null || row.all().played() == null ? 0 : row.all().played();
+            // Before the first game the order of a table means nothing.
+            if (name == null || row.rank() == null || row.rank() <= 0 || played <= 0) continue;
+            if (domestic == null || played > domestic.played()) {
+                domestic = new LeaguePosition(name, row.rank(), played);
+            }
+        }
+        return Optional.ofNullable(domestic);
+    }
+
+    record LeaguePosition(String leagueName, int position, int played) {}
 
     List<Report> injuries(List<Long> fixtureIds, ApiFootballPayload payload) {
         Map<String, String> parameters;
