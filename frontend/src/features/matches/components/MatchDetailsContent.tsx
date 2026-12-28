@@ -33,6 +33,15 @@ export default function MatchDetailsContent({
   const scrollRef = useRef<HTMLDivElement>(null);
   const details = scoreDetails(match);
   const correction = scoreCorrectionLabel(match);
+  const { halfTime, regulationTime } = match.scores;
+  // The header already shows the score after 90 minutes, so repeat it only next to extra time.
+  const breakdown = [
+    ...(halfTime.home !== null && halfTime.away !== null
+      ? [{ label: "Do przerwy", score: formatScore(halfTime) }]
+      : []),
+    ...(details.length ? [{ label: "Po 90 minutach", score: formatScore(regulationTime) }] : []),
+    ...details,
+  ];
 
   function resetPanelScroll() {
     const body = scrollRef.current;
@@ -45,33 +54,29 @@ export default function MatchDetailsContent({
     }
   }
 
-  const summary = (
+  const summary = !scheduled && (
     <>
-      {!scheduled && (
-        <>
-          {correction && <p className="detail-note">{correction}</p>}
-          <dl className="score-breakdown">
-            <div>
-              <dt>Do przerwy</dt>
-              <dd>{formatScore(match.scores.halfTime)}</dd>
+      {correction && <p className="detail-note">{correction}</p>}
+      {breakdown.length > 0 && (
+        <dl className="score-breakdown">
+          {breakdown.map(({ label, score }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{score}</dd>
             </div>
-            <div className="regulation-result">
-              <dt>Po 90 minutach</dt>
-              <dd>{formatScore(match.scores.regulationTime)}</dd>
-            </div>
-            {details.map((detail) => (
-              <div key={detail.label}>
-                <dt>{detail.label}</dt>
-                <dd>{detail.score}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="detail-note">
-            Wynik po 90 minutach obejmuje doliczony czas gry. Nie obejmuje dogrywki ani serii
-            karnych. Kreska oznacza brak danych.
-          </p>
-        </>
+          ))}
+        </dl>
       )}
+      {details.length > 0 && (
+        <p className="detail-note">
+          Punkty w grze liczymy za wynik po 90 minutach z doliczonym czasem, bez dogrywki i karnych.
+        </p>
+      )}
+    </>
+  );
+
+  const footer = (
+    <>
       {seasonCode && (
         <CopyLinkButton href={matchHref(seasonCode, match.id)} label="Kopiuj link do meczu" />
       )}
@@ -92,6 +97,7 @@ export default function MatchDetailsContent({
           <Tabs.Content className="match-event-section" value={MatchDetailTab.Events}>
             {summary}
             <MatchEventsPanel match={match} />
+            {footer}
           </Tabs.Content>
           <Tabs.Content value={MatchDetailTab.Statistics}>
             <MatchStatisticsPanel match={match} onScopeChange={resetPanelScroll} />
@@ -109,6 +115,7 @@ export default function MatchDetailsContent({
               <MatchLineupsPanel key={match.id} match={match} />
             </>
           )}
+          {footer}
         </>
       )}
     </div>

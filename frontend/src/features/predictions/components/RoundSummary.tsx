@@ -44,10 +44,6 @@ export function RoundSummary({
             </dd>
           </div>
           <div>
-            <dt>Bez zapisanego typu</dt>
-            <dd>{round.matches.length - saved}</dd>
-          </div>
-          <div>
             <dt>Niezapisane zmiany</dt>
             <dd className={dirtyCount ? "has-changes" : undefined}>{dirtyCount}</dd>
           </div>
@@ -73,15 +69,6 @@ export function RoundSummary({
             )}
           </span>
         </div>
-      </section>
-      <section className="prediction-guide">
-        <h2>Zasady typowania</h2>
-        <ol>
-          <li>Wpisz gole obu drużyn.</li>
-          <li>Zapisz gotowe typy jednym przyciskiem.</li>
-          <li>Zmieniaj go do rozpoczęcia spotkania.</li>
-        </ol>
-        <p>Liczy się wynik po 90 minutach wraz z doliczonym czasem. Dogrywka i karne są osobno.</p>
       </section>
       {round.id === DemoScenario.Finished && (
         <p className="preview-points-note">

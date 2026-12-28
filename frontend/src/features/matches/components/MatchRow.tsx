@@ -7,6 +7,7 @@ import {
   formatScore,
   primaryScore,
   primaryScoreLabel,
+  showsScore,
   statusLabel,
 } from "../model/match-presentation";
 import { TeamCrest } from "@/components/football/TeamCrest";
@@ -22,6 +23,11 @@ export function MatchRow({
   seasonCode?: string;
   onOpenMatchChange?: (matchId: string | null) => void;
 }) {
+  const scheduled = match.status.state === MatchState.Scheduled;
+  const scoreless = !scheduled && !showsScore(match);
+  const kickoff = (
+    <time dateTime={match.kickoffAt ?? undefined}>{formatKickoffTime(match.kickoffAt)}</time>
+  );
   const live = [MatchState.Live, MatchState.Break].includes(match.status.state);
   const finishType = match.status.finishType;
   const hasExtraTime =
@@ -30,7 +36,7 @@ export function MatchRow({
   return (
     <article className="match-row" aria-label={`${match.homeTeam.name} — ${match.awayTeam.name}`}>
       <div className="match-time">
-        <time dateTime={match.kickoffAt ?? undefined}>{formatKickoffTime(match.kickoffAt)}</time>
+        {!scheduled && kickoff}
         <span className={cn("match-status", live && "is-live")}>
           {live && <i aria-hidden="true" />}
           {statusLabel(match)}
@@ -42,10 +48,20 @@ export function MatchRow({
           <TeamCrest name={match.homeTeam.name} logoUrl={match.homeTeam.logoUrl} />
         </div>
         <div className="match-score">
-          <strong aria-label={`${primaryScoreLabel(match)}: ${formatScore(primaryScore(match))}`}>
-            {formatScore(primaryScore(match))}
-          </strong>
-          <span>{primaryScoreLabel(match)}</span>
+          {scheduled ? (
+            <strong>{kickoff}</strong>
+          ) : scoreless ? (
+            <strong aria-label="Brak wyniku">–</strong>
+          ) : (
+            <>
+              <strong
+                aria-label={`${primaryScoreLabel(match)}: ${formatScore(primaryScore(match))}`}
+              >
+                {formatScore(primaryScore(match))}
+              </strong>
+              <span>{primaryScoreLabel(match)}</span>
+            </>
+          )}
         </div>
         <div className="match-team away-team">
           <TeamCrest name={match.awayTeam.name} logoUrl={match.awayTeam.logoUrl} />

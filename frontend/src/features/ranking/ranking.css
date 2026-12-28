@@ -354,6 +354,17 @@
     float: right;
     padding-block-start: 0.75rem;
   }
+  /* Without the sort buttons the scoring guide sits in the row with the filters. */
+  .ranking-panel:has(.ranking-controls):not(:has(.ranking-modes)) {
+    position: relative;
+  }
+  .ranking-panel:has(.ranking-controls):not(:has(.ranking-modes)) .ranking-quick-controls {
+    position: absolute;
+    inset: 1.65rem 0 auto auto;
+  }
+  .ranking-panel:not(:has(.ranking-modes)) .ranking-controls {
+    padding-inline-end: 14.5rem;
+  }
   .ranking-modes {
     padding-block-start: 0.75rem;
   }

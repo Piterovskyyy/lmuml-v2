@@ -34,7 +34,8 @@ function initialEntries(): Record<DemoScenario, Record<string, PredictionEntry>>
 const scenarios = Object.values(DemoScenario).map((scenario) => demoRounds[scenario]);
 
 const scenarioDescriptions = {
-  [DemoScenario.Before]: "Wpisz wyniki wybranych meczów i zapisz gotowe typy razem.",
+  [DemoScenario.Before]:
+    "Wpisz gole obu drużyn i zapisz gotowe typy jednym przyciskiem. Typ możesz zmieniać do rozpoczęcia meczu. Liczy się wynik po 90 minutach z doliczonym czasem, bez dogrywki i karnych.",
   [DemoScenario.Live]: "Rozpoczęte mecze są zamknięte. Późniejsze nadal możesz typować.",
   [DemoScenario.Finished]: "Twoje typy i przykładowe wyniki po 90 minutach.",
 } satisfies Record<DemoScenario, string>;
@@ -177,6 +178,8 @@ export function PredictionsPage() {
                   key={match.id}
                   match={{
                     ...match,
+                    started: match.state !== MatchState.Scheduled,
+                    pointsHidden: true,
                     context: [match.tournamentRound, match.venueCity],
                     statusLabel:
                       matchStatus[match.state] +

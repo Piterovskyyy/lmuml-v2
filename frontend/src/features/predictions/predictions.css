@@ -490,35 +490,6 @@
   color: var(--foreground);
   margin-left: 0.5rem;
 }
-.prediction-guide {
-  padding: 0.25rem 0.25rem 0;
-}
-.prediction-guide h2 {
-  font-size: 1rem;
-  font-weight: 550;
-  letter-spacing: -0.03em;
-}
-.prediction-guide ol {
-  list-style: decimal;
-  padding-left: 1.2rem;
-  display: grid;
-  gap: 0.6rem;
-  margin-block: 1rem;
-  font-size: 0.8125rem;
-  color: var(--muted-foreground);
-  line-height: 1.7;
-}
-.prediction-guide li::marker {
-  color: var(--primary);
-  font-weight: 600;
-}
-.prediction-guide > p {
-  font-size: 0.75rem;
-  color: var(--muted-foreground);
-  line-height: 1.9;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
 .preview-points-note {
   display: flex;
   gap: 0.6rem;
@@ -688,9 +659,6 @@
   }
   .round-progress-card {
     padding: 1.5rem;
-  }
-  .prediction-guide {
-    padding: 0.25rem;
   }
 }
 html[data-comfort="true"] .prediction-card-content {
