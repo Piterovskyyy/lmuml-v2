@@ -389,7 +389,7 @@ Compare players by round or season, then explore player results, club progress a
 
 ### Account and accessibility
 
-Account forms have optional password visibility and put errors beside the affected field. Open <strong>Czytelność</strong> (Readability) for larger type, more room around controls and reduced motion.
+Account forms have optional password visibility and put errors beside the affected field. Open <strong>Konto</strong> (Account) and find <strong>Czytelność</strong> (Readability) for larger type, more room around controls and reduced motion.
 
 <details>
 <summary>Account screens, password reset, and comfort mode</summary>

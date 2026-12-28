@@ -1,15 +1,4 @@
-import { Accessibility } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 
 export function AppPreferences({
   comfort,
@@ -25,62 +14,44 @@ export function AppPreferences({
   reduceMotion: boolean;
 }) {
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          className="settings-trigger"
-          data-comfort-active={comfort || undefined}
-        >
-          <Accessibility aria-hidden="true" />
-          <span>Czytelność</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="preferences-dialog">
-        <DialogHeader className="text-left">
-          <DialogTitle className="pe-8">Ustawienia czytelności</DialogTitle>
-          <DialogDescription>Dopasuj rozmiar tekstu i animację tła.</DialogDescription>
-        </DialogHeader>
-        <label className="preference-row" htmlFor="comfort-mode">
-          <span>
-            <strong id="comfort-mode-label">Widok komfortowy</strong>
-            <span id="comfort-mode-description">
-              Większy tekst, więcej miejsca i wyłączona animacja tła.
-            </span>
+    <section aria-labelledby="app-preferences-title">
+      <h2 id="app-preferences-title">Czytelność</h2>
+      <label className="preference-row" htmlFor="comfort-mode">
+        <span>
+          <strong id="comfort-mode-label">Widok komfortowy</strong>
+          <span id="comfort-mode-description">
+            Większy tekst, więcej miejsca i wyłączona animacja tła.
           </span>
-          <Switch
-            id="comfort-mode"
-            aria-labelledby="comfort-mode-label"
-            aria-describedby="comfort-mode-description"
-            checked={comfort}
-            onCheckedChange={onComfortChange}
-          />
-        </label>
-        <label className="preference-row" htmlFor="background-motion">
+        </span>
+        <Switch
+          id="comfort-mode"
+          aria-labelledby="comfort-mode-label"
+          aria-describedby="comfort-mode-description"
+          checked={comfort}
+          onCheckedChange={onComfortChange}
+        />
+      </label>
+      <label className="preference-row" htmlFor="background-motion">
+        <span>
+          <strong>Animacja tła</strong>
           <span>
-            <strong>Animacja tła</strong>
-            <span>
-              {reduceMotion
-                ? comfort
-                  ? "Ruch wyłączony w widoku komfortowym."
-                  : "Ruch wyłączony przez ustawienia systemowe."
-                : "Linie w tle powoli się poruszają."}
-            </span>
+            {reduceMotion
+              ? comfort
+                ? "Ruch wyłączony w widoku komfortowym."
+                : "Ruch wyłączony przez ustawienia systemowe."
+              : "Linie w tle powoli się poruszają."}
           </span>
-          <Switch
-            id="background-motion"
-            checked={backgroundMotion && !reduceMotion}
-            onCheckedChange={onBackgroundMotionChange}
-            disabled={reduceMotion}
-          />
-        </label>
-        <p className="preference-note">
-          Ustawienie zapamiętamy w tej przeglądarce. Respektujemy też systemowe ograniczenie ruchu.
-        </p>
-        <DialogClose asChild>
-          <Button className="w-full">Gotowe</Button>
-        </DialogClose>
-      </DialogContent>
-    </Dialog>
+        </span>
+        <Switch
+          id="background-motion"
+          checked={backgroundMotion && !reduceMotion}
+          onCheckedChange={onBackgroundMotionChange}
+          disabled={reduceMotion}
+        />
+      </label>
+      <p className="preference-note">
+        Ustawienie zapamiętamy w tej przeglądarce. Respektujemy też systemowe ograniczenie ruchu.
+      </p>
+    </section>
   );
 }
