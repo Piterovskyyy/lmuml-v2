@@ -28,7 +28,7 @@
 }
 
 .published-controls label {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -51,8 +51,8 @@
 
 .published-round-title,
 .published-empty h2 {
-  font-size: 1.35rem;
-  font-weight: 650;
+  font-size: var(--text-xl);
+  font-weight: 600;
   letter-spacing: -0.03em;
 }
 
@@ -60,7 +60,7 @@
   margin-block: 0.75rem 1rem;
   padding: 0.9rem 1rem;
   border: 1px solid var(--border);
-  border-radius: 0.875rem;
+  border-radius: var(--radius-lg);
   background: var(--card);
 }
 
@@ -103,7 +103,7 @@
 }
 
 .published-day .date-heading h3 {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .published-sign-in {
@@ -115,12 +115,12 @@
   margin-block: 0.75rem 1rem;
   padding: 0.9rem 1rem;
   border: 1px solid var(--border);
-  border-radius: 0.875rem;
+  border-radius: var(--radius-lg);
   background: var(--card);
 }
 
 .published-prediction-form .prediction-save-copy p {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .prediction-save-actions {
@@ -250,7 +250,7 @@
 .prediction-form-legend {
   margin-block: 0 0.75rem;
   color: var(--muted-foreground);
-  font-size: 0.8125rem;
+  font-size: var(--text-note);
   line-height: 1.5;
 }
 
@@ -298,7 +298,7 @@
 
   html:not([data-comfort="true"]) .published-controls .field-select[data-slot="select-trigger"] {
     padding-inline: 0.65rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
 
   html:not([data-comfort="true"]) :is(.published-share, .published-share > div) {
@@ -333,17 +333,17 @@
   html:not([data-comfort="true"]) .published-round-header > .ui-button {
     gap: 0.35rem;
     padding-inline: 0.5rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-note);
   }
 
   .prediction-round-progress {
     margin-bottom: 0.6rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
 
   .prediction-form-legend {
     margin-bottom: 0.5rem;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
   }
 
   .published-rounds .match-day-select-separated {

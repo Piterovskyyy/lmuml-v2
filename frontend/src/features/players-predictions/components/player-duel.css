@@ -31,9 +31,9 @@
   min-width: 0;
   padding-inline-start: 0.75rem;
   border: 1px solid var(--border-strong);
-  border-radius: 0.625rem;
+  border-radius: var(--radius-md);
   background: var(--card);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -45,7 +45,7 @@
 
 .duel-select label,
 .duel-section-heading {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .duel-add-player .search-select:enabled {
@@ -63,13 +63,13 @@
 
 .duel-section-heading {
   margin-bottom: 0.75rem;
-  font-size: 1.125rem;
+  font-size: var(--text-lg);
 }
 
 .duel-scoreboard {
   padding: clamp(0.85rem, 3vw, 1.5rem);
   border: 1px solid var(--border-strong);
-  border-radius: 1rem;
+  border-radius: var(--radius-lg);
   background: var(--card);
 }
 
@@ -110,13 +110,13 @@
 .duel-match-state,
 .duel-match-score dt,
 .duel-pick dd {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .duel-score-value {
   color: var(--primary);
   font-size: clamp(1.25rem, 3.5vw, 2rem);
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.25;
 }
 
@@ -134,7 +134,7 @@
 .duel-live-score dd,
 .duel-lead strong {
   color: var(--foreground);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .duel-lead {
@@ -144,7 +144,7 @@
   justify-items: center;
   align-self: center;
   gap: 0.25rem;
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .duel-biggest-swing {
@@ -165,8 +165,8 @@
   flex: 0 1 auto;
   max-width: 45%;
   color: var(--primary);
-  font-size: 0.875rem;
-  font-weight: 650;
+  font-size: var(--text-sm);
+  font-weight: 600;
   text-align: end;
 }
 
@@ -182,7 +182,7 @@
   gap: 0.65rem 1rem;
   padding: 0.75rem;
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   background: var(--card);
 }
 
@@ -205,8 +205,8 @@
   display: grid;
   gap: 0.25rem;
   min-width: 0;
-  font-size: 0.95rem;
-  font-weight: 650;
+  font-size: var(--text-md);
+  font-weight: 600;
 }
 
 .duel-match-teams > span {
@@ -230,7 +230,7 @@
 
 .duel-match-score dd {
   grid-row: 1;
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   font-weight: 700;
 }
 
@@ -250,7 +250,7 @@
 }
 
 .duel-pick dt {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .duel-pick dd {

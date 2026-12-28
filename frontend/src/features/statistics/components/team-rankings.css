@@ -12,7 +12,7 @@
   position: absolute;
   inset: auto 0 0;
   height: 0.18rem;
-  border-radius: 0.2rem;
+  border-radius: 0.25rem;
   background: var(--primary);
 }
 .statistics-nav button {
@@ -23,10 +23,10 @@
   flex: 1 1 0;
   min-height: 2.75rem;
   padding: 0.35rem 0.5rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radius-md);
   color: var(--muted-foreground);
-  font-weight: 650;
-  font-size: 0.95rem;
+  font-weight: 600;
+  font-size: var(--text-md);
 }
 .statistics-nav button[aria-pressed="true"] {
   color: var(--primary);
@@ -64,7 +64,7 @@
   font-weight: 600;
   cursor: pointer;
   margin: 0.6rem 0 -0.5rem;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
 }
 .fixture-details summary::-webkit-details-marker {
   display: none;
@@ -90,7 +90,7 @@
   align-items: center;
   gap: 0.45rem;
   margin-block: 0.6rem;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 .frequency > span:nth-child(3),
@@ -106,7 +106,7 @@
   overflow: hidden;
   height: 0.35rem;
   background: var(--border-strong);
-  border-radius: 1rem;
+  border-radius: var(--radius-lg);
 }
 .frequency-track > span,
 .comparison-bar > span {
@@ -135,8 +135,8 @@
   padding-left: 2.5rem;
   width: 100%;
   min-height: 2.875rem;
-  font-size: 1rem;
-  border-radius: 0.7rem;
+  font-size: var(--text-base);
+  border-radius: var(--radius-md);
   border-color: var(--border-strong);
   background: var(--surface-tint);
 }
@@ -146,7 +146,7 @@
 .club-pair > div > span,
 .club-comparison-row small {
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 .team-method {
   margin: 0.85rem 0;
@@ -164,7 +164,7 @@
 }
 .club-head {
   color: var(--muted-foreground);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 .club-head > span:nth-child(4) {
   text-align: right;
@@ -177,7 +177,7 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  font-weight: 650;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .club-form {
@@ -192,7 +192,7 @@
 }
 .club-place {
   color: var(--muted-foreground);
-  font-weight: 650;
+  font-weight: 600;
 }
 .club-value {
   display: flex;
@@ -208,7 +208,7 @@
 }
 .club-value strong {
   color: var(--primary);
-  font-size: 1.08rem;
+  font-size: var(--text-lg);
 }
 .club-value .frequency-track {
   width: 100%;
@@ -226,9 +226,9 @@
 .form-key [data-result] {
   background: color-mix(in srgb, var(--result-color) 14%, transparent);
   color: var(--result-color);
-  border-radius: 0.4rem;
+  border-radius: var(--radius-sm);
   padding: 0.25rem 0.4rem;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   text-align: center;
 }
 .club-form [data-result] {
@@ -252,10 +252,10 @@
   grid-template-columns: minmax(0, 1fr);
   background: var(--card);
   padding: clamp(0.85rem, 3vw, 1.5rem);
-  border-radius: 1.2rem;
+  border-radius: var(--radius-xl);
 }
 .club-dialog [data-slot="dialog-title"] {
-  font-size: 1.35rem;
+  font-size: var(--text-xl);
   line-height: 1.25;
   margin-right: 2.2rem;
   margin-bottom: 0.3rem;
@@ -275,7 +275,7 @@
   align-content: start;
 }
 .club-pair label {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   min-height: 2.75rem;
 }
 .club-pair > div:first-child label,
@@ -315,7 +315,7 @@
   text-align: right;
 }
 .club-comparison-row span {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 .comparison-bar {
   background: var(--sheen-end);
@@ -347,7 +347,7 @@
   border: 1px solid transparent;
 }
 .club-tiles strong {
-  font-size: 0.98rem;
+  font-size: var(--text-base);
 }
 .club-tiles button[aria-pressed="true"],
 .club-tiles button:hover {
@@ -357,7 +357,7 @@
   margin-top: 0.75rem;
   padding-top: 0.6rem;
   border-top: 1px solid var(--border);
-  font-size: 0.95rem;
+  font-size: var(--text-md);
 }
 .club-match p {
   font-weight: 400;
@@ -399,7 +399,7 @@
     gap: 0.15rem;
   }
   .statistics-nav button {
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     flex-direction: column;
     gap: 0.3rem;
     padding: 0.45rem 0.1rem 0.7rem;
@@ -439,12 +439,12 @@
   }
   .club-form [data-result] {
     width: 1.26rem;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     padding: 0.1rem 0;
   }
   .club-name {
     gap: 0.4rem;
-    font-size: 0.92rem;
+    font-size: var(--text-md);
   }
   .club-name .team-crest {
     width: 1.55rem;
@@ -454,7 +454,7 @@
     gap: 0.2rem;
   }
   .club-head {
-    font-size: 0.8rem;
+    font-size: var(--text-note);
   }
   .club-heading {
     flex-wrap: wrap;
@@ -468,7 +468,7 @@
   .club-dialog .search-select {
     padding: 0.5rem;
     gap: 0.15rem;
-    font-size: 0.92rem;
+    font-size: var(--text-md);
   }
   .club-comparison-row {
     padding: 0.5rem 0;
@@ -477,7 +477,7 @@
     gap: 0.45rem;
   }
   .club-pair label {
-    font-size: 0.82rem;
+    font-size: var(--text-note);
     gap: 0.25rem;
   }
   .club-pair .team-crest {
@@ -485,12 +485,12 @@
     width: 1.5rem;
   }
   .club-comparison-row span {
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
   }
 }
 @media (max-width: 26rem) {
   .statistics-nav button {
-    font-size: 0.79rem;
+    font-size: var(--text-note);
     gap: 0.25rem;
     padding-inline: 0.05rem;
   }
@@ -502,7 +502,7 @@
     overflow-wrap: anywhere;
   }
   .club-value small {
-    font-size: 0.77rem;
+    font-size: var(--text-xs);
   }
   .club-heading > button {
     width: 100%;
@@ -514,11 +514,11 @@
     padding: 0.25rem 0.05rem;
   }
   .club-tiles strong {
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
   }
   .club-comparison-row > div:first-child {
     grid-template-columns: 3.45rem 1fr 3.45rem;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
   }
   .frequency {
     grid-template-columns: 5.7rem 1fr 1.8rem 3.5rem;
@@ -535,7 +535,7 @@
   border-top: 1px solid var(--border);
 }
 .outcomes-panel h3 {
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   font-weight: 700;
   margin-bottom: 0.3rem;
 }
@@ -549,21 +549,21 @@
   font-variant-numeric: tabular-nums;
 }
 .outcomes-panel th {
-  font-weight: 550;
-  font-size: 0.9rem;
+  font-weight: 500;
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 .outcomes-panel th:first-child {
   text-align: left;
 }
 .outcomes-panel td {
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   padding: 0.65rem 0.1rem;
 }
 .outcomes-panel td span {
   display: block;
   color: var(--muted-foreground);
-  font-size: 0.8rem;
+  font-size: var(--text-note);
   margin-top: 0.25rem;
 }
 @media (max-width: 34rem) {
@@ -571,13 +571,13 @@
     border-spacing: 0.15rem;
   }
   .outcomes-panel th {
-    font-size: 0.78rem;
+    font-size: var(--text-note);
   }
   .outcomes-panel td {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
   .outcomes-panel td span {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
   }
 }
 @media (max-width: 21rem) {
@@ -587,7 +587,7 @@
   }
   .statistics-nav button {
     flex-direction: row;
-    font-size: 0.87rem;
+    font-size: var(--text-sm);
   }
 }
 
@@ -631,6 +631,6 @@
   .frequency {
     grid-template-columns: 5.7rem 1fr 1.65rem 3.5rem;
     gap: 0.15rem;
-    font-size: 0.83rem;
+    font-size: var(--text-note);
   }
 }

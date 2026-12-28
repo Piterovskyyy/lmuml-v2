@@ -8,7 +8,7 @@
   inline-size: 100%;
   block-size: clamp(6.5rem, 24dvh, 12rem);
   object-fit: cover;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   background: var(--background);
 }
 
@@ -24,13 +24,13 @@
 }
 
 .stadium-card h4 {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .stadium-card p,
 .stadium-card-facts {
   color: var(--muted-foreground);
-  font-size: 0.8rem;
+  font-size: var(--text-note);
 }
 
 .stadium-card-facts {
@@ -42,7 +42,7 @@
 
 .stadium-card-facts dd {
   color: var(--foreground);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .match-venue {
@@ -56,10 +56,10 @@
   inline-size: fit-content;
   min-block-size: 2.75rem;
   padding-inline: 0.35rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   color: var(--muted-foreground);
-  font-size: 0.86rem;
-  font-weight: 650;
+  font-size: var(--text-sm);
+  font-weight: 600;
   cursor: pointer;
   list-style: none;
 }

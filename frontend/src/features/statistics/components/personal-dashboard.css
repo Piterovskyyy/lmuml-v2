@@ -45,8 +45,8 @@
   place-items: center;
   min-width: 2.05rem;
   height: 2.05rem;
-  font-weight: 800;
-  border-radius: 0.54rem;
+  font-weight: 700;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, currentColor 14%, transparent);
   color: var(--success);
 }
@@ -82,7 +82,7 @@
   flex-wrap: wrap;
   gap: 0.4rem 1rem;
   padding-block: 0.7rem;
-  font-size: 0.87rem;
+  font-size: var(--text-sm);
 }
 .personal-match-list li > div {
   display: grid;
@@ -151,7 +151,7 @@
 .personal-scores button {
   width: 100%;
   min-height: 2.8rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
 }
 .personal-scores button:disabled {
   color: var(--muted-foreground);
@@ -181,7 +181,7 @@
     gap: 0.44rem 0.7rem;
   }
   .personal-club-list summary {
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     grid-template-columns: auto minmax(0, 1fr) auto 3.2rem auto;
     gap: 0.32rem;
   }
@@ -193,13 +193,13 @@
     width: 3.85rem;
   }
   .personal-scores th {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
   }
 }
 @media (max-width: 23rem) {
   .personal-club-list summary {
     grid-template-columns: minmax(0, 1fr) auto 3.1rem auto;
-    font-size: 0.8rem;
+    font-size: var(--text-note);
   }
   .personal-club-list .team-crest {
     display: none;

@@ -16,13 +16,13 @@
   display: grid;
   justify-items: center;
   gap: 0.35rem;
-  font-weight: 650;
-  font-size: 0.9375rem;
+  font-weight: 600;
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 .prediction-scoreboard-result span,
 .prediction-scoreboard-pick dt {
-  font-size: 0.8125rem;
+  font-size: var(--text-note);
   font-weight: 500;
   color: var(--muted-foreground);
 }
@@ -48,14 +48,14 @@
   border-left: 1px solid var(--border);
 }
 .prediction-scoreboard-pick dd {
-  font-weight: 650;
+  font-weight: 600;
 }
 @media (max-width: 35rem) {
   .prediction-scoreboard-pick div {
     flex-direction: column;
   }
   .prediction-scoreboard-team {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
 }
 
@@ -76,10 +76,10 @@
   column-gap: 0.5rem;
 }
 .prediction-scoreboard-footer .prediction-results dt {
-  font-size: 0.8125rem;
+  font-size: var(--text-note);
 }
 .prediction-scoreboard-footer .prediction-results dd {
-  font-size: 0.9375rem;
+  font-size: var(--text-md);
 }
 .prediction-scoreboard-footer .prediction-card-details {
   padding-inline: 0.25rem;

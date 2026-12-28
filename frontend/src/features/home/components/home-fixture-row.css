@@ -28,7 +28,7 @@
   min-height: 2.75rem;
   padding-block: 0.7rem;
   border-top: 1px solid var(--border);
-  font-size: 0.9375rem;
+  font-size: var(--text-md);
   text-align: start;
   cursor: pointer;
 }
@@ -40,7 +40,7 @@
 }
 .home-fixture-time {
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 .home-fixture-time[data-live="true"] {
@@ -65,17 +65,17 @@
   gap: 0.6rem;
 }
 .home-fixture-team > strong {
-  font-size: 1.0625rem;
+  font-size: var(--text-base);
   font-variant-numeric: tabular-nums;
 }
 .home-fixture-note {
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 .home-fixture-note b {
   color: var(--foreground);
-  font-weight: 650;
+  font-weight: 600;
 }
 /* Small phones with larger text: the time moves above the team names. */
 @container (max-width: 15rem) {

@@ -20,11 +20,11 @@
 .race-days button,
 .race-isolate,
 .race-pins button {
-  border-radius: 0.62rem;
+  border-radius: var(--radius-md);
   min-height: 2.75rem;
   padding: 0.45rem 0.8rem;
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   line-height: 1.25;
   color: var(--muted-foreground);
 }
@@ -69,7 +69,7 @@
   border: 1px solid var(--border-strong);
   background: var(--surface-tint);
   color: var(--foreground);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
   min-width: 0;
 }
@@ -84,7 +84,7 @@
 }
 .race-pins strong {
   white-space: nowrap;
-  font-size: 0.8rem;
+  font-size: var(--text-note);
   color: var(--muted-foreground);
 }
 .race-isolate {
@@ -136,15 +136,15 @@
 .race-highlights > div > span {
   flex: none;
   color: var(--muted-foreground);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 .race-highlights strong {
   overflow-wrap: anywhere;
   gap: 0.35rem;
-  font-size: 0.96rem;
+  font-size: var(--text-md);
 }
 .race-standings h3 {
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   font-weight: 700;
 }
 .race-up,
@@ -167,7 +167,7 @@
 .race-scroll table {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 0.92rem;
+  font-size: var(--text-md);
   width: 100%;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -180,7 +180,7 @@
 .race-scroll thead th {
   padding-block: 0.8rem;
   color: var(--muted-foreground);
-  font-weight: 550;
+  font-weight: 500;
   position: sticky;
   top: 0;
   background: var(--card);
@@ -255,10 +255,10 @@
 }
 @media (max-width: 34rem) {
   .race-scroll thead th {
-    font-size: 0.77rem;
+    font-size: var(--text-xs);
   }
   .race-scroll table {
-    font-size: 0.82rem;
+    font-size: var(--text-note);
   }
   .race-scroll .team-crest {
     display: none;
@@ -306,7 +306,7 @@
     display: block;
     color: var(--muted-foreground);
     font-weight: 400;
-    font-size: 0.78rem;
+    font-size: var(--text-note);
   }
 }
 @media (max-width: 26rem) {
@@ -379,7 +379,7 @@
   gap: 0.66rem;
   width: 100%;
   height: 100%;
-  font-size: 0.92rem;
+  font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
   text-align: left;
   background: var(--card);
@@ -410,7 +410,7 @@
   line-height: 1.23;
 }
 .race-track {
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   position: relative;
   height: 0.92rem;
   background: var(--border);
@@ -440,7 +440,7 @@
   gap: 0.6rem 1rem;
   margin: 0.9rem 0;
   flex-wrap: wrap;
-  font-size: 0.87rem;
+  font-size: var(--text-sm);
 }
 .cutoff-legend span:before {
   content: "";
@@ -463,7 +463,7 @@
   padding-block: 0.65rem;
   gap: 0.4rem;
   border-top: 1px solid var(--border);
-  font-size: 0.87rem;
+  font-size: var(--text-sm);
 }
 .race-cutoffs li > span {
   color: var(--muted-foreground);
@@ -478,7 +478,7 @@
 }
 .race-cutoffs i {
   height: 0.46rem;
-  border-radius: 0.3rem;
+  border-radius: 0.25rem;
   background: var(--primary);
 }
 @media (max-width: 55rem) {
@@ -493,7 +493,7 @@
     grid-template-columns: 1.4rem auto minmax(0, 30%) 1fr 3.5rem;
     gap: 0.32rem;
     padding-inline: 0.4rem;
-    font-size: 0.8rem;
+    font-size: var(--text-note);
   }
   .race-cutoffs li {
     grid-template-columns: 5rem 1fr;
@@ -524,7 +524,7 @@
 .race-bars-help {
   display: block;
   color: var(--muted-foreground);
-  font-size: 0.82rem;
+  font-size: var(--text-note);
   margin-top: 0.3rem;
 }
 .race-bars ol {

@@ -25,7 +25,7 @@
   flex-wrap: wrap;
 }
 .prediction-heading h3 {
-  font-size: 1.23rem;
+  font-size: var(--text-xl);
   font-weight: 700;
   letter-spacing: -0.03em;
 }
@@ -52,7 +52,7 @@
   border-top: 1px solid var(--border);
 }
 .prediction-tile h4 {
-  font-size: 1.07rem;
+  font-size: var(--text-lg);
   letter-spacing: -0.025em;
   font-weight: 700;
 }
@@ -61,7 +61,7 @@
 .prediction-tile dt,
 .prediction-legend {
   color: var(--muted-foreground);
-  font-size: 0.84rem;
+  font-size: var(--text-sm);
   line-height: 1.45;
 }
 .prediction-split {
@@ -86,7 +86,7 @@
   justify-items: center;
 }
 .prediction-ring strong {
-  font-size: 1.66rem;
+  font-size: var(--text-3xl);
   letter-spacing: -0.04em;
 }
 .prediction-split dl,
@@ -104,7 +104,7 @@
 }
 .prediction-split dd,
 .prediction-rates dd {
-  font-size: 0.87rem;
+  font-size: var(--text-sm);
   color: var(--muted-foreground);
 }
 .prediction-split dd strong,
@@ -143,14 +143,14 @@
 .prediction-rates b {
   min-width: 3.3rem;
   text-align: right;
-  font-size: 0.96rem;
+  font-size: var(--text-md);
 }
 .prediction-meter {
   position: absolute;
   inset: auto 0 0;
   height: 0.42rem;
   background: var(--border-strong);
-  border-radius: 1rem;
+  border-radius: var(--radius-lg);
 }
 .prediction-meter i {
   display: block;
@@ -164,19 +164,19 @@
   border-spacing: 0.18rem;
   text-align: center;
   table-layout: fixed;
-  font-size: 0.87rem;
+  font-size: var(--text-sm);
 }
 .prediction-tile th {
   font-weight: 500;
   overflow-wrap: anywhere;
-  font-size: 0.8rem;
+  font-size: var(--text-note);
   color: var(--muted-foreground);
 }
 .prediction-tile th:first-child {
   text-align: left;
 }
 .prediction-tile td {
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   padding-block: 0.56rem;
   font-weight: 700;
   overflow-wrap: anywhere;
@@ -190,7 +190,7 @@
   display: grid;
   gap: 0.26rem;
   text-align: center;
-  font-size: 0.84rem;
+  font-size: var(--text-sm);
   grid-row: span 4;
   grid-template-rows: subgrid;
 }
@@ -206,7 +206,7 @@
   background: var(--primary);
 }
 .prediction-distance small {
-  font-size: 0.76rem;
+  font-size: var(--text-xs);
 }
 .prediction-averages > div {
   display: flex;
@@ -235,7 +235,7 @@
 .prediction-tile a {
   cursor: pointer;
   color: var(--primary);
-  font-size: 0.91rem;
+  font-size: var(--text-sm);
   line-height: 1.4;
   font-weight: 600;
   padding-block: 0.75rem;
@@ -250,7 +250,7 @@
   gap: 0.6rem;
   grid-template-columns: auto minmax(0, 1fr) auto;
   min-height: 3.15rem;
-  font-size: 0.92rem;
+  font-size: var(--text-md);
   border-bottom: 1px solid var(--border);
 }
 .prediction-leaders li > span {
@@ -297,10 +297,10 @@
     width: 100%;
   }
   .prediction-distance > div {
-    font-size: 0.79rem;
+    font-size: var(--text-note);
   }
   .prediction-matrix th {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
   }
 }
 @media (max-width: 23rem) {
@@ -309,12 +309,12 @@
   }
   .prediction-distance > div,
   .prediction-distance small {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
   }
 
   .prediction-trend-heading .field-select {
     padding-inline: 0.4rem;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
   }
 }
 

@@ -21,7 +21,7 @@
 .match-dialog-header .match-dialog-round {
   padding-inline-end: 2rem;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .match-scoreboard {
@@ -59,7 +59,7 @@
 
 .match-scoreboard > [role="group"] > span {
   color: var(--muted-foreground);
-  font-size: 0.8125rem;
+  font-size: var(--text-note);
 }
 
 /* On a phone the score takes its own row, so long club names keep half of the width each. */
@@ -90,12 +90,12 @@
   }
 
   .match-scoreboard strong {
-    font-size: 1.75rem;
+    font-size: var(--text-3xl);
   }
 }
 
 .match-dialog-header [data-slot="dialog-description"] {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   line-height: 1.5;
   text-align: center;
   text-wrap: balance;
@@ -172,7 +172,7 @@
   gap: 0.35rem;
   padding: 0.25rem;
   border: 1px solid var(--border-strong);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   background: var(--card);
 }
 
@@ -184,10 +184,10 @@
   min-height: 2.75rem;
   padding: 0.35rem 0.3rem;
   border: 1px solid transparent;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   color: var(--muted-foreground);
-  font-size: 0.85rem;
-  font-weight: 650;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .match-detail-tabs > button:hover {
@@ -232,7 +232,7 @@
 
 .match-detail-sections [role="tabpanel"]:focus-visible {
   outline-offset: 2px;
-  border-radius: 0.4rem;
+  border-radius: var(--radius-sm);
 }
 
 .match-team-selector {
@@ -249,10 +249,10 @@
   min-height: 2.75rem;
   padding: 0.45rem 0.55rem;
   border: 1px solid var(--border-strong);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-md);
   color: var(--foreground);
-  font-size: 0.85rem;
-  font-weight: 650;
+  font-size: var(--text-sm);
+  font-weight: 600;
   text-align: start;
   overflow-wrap: anywhere;
 }
@@ -286,7 +286,7 @@
 }
 
 .match-panel-title {
-  font-size: 1.05rem;
+  font-size: var(--text-base);
   font-weight: 700;
 }
 
@@ -302,7 +302,7 @@
   gap: 0.2rem;
   padding: 0.2rem;
   border: 1px solid var(--border);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-md);
   background: var(--surface-tint);
 }
 
@@ -318,10 +318,10 @@
   min-height: 2.75rem;
   padding: 0.25rem 0.2rem;
   border: 1px solid transparent;
-  border-radius: 0.45rem;
+  border-radius: var(--radius-md);
   color: var(--muted-foreground);
-  font-size: 0.8rem;
-  font-weight: 650;
+  font-size: var(--text-note);
+  font-weight: 600;
   text-align: center;
 }
 
@@ -344,8 +344,8 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
-  font-size: 0.8rem;
-  font-weight: 650;
+  font-size: var(--text-note);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -388,7 +388,7 @@
 .match-statistics-metrics dt {
   color: var(--muted-foreground);
   text-align: center;
-  font-size: 0.82rem;
+  font-size: var(--text-note);
 }
 
 .match-statistics-metrics dd {
@@ -397,7 +397,7 @@
   align-items: center;
   gap: 0.55rem;
   font-variant-numeric: tabular-nums;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .match-statistics-metrics strong:last-child {
@@ -424,7 +424,7 @@
 
 .match-panel-message {
   color: var(--muted-foreground);
-  font-size: 0.82rem;
+  font-size: var(--text-note);
   line-height: 1.5;
 }
 
@@ -459,8 +459,8 @@
 
 .match-event-minute {
   color: var(--foreground);
-  font-size: 0.85rem;
-  font-weight: 650;
+  font-size: var(--text-sm);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -497,21 +497,21 @@
   display: grid;
   gap: 0.15rem;
   color: var(--muted-foreground);
-  font-size: 0.8rem;
+  font-size: var(--text-note);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
 .match-event-text > strong {
   color: var(--event-accent);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   font-weight: 700;
 }
 
 .match-event-player {
   color: var(--foreground);
-  font-size: 0.85rem;
-  font-weight: 550;
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
 .match-event-player,

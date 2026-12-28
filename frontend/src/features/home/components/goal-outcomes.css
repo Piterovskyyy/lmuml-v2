@@ -14,7 +14,7 @@
   align-items: baseline;
 }
 .home-start .goal-outcomes > li {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 .goal-outcomes b {
   color: var(--foreground);

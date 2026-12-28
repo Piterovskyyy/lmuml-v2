@@ -14,13 +14,13 @@
   height: auto;
   padding: 0.2rem 0.3rem;
   color: var(--muted-foreground);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   line-height: 1.2;
 }
 
 .knockout-leg-button strong {
   color: var(--foreground);
-  font-size: 0.8125rem;
+  font-size: var(--text-note);
   font-variant-numeric: tabular-nums;
 }
 
