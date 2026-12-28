@@ -2,9 +2,18 @@
   "name": "lmuml-matchday-rehearsal",
   "private": true,
   "scripts": {
-    "test": "node matchday.mjs"
+    "test": "node matchday.mjs",
+    "ui:scan": "node ui-scan.mjs",
+    "ui:quick": "npm run ui:scan && npm --prefix ../frontend test -- PredictionsPage.test.tsx RankingPage.test.tsx",
+    "ui:audit": "npm run ui:scan && playwright test --ignore-snapshots",
+    "ui:baseline": "playwright test --update-snapshots=all",
+    "ui:compare": "npm run ui:scan && playwright test --update-snapshots=none",
+    "ui:report": "playwright show-report ../.local/ui-audit/report"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.58.2",
+    "impeccable": "4.13.21",
     "playwright": "1.58.2"
   }
 }

@@ -10,7 +10,7 @@ const composeFile = fileURLToPath(
 );
 
 // This test owns its database and accepts no external base URL.
-export async function withMatchdayStack(run) {
+export async function withMatchdayStack(run, { build = false } = {}) {
   const name = "lmuml-matchday-" + randomUUID().slice(0, 12);
   const trust = getCACertificates("default");
   const compose = (...args) =>
@@ -58,6 +58,7 @@ export async function withMatchdayStack(run) {
   assert.notEqual(process.env.NODE_TLS_REJECT_UNAUTHORIZED, "0");
   console.log("Test stack:", name);
   try {
+    if (build) compose("build", "web", "backend");
     compose("up", "--detach", "--no-build", "--wait", "--wait-timeout", "100");
     const port = compose("port", "web", "443").match(
       /^127\.0\.0\.1:(\d+)$/,
