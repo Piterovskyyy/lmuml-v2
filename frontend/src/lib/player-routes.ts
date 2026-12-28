@@ -86,7 +86,7 @@ const guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export function readPlayerRouteId(
   hash: string,
   route: `#${string}`,
-  name: "round" | "through" | "match",
+  name: "round" | "through" | "match" | "player",
 ): string | null | undefined {
   if (hashRoute(hash) !== route) return undefined;
   const query = hash.indexOf("?");
@@ -162,6 +162,30 @@ export function matchHash(matchId: string): `#${string}` {
 
 export function matchHref(seasonCode: string, matchId: string): string {
   return seasonHref(seasonCode, matchHash(matchId));
+}
+
+export function duelHash(roundId: string, playerId: string): `#${string}` {
+  return `${roundHash(AppPage.PlayerDuel, roundId)}&player=${encodeURIComponent(playerId)}`;
+}
+
+export function rankingSortHash(sort: string): `#${string}` {
+  return `${PLAYER_PAGES[AppPage.Ranking].href}?sort=${encodeURIComponent(sort)}`;
+}
+
+export function readRankingSort(hash: string): string | null {
+  return new URLSearchParams(hash.split("?")[1]).get("sort");
+}
+
+const registrationView = "register";
+
+export function registrationHref(roundId?: string): `#${string}` {
+  const params = new URLSearchParams({ view: registrationView });
+  if (roundId) params.set("round", roundId);
+  return `${PLAYER_PAGES[AppPage.Account].href}?${params}`;
+}
+
+export function opensRegistration(hash: string): boolean {
+  return new URLSearchParams(hash.split("?")[1]).get("view") === registrationView;
 }
 
 export function predictionSignInHref(roundId?: string): `#${string}` {

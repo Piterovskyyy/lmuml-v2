@@ -12,6 +12,8 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
+    // The scoring test reads the examples shared with the backend.
+    fs: { allow: [".", "../backend/src/test/resources"] },
     proxy: {
       "/api/v1/season-updates": { ...backendProxy, ws: true },
       "/api": backendProxy,
