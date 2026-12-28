@@ -13,7 +13,7 @@
   border-collapse: separate;
   text-align: center;
   font-variant-numeric: tabular-nums;
-  font-size: 0.885rem;
+  font-size: var(--text-sm);
 }
 .metrics-table th,
 .metrics-table td {
@@ -21,7 +21,7 @@
   padding: 0.38rem 0.25rem;
 }
 .metrics-table th {
-  font-weight: 620;
+  font-weight: 600;
 }
 .metrics-table th:first-child {
   position: sticky;
@@ -39,7 +39,7 @@
   z-index: 2;
   background: var(--card);
   color: var(--muted-foreground);
-  font-size: 0.825rem;
+  font-size: var(--text-note);
 }
 .metrics-table thead th:first-child {
   padding-left: 1rem;
@@ -113,10 +113,10 @@
     padding-inline: 0.07rem;
   }
   .metrics-table thead th {
-    font-size: 0.77rem;
+    font-size: var(--text-xs);
   }
   .metrics-table td {
-    font-size: 0.82rem;
+    font-size: var(--text-note);
   }
   .metrics-table tbody th button {
     gap: 0.22rem;

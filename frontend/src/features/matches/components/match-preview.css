@@ -22,8 +22,8 @@
 
 .match-preview > h3 {
   color: var(--foreground);
-  font-size: 1.2rem;
-  font-weight: 720;
+  font-size: var(--text-xl);
+  font-weight: 700;
 }
 
 .preview-block {
@@ -55,7 +55,7 @@
 .preview-form-card h5,
 .preview-absence-card h5 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   font-weight: 700;
 }
 
@@ -89,11 +89,11 @@
 
 .preview-form-metrics dt {
   color: var(--muted-foreground);
-  font-size: 0.82rem;
+  font-size: var(--text-note);
 }
 
 .preview-form-metrics dd {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
@@ -114,7 +114,7 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .preview-h2h-score > span:first-child {
@@ -122,7 +122,7 @@
 }
 
 .preview-h2h-score > strong {
-  font-weight: 750;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -133,7 +133,7 @@
   flex-wrap: wrap;
   gap: 0.15rem 0.55rem;
   color: var(--muted-foreground);
-  font-size: 0.78rem;
+  font-size: var(--text-note);
   text-align: center;
 }
 
@@ -152,7 +152,7 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.86rem;
+  font-size: var(--text-sm);
 }
 
 .preview-absence-photo {
@@ -176,14 +176,14 @@
 
 .preview-absence-card li > small {
   color: var(--muted-foreground);
-  font-size: 0.8rem;
+  font-size: var(--text-note);
 }
 
 .preview-absence-status {
   --absence-tone: var(--muted-foreground);
   color: var(--absence-tone);
-  font-size: 0.78rem;
-  font-weight: 650;
+  font-size: var(--text-note);
+  font-weight: 600;
 }
 
 .preview-absence-status[data-status="MISSING"] {

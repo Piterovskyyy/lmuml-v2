@@ -19,7 +19,7 @@
   gap: 0.6rem;
   padding: clamp(0.85rem, 3vw, 1.5rem);
   border: 1px solid var(--border-strong);
-  border-radius: 1.1rem;
+  border-radius: var(--radius-lg);
   background: var(--card);
 }
 .home-start > *,
@@ -36,7 +36,7 @@
   order: 1;
 }
 .home-start :is(p, dl, li) {
-  font-size: 0.9375rem;
+  font-size: var(--text-md);
   line-height: 1.45;
 }
 .home-card p {
@@ -101,7 +101,7 @@
   min-height: 2.75rem;
 }
 .home-card-heading {
-  font-size: clamp(1.2rem, 2.4vw, 1.5rem);
+  font-size: var(--text-section);
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.025em;
@@ -121,7 +121,7 @@
 .home-shortcut span {
   display: block;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 /* ---- Round summary ---- */
@@ -139,7 +139,7 @@
   color: var(--muted-foreground);
 }
 .home-facts dd {
-  font-weight: 650;
+  font-weight: 600;
   text-align: end;
   overflow-wrap: anywhere;
 }
@@ -176,7 +176,7 @@
 .home-spread-bar > span {
   display: block;
   height: 0.6rem;
-  border-radius: 0.2rem;
+  border-radius: 0.25rem;
   background: color-mix(in srgb, var(--muted-foreground) 55%, var(--card));
 }
 .home-spread > [data-result="true"] > .home-spread-bar > span {
@@ -185,7 +185,7 @@
 .home-spread small {
   grid-column: 2 / -1;
   color: var(--muted-foreground);
-  font-size: 0.8125rem;
+  font-size: var(--text-note);
 }
 
 /* ---- Guest: try a pick ---- */
@@ -199,7 +199,7 @@
   display: contents;
 }
 .home-try-row > span:not(.home-club) {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 .home-try-row > :nth-child(2) {
   text-align: center;
@@ -208,7 +208,7 @@
   text-align: center;
 }
 .home-try-row > strong {
-  font-size: 1.25rem;
+  font-size: var(--text-xl);
   font-variant-numeric: tabular-nums;
 }
 .home-try input {
@@ -217,7 +217,7 @@
   padding: 0;
   border-color: color-mix(in srgb, var(--muted-foreground) 58%, var(--background));
   background: var(--background);
-  font-size: 1.25rem;
+  font-size: var(--text-xl);
   font-weight: 600;
   text-align: center;
 }

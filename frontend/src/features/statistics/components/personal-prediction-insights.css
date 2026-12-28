@@ -7,6 +7,6 @@
 }
 
 .personal-prediction-insights h3 {
-  font-size: clamp(1.15rem, 2vw, 1.38rem);
+  font-size: var(--text-section);
   font-weight: 700;
 }

@@ -8,11 +8,11 @@
   justify-content: space-between;
   gap: 0.625rem;
   padding: 0.55rem 0.8rem;
-  border-radius: 0.7rem;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-strong);
   background: var(--surface-tint);
   color: var(--foreground);
-  font-size: 1rem;
+  font-size: var(--text-base);
   text-align: left;
   font-weight: 500;
 }
@@ -49,7 +49,7 @@
   background: var(--popover);
   color: var(--foreground);
   border: 1px solid var(--border-strong);
-  border-radius: 0.9rem;
+  border-radius: var(--radius-lg);
   box-shadow: 0 12px 40px rgb(0 0 0 / 35%);
   padding: 0.45rem;
 }
@@ -65,9 +65,9 @@
 }
 .search-select-query [data-slot="input"] {
   padding-left: 2.4rem;
-  font-size: 1rem;
+  font-size: var(--text-base);
   background: var(--background);
-  border-radius: 0.6rem;
+  border-radius: var(--radius-md);
 }
 .search-select-panel ul {
   min-height: 0;
@@ -80,7 +80,7 @@
   justify-content: space-between;
   gap: 0.45rem;
   min-height: 2.875rem;
-  border-radius: 0.55rem;
+  border-radius: var(--radius-md);
   padding: 0.55rem 0.75rem;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -92,7 +92,7 @@
 }
 .search-select-panel [aria-selected="true"] {
   color: var(--primary);
-  font-weight: 650;
+  font-weight: 600;
 }
 .search-select-empty {
   padding: 0.75rem;
