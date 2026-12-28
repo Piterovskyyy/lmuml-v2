@@ -28,5 +28,5 @@ Mecz i ranking przychodzą z dwóch odczytów. Odpowiedź zawiera wynik wyjścio
 
 ## Granice
 
-- Karta pokazuje jeden następny gol. Układanie dowolnych wyników w kilku meczach naraz pozostaje poza zakresem. Przy takiej potrzebie liczba kombinacji przemawia za obliczeniem w przeglądarce. Zakres jednego gola wynika z rekomendacji i czeka na potwierdzenie właściciela.
+- Karta pokazuje jeden następny gol. Układanie dowolnych wyników w kilku meczach naraz pozostaje poza zakresem. Przy takiej potrzebie liczba kombinacji przemawia za obliczeniem w przeglądarce.
 - Gość widzi trwające mecze bez miejsc, bo nie ma go w klasyfikacji.
