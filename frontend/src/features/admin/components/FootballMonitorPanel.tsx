@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Activity, CalendarClock, ChevronDown, Database, Gauge } from "lucide-react";
 import type { FootballMonitor } from "../api/football-monitor";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
+import { polishCount } from "@/lib/polish-count";
 import "./football-monitor.css";
 
 const dateTime = new Intl.DateTimeFormat("pl-PL", {
@@ -9,8 +10,18 @@ const dateTime = new Intl.DateTimeFormat("pl-PL", {
   dateStyle: "short",
   timeStyle: "short",
 });
+const time = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: DISPLAY_TIME_ZONE,
+  hour: "numeric",
+  minute: "2-digit",
+});
 const day = new Intl.DateTimeFormat("pl-PL", { timeZone: "UTC", day: "numeric", month: "short" });
 const number = new Intl.NumberFormat("pl-PL");
+
+/** The provider starts a new day at midnight UTC, which is 1:00 or 2:00 in Poland. */
+function resetTime(observedAt: string) {
+  return time.format(new Date(observedAt).setUTCHours(24, 0, 0, 0));
+}
 const operations = new Map([
   ["details", "Szczegóły meczu"],
   ["fixture_details", "Szczegóły meczu"],
@@ -59,29 +70,27 @@ function Account({ data }: { data: FootballMonitor }) {
       </h3>
       {account ? (
         <>
-          <strong>
-            {number.format(account.remaining)} <small>pozostało do wykorzystania</small>
-          </strong>
           <Meter
             label="Wykorzystano"
             value={account.limit - account.remaining}
             max={account.limit}
           />
           <p>
-            Odczyt dostawcy · {dateTime.format(new Date(account.observedAt))}. Limit odnawia się o
-            północy UTC.
+            Zostało <b>{number.format(account.remaining)}</b>. Stan z{" "}
+            {dateTime.format(new Date(account.observedAt))}. Limit odnawia się o{" "}
+            {resetTime(account.observedAt)} czasu polskiego.
           </p>
         </>
       ) : (
         <p>Brak dzisiejszego odczytu limitu. Pojawi się po odpowiedzi API z informacją o koncie.</p>
       )}
-      <h4>Rezerwacje aplikacji dzisiaj</h4>
-      <Meter label="Automatyczne Pro" value={data.proReserved} max={data.proCap} />
-      <Meter label="Ręczne" value={data.manualReserved} max={data.manualCap} />
-      <p>Rezerwacja poprzedza wysłanie zapytania. Te limity obowiązują w aplikacji.</p>
+      <h4>Dzisiejsze limity w aplikacji</h4>
+      <Meter label="Pobieranie automatyczne" value={data.proReserved} max={data.proCap} />
+      <Meter label="Pobieranie ręczne" value={data.manualReserved} max={data.manualCap} />
+      <p>Aplikacja pilnuje ich sama i liczy każde zapytanie, zanim je wyśle.</p>
       {days.length > 0 && (
         <>
-          <h4>Zapytania z ostatnich 7 dni · UTC</h4>
+          <h4>Zapytania z ostatnich 7 dni</h4>
           <ol className="monitor-days">
             {days.map((row) => (
               <li key={row.day}>
@@ -91,7 +100,7 @@ function Account({ data }: { data: FootballMonitor }) {
               </li>
             ))}
           </ol>
-          <p>Dni z zarejestrowanym ruchem, bez sprawdzania stanu konta.</p>
+          <p>Tylko dni, w których aplikacja pytała API. Nie liczymy sprawdzania stanu konta.</p>
         </>
       )}
     </section>
@@ -108,9 +117,7 @@ function Coverage({ data, action }: { data: FootballMonitor; action: ReactNode }
       </h3>
       {coverage.finished ? (
         <>
-          <strong>
-            {coverage.finished} <small>· zakończone spotkania</small>
-          </strong>
+          <p>Zakończone mecze, dla których mamy już dane:</p>
           {(Object.keys(categories) as (keyof typeof categories)[]).map((key) => (
             <Meter
               key={key}
@@ -126,7 +133,7 @@ function Coverage({ data, action }: { data: FootballMonitor; action: ReactNode }
       {coverage.eligible > 0 ? (
         <>
           <p>
-            Do uzupełnienia teraz · <b>{coverage.eligible}</b>. Jedno zapytanie obejmie{" "}
+            Do uzupełnienia teraz: <b>{coverage.eligible}</b>. Jedno zapytanie obejmie{" "}
             {batchSize === 1 ? "jeden mecz" : "do 20 meczów"}. Po pobraniu odczekamy dobę przed
             kolejną próbą dla tego samego spotkania.
           </p>
@@ -143,9 +150,10 @@ function Coverage({ data, action }: { data: FootballMonitor; action: ReactNode }
       </h4>
       {forecast ? (
         <p>
-          {day.format(new Date(forecast.day))} · liczba spotkań {forecast.fixtures} · około{" "}
-          <b>{forecast.liveRequests} zapytań</b> o wyniki na żywo. Szacunek dla Pro zakłada 120
-          minut na mecz i wspólne pobieranie do 20 spotkań co pół minuty.
+          {day.format(new Date(forecast.day))},{" "}
+          {polishCount(forecast.fixtures, "mecz", "mecze", "meczów")}. Wyniki na żywo zajmą około{" "}
+          <b>{polishCount(forecast.liveRequests, "zapytanie", "zapytania", "zapytań")}</b>.
+          Zakładamy 120 minut na mecz i pobieranie do 20 meczów naraz co pół minuty.
         </p>
       ) : (
         <p>Brak kolejnych spotkań z ustalonym terminem.</p>
@@ -158,10 +166,10 @@ function Requests({ data }: { data: FootballMonitor }) {
   return (
     <div className="monitor-logs">
       <details>
-        <summary>Zapytania według endpointu · dziś ({data.endpoints.length})</summary>
+        <summary>Dzisiejsze zapytania według rodzaju ({data.endpoints.length})</summary>
         <p>
-          Oba procesy synchronizacji, wszystkie sezony. Sprawdzenie konta /status pokazujemy
-          oddzielnie od limitu.
+          Pobieranie automatyczne i ręczne ze wszystkich sezonów. Sprawdzania stanu konta nie
+          wliczamy do limitu.
         </p>
         {data.endpoints.length === 0 ? (
           <p>Nie zarejestrowano dziś zapytań.</p>
