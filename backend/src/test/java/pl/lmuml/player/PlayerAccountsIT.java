@@ -744,6 +744,17 @@ class PlayerAccountsIT {
         assertThat(season.path("fixturesRevision").asLong()).isEqualTo(7);
         assertThat(publicRanking.path("fixturesRevision")).isEqualTo(season.path("fixturesRevision"));
         assertThat(publicRanking.path("entries")).hasSameSizeAs(season.path("entries"));
+        var playerIds = database.query("SELECT display_name, id FROM lmuml.players", rows -> {
+            var ids = new java.util.HashMap<String, String>();
+            while (rows.next()) ids.put(rows.getString("display_name"), rows.getString("id"));
+            return ids;
+        });
+        for (String table : List.of("entries", "projectedEntries")) {
+            assertThat(publicRanking.path(table)).isNotEmpty()
+                    .allSatisfy(entry -> assertThat(entry.has("playerId")).isFalse());
+            assertThat(season.path(table)).isNotEmpty().allSatisfy(entry -> assertThat(entry.path("playerId").asString())
+                    .isEqualTo(playerIds.get(entry.path("displayName").asString())));
+        }
         assertThat(publicRanking.path("entries")).allSatisfy(entry -> {
             assertThat(entry.path("isCurrentPlayer").asBoolean()).isFalse();
             assertThat(entry.path("displayName").asString()).isNotEqualTo("Feliks");
@@ -848,7 +859,7 @@ class PlayerAccountsIT {
         try {
             var ranking = readRanking(mvc, get(RANKING).session(browser));
             assertThat(ranking.path("entries")).isEqualTo(officialEntries);
-            assertThat(ranking.path("projectedEntries").get(0)).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
+            assertThat(withoutPlayerId(ranking.path("projectedEntries").get(0))).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
                     "position", 1, "officialPosition", 1, "displayName", "Ada", "points", 26, "livePoints", 8,
                     "livePredictions", 1, "exactScores", 1, "correctOutcomes", 3, "isCurrentPlayer", true)));
 
@@ -857,7 +868,7 @@ class PlayerAccountsIT {
                     .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
             var byExact = readRanking(mvc, get(RANKING).session(browser).param("sort", "EXACT_SCORES"))
                     .path("projectedEntries");
-            assertThat(byExact.get(0)).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
+            assertThat(withoutPlayerId(byExact.get(0))).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
                     "position", 1, "officialPosition", 3, "displayName", "Hubert", "points", 20, "livePoints", 10,
                     "livePredictions", 1, "exactScores", 2, "correctOutcomes", 2, "isCurrentPlayer", false)));
             assertThat(byExact.get(1).path("displayName").asString()).isEqualTo("Ada");
@@ -938,7 +949,8 @@ class PlayerAccountsIT {
 
         var personalRecap = readRanking(mvc, get(path).session(browser)).path("recap");
         assertThat(personalRecap.path("personal")).isEqualTo(JSON.<JsonNode>valueToTree(Map.of(
-                "points", 8, "bestMatch", Map.of("matchId", "a3000000-0000-0000-0000-000000000002",
+                "points", 8, "position", 2, "previousPosition", 1,
+                "bestMatch", Map.of("matchId", "a3000000-0000-0000-0000-000000000002",
                         "homeTeamName", "Gospodarze", "awayTeamName", "Goście", "points", 8))));
 
         try {
@@ -1327,7 +1339,13 @@ class PlayerAccountsIT {
             List<ScoredPrediction> predictions) {}
 
     private static void assertRanking(JsonNode ranking, RankingEntry... entries) {
-        assertThat(ranking.path("entries")).isEqualTo(JSON.readTree(JSON.writeValueAsBytes(List.of(entries))));
+        var expected = JSON.readTree(JSON.writeValueAsBytes(List.of(entries)));
+        assertThat(ranking.path("entries").valueStream().map(PlayerAccountsIT::withoutPlayerId).toList())
+                .isEqualTo(expected.valueStream().toList());
+    }
+
+    private static JsonNode withoutPlayerId(JsonNode entry) {
+        return ((ObjectNode) entry.deepCopy()).without("playerId");
     }
 
     private record RankingEntry(int position, String displayName, int points, int exactScores, int correctOutcomes,

@@ -56,7 +56,7 @@ Serwer odpowiada bieżącymi wersjami meczów i tabeli. Wysyła kolejną wiadomo
 {"type":"fixtures","fixturesRevision":12,"fixturesCapturedAt":"2026-10-26T20:15:00.123456Z","standingsCapturedAt":"2026-10-26T20:18:00Z"}
 ```
 
-`GET /api/v1/seasons/{seasonCode}/matches` i `GET /api/v1/player/seasons/{seasonCode}/ranking` zwracają `fixturesRevision` oraz `fixturesCapturedAt` z tego samego odczytu bazy co dane. Zmiana któregokolwiek pola względem REST powoduje odświeżenie. Rozgrywki i Start dodatkowo porównują `standingsCapturedAt` z `standings.capturedAt`. Aktywna zakładka modalu odświeża w oknie meczowym własny odczyt REST i pokazuje poprzednie dane podczas oczekiwania.
+`GET /api/v1/seasons/{seasonCode}/matches` i `GET /api/v1/player/seasons/{seasonCode}/ranking` zwracają `fixturesRevision` oraz `fixturesCapturedAt` z tego samego odczytu bazy co dane. Zmiana któregokolwiek pola względem REST powoduje odświeżenie. Rozgrywki dodatkowo porównują `standingsCapturedAt` z `standings.capturedAt`. Aktywna zakładka modalu odświeża w oknie meczowym własny odczyt REST i pokazuje poprzednie dane podczas oczekiwania.
 
 Przykładowo partia dla meczu A z 21:05 zmienia wersję na 12. Później dociera partia z 21:04 dla meczu B, poprzednio obserwowanego o 21:00. Po zapisie wersja wynosi 13, a najnowsza obserwacja sezonu nadal pochodzi z 21:05. Ponowienie tej samej partii Pro dla B zostaje pominięte. Przeglądarka po rozłączeniu może przeskoczyć kilka wersji i pobrać aktualny stan jednym żądaniem.
 
@@ -114,7 +114,7 @@ Nieistniejąca lub nieopublikowana runda zwraca 404. Zapis i wycofanie korzystaj
 
 ## Ranking sezonu
 
-`GET /api/v1/player/seasons/{seasonCode}/ranking` jest dostępny dla gości. Tylko sesja gracza pozwala rozpoznać jego pozycję w odpowiedzi przez `isCurrentPlayer`. Panel administratora odczytuje ten sam ranking przez `GET /api/admin/seasons/{seasonCode}/ranking` w sesji administratora.
+`GET /api/v1/player/seasons/{seasonCode}/ranking` jest dostępny dla gości. Tylko sesja gracza pozwala rozpoznać jego pozycję w odpowiedzi przez `isCurrentPlayer`. Zalogowany gracz dostaje też `playerId` każdego wpisu w `entries` i `projectedEntries`, potrzebne do linku do pojedynku. Gość i administrator nie otrzymują tego pola. Panel administratora odczytuje ten sam ranking przez `GET /api/admin/seasons/{seasonCode}/ranking` w sesji administratora.
 
 Parametr `roundId` obejmuje jedną opublikowaną rundę. `throughRoundId` obejmuje opublikowane rundy od początku sezonu do wybranej rundy włącznie. Bez obu parametrów ranking obejmuje cały sezon. Podanie obu parametrów daje 400, a runda z innego sezonu lub bez publikacji daje 404.
 
@@ -246,7 +246,7 @@ Mecze odwołane i walkowery pomijamy w punktacji i statystykach typowania. Pozwa
 
 `GET /api/v1/seasons/{seasonCode}/round-recap` zwraca `{ "recap": null }`, jeśli żadna opublikowana runda sezonu nie ma kompletu rozliczalnych spotkań. W przeciwnym razie `recap` zawiera jej `round` (`id`, `number`, `name`), zwycięzców `winners` (`displayName`, `points`) oraz `biggestClimbers` (`displayName`, `placesGained`). Awans porównuje klasyfikację sezonu przed uwzględnieniem rundy i po niej. Gracze bez wcześniejszego miejsca nie mają obliczanego awansu. Pełne remisy obejmują wszystkich współzwycięzców i graczy z równym największym awansem.
 
-`personal` zwraca `points` i `bestMatch` (`matchId`, `homeTeamName`, `awayTeamName`, `points`) dla bieżącego gracza z rozliczonym typem. Dla gości albo graczy bez rozliczonego typu ma wartość `null`. Odpowiedź jest oznaczona `Cache-Control: no-store` i `Vary: Cookie`. Nieznany sezon zwraca `404`.
+`personal` zwraca `points`, `position`, `previousPosition` i `bestMatch` (`matchId`, `homeTeamName`, `awayTeamName`, `points`) dla bieżącego gracza z rozliczonym typem. `position` to miejsce w samej rundzie, a `previousPosition` to miejsce w sezonie przed nią. Przed pierwszą rozliczoną rundą gracza `previousPosition` ma wartość `null`. Dla gości albo graczy bez rozliczonego typu ma wartość `null`. Odpowiedź jest oznaczona `Cache-Control: no-store` i `Vary: Cookie`. Nieznany sezon zwraca `404`.
 
 ## Model odpowiedzi dla Reacta
 

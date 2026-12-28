@@ -11,6 +11,8 @@ const roundRecapSchema = z.object({
   personal: z
     .object({
       points,
+      position: z.number().int().positive().optional(),
+      previousPosition: z.number().int().positive().nullable().optional(),
       bestMatch: z.object({
         matchId: z.guid(),
         homeTeamName: z.string().min(1),

@@ -22,6 +22,7 @@ export const playerRankingSchema = z.object({
       z.object({
         position: z.number().int().positive(),
         officialPosition: z.number().int().positive().nullable(),
+        playerId: z.guid().optional(),
         displayName: z.string().min(1),
         points: z.number().int(),
         livePoints: z.number().int(),
@@ -45,6 +46,7 @@ export const playerRankingSchema = z.object({
   entries: z.array(
     z.object({
       position: z.number().int().positive(),
+      playerId: z.guid().optional(),
       displayName: z.string().min(1),
       points: z.number().int(),
       latestRoundPoints: z.number().int().nullable().optional(),

@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -164,7 +165,8 @@ class PlayerRankingQuery {
         var official = PredictionLeaderboard.rank(totals.values(), sort);
         List<Entry> entries = official.stream().map(placement -> {
             PlayerTotal player = placement.player();
-            return new Entry(placement.position(), player.displayName(), player.points(), player.exactScores(),
+            return new Entry(placement.position(), sharedId(player, currentPlayerId), player.displayName(),
+                    player.points(), player.exactScores(),
                     player.correctOutcomes(), player.predictions(), player.playerId().equals(currentPlayerId),
                     latestScoredRound == null ? null : player.latestRoundPoints());
         }).toList();
@@ -189,10 +191,16 @@ class PlayerRankingQuery {
             var player = placement.player();
             var liveScore = live.get(player.playerId());
             return new ProjectedEntry(placement.position(), officialPositions.get(player.playerId()),
-                    player.displayName(), player.points(), liveScore == null ? 0 : liveScore.points(),
+                    sharedId(player, currentPlayerId), player.displayName(), player.points(),
+                    liveScore == null ? 0 : liveScore.points(),
                     liveScore == null ? 0 : liveScore.predictions(), player.exactScores(), player.correctOutcomes(),
                     player.playerId().equals(currentPlayerId));
         }).toList();
+    }
+
+    // Visitors see no stable player ids, as in the shared predictions.
+    private static UUID sharedId(PlayerTotal player, UUID currentPlayerId) {
+        return currentPlayerId == null ? null : player.playerId();
     }
 
     private record Season(UUID id, String name, Instant fixturesCapturedAt, long fixturesRevision) {}
@@ -202,9 +210,11 @@ class PlayerRankingQuery {
             List<LiveEntry> liveEntries, List<ProjectedEntry> projectedEntries, List<Instant> refreshKickoffs,
             Round latestScoredRound, Instant fixturesCapturedAt, long fixturesRevision) {}
     record Round(UUID id, int number, String name) {}
-    record Entry(int position, String displayName, long points, int exactScores, int correctOutcomes, int settledPredictions,
-            boolean isCurrentPlayer, Long latestRoundPoints) {}
+    record Entry(int position, @JsonInclude(JsonInclude.Include.NON_NULL) UUID playerId, String displayName, long points,
+            int exactScores, int correctOutcomes, int settledPredictions, boolean isCurrentPlayer,
+            Long latestRoundPoints) {}
     record LiveEntry(String displayName, long points, int predictions, boolean isCurrentPlayer) {}
-    record ProjectedEntry(int position, Integer officialPosition, String displayName, long points, long livePoints,
-            int livePredictions, int exactScores, int correctOutcomes, boolean isCurrentPlayer) {}
+    record ProjectedEntry(int position, Integer officialPosition, @JsonInclude(JsonInclude.Include.NON_NULL) UUID playerId,
+            String displayName, long points, long livePoints, int livePredictions, int exactScores, int correctOutcomes,
+            boolean isCurrentPlayer) {}
 }
