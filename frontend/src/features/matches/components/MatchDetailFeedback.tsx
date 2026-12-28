@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { commonCopy } from "@/lib/common-copy";
 import { DISPLAY_TIME_ZONE } from "../model/match-presentation";
 
 const statNumber = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2 });
@@ -23,7 +24,7 @@ export function MatchDetailError({ message, retry }: { message: string; retry: (
         {message}
       </p>
       <Button type="button" variant="outline" onClick={retry}>
-        Ponów próbę
+        {commonCopy.retry}
       </Button>
     </div>
   );

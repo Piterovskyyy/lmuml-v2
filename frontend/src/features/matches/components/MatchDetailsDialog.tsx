@@ -151,7 +151,11 @@ export function MatchDetailsDialog({
         {open && (
           <DeferredContent
             key={`${match.id}:${match.homeTeam.id}:${match.awayTeam.id}`}
-            fallback={<p role="status">Wczytuję szczegóły meczu…</p>}
+            fallback={
+              <p className="match-panel-message match-dialog-loading" role="status">
+                Wczytuję szczegóły meczu…
+              </p>
+            }
           >
             <MatchDetailsContent
               match={match}

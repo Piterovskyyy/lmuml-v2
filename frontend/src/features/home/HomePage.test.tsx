@@ -62,8 +62,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const renderHome = (seasonCode = homeSeason) =>
-  render(<HomePage seasonCode={seasonCode} reduceMotion />);
+const renderHome = (seasonCode = homeSeason) => render(<HomePage seasonCode={seasonCode} />);
 const title = (name: string | RegExp) => screen.findByRole("heading", { level: 1, name });
 const region = async (name: string) => within(await screen.findByRole("region", { name }));
 

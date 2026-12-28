@@ -103,7 +103,13 @@ function TeamRoster({
   );
 }
 
-export function MatchLineupsPanel({ match }: { match: FootballMatch }) {
+export function MatchLineupsPanel({
+  match,
+  titleHidden = false,
+}: {
+  match: FootballMatch;
+  titleHidden?: boolean;
+}) {
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
   const { id: matchId, homeTeam, awayTeam } = match;
@@ -117,7 +123,7 @@ export function MatchLineupsPanel({ match }: { match: FootballMatch }) {
 
   return (
     <section className="match-lineups" aria-labelledby={headingId} ref={panel} tabIndex={-1}>
-      <h3 className="match-panel-title" id={headingId}>
+      <h3 className={titleHidden ? "sr-only" : "match-panel-title"} id={headingId}>
         Składy meczowe
       </h3>
       {state.status === MatchDetailStatus.Loading && (

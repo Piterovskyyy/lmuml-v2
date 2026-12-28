@@ -86,7 +86,7 @@ it("opens a shared match outside the visible page and closes onto the match list
 
   render(
     <LazyMotion features={domAnimation}>
-      <MatchesPage seasonCode={data.season.code} reduceMotion />
+      <MatchesPage seasonCode={data.season.code} />
     </LazyMotion>,
   );
 
@@ -146,7 +146,7 @@ it("loads a club profile only after opening it and keeps the table available on 
 
   render(
     <LazyMotion features={domAnimation}>
-      <MatchesPage seasonCode={data.season.code} reduceMotion />
+      <MatchesPage seasonCode={data.season.code} />
     </LazyMotion>,
   );
 
@@ -157,7 +157,7 @@ it("loads a club profile only after opening it and keeps the table available on 
   const modal = within(await screen.findByRole("dialog", { name: "FC Północ 1" }));
   expect(modal.getByRole("heading", { name: "Faza ligowa" })).toBeVisible();
   expect(await modal.findByText("Nie udało się pobrać danych drużyny.")).toBeVisible();
-  fireEvent.click(modal.getByRole("button", { name: "Ponów próbę" }));
+  fireEvent.click(modal.getByRole("button", { name: "Spróbuj ponownie" }));
   expect(await modal.findByText("Stadion Północny")).toBeVisible();
   expect(modal.getByText("Polska")).toBeVisible();
   expect(modal.getByText("1905")).toBeVisible();
@@ -306,7 +306,7 @@ it.each([true, false])(
 
     render(
       <LazyMotion features={domAnimation}>
-        <MatchesPage seasonCode={data.season.code} reduceMotion />
+        <MatchesPage seasonCode={data.season.code} />
       </LazyMotion>,
     );
     const trigger = await screen.findByRole("button", { name: "Profil: FC Północ 1" });
@@ -338,7 +338,7 @@ it.each([true, false])(
     fireEvent.click(careerButton);
     expect(careerButton).toHaveAttribute("aria-expanded", "true");
     expect(await playerPanel.findByText("Nie udało się pobrać historii kariery.")).toBeVisible();
-    fireEvent.click(playerPanel.getByRole("button", { name: "Ponów próbę" }));
+    fireEvent.click(playerPanel.getByRole("button", { name: "Spróbuj ponownie" }));
     expect(await playerPanel.findByText("2017–2019, 2021")).toBeVisible();
     expect(playerPanel.getByRole("heading", { name: "Cała kariera" })).toBeVisible();
     expect(playerPanel.getByText("Brak danych o sezonach")).toBeVisible();
@@ -481,7 +481,7 @@ it("shows coach tenures and expands career trophies from the same club profile",
 
   render(
     <LazyMotion features={domAnimation}>
-      <MatchesPage seasonCode={data.season.code} reduceMotion />
+      <MatchesPage seasonCode={data.season.code} />
     </LazyMotion>,
   );
   const trigger = await screen.findByRole("button", { name: "Profil: FC Północ 1" });
@@ -620,7 +620,8 @@ describe("MatchBrowser", () => {
     fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(window.history.state?.matchDialog).toBeUndefined());
-    expect(screen.getByRole("heading", { name: "Nie znaleźliśmy takich meczów" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Teraz nie trwa żaden mecz" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Wyczyść filtry" })).not.toBeInTheDocument();
     await waitFor(() => expect(container.querySelector("main")).toHaveFocus());
   });
 

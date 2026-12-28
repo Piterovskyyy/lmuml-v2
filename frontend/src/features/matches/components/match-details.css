@@ -117,6 +117,10 @@
   flex: none;
 }
 
+.match-dialog-loading {
+  padding: 0.5rem var(--match-dialog-padding) var(--match-dialog-padding);
+}
+
 .match-dialog[data-match-tabs] .match-dialog-scroll {
   overflow-anchor: none;
   scrollbar-gutter: stable;

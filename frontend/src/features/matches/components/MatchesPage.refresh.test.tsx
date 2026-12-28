@@ -162,7 +162,7 @@ it("refreshes the displayed table once when only the standings revision changes"
   render(
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="always">
-        <MatchesPage reduceMotion />
+        <MatchesPage />
       </MotionConfig>
     </LazyMotion>,
   );
@@ -223,7 +223,7 @@ it("preserves the season, loaded matches and filters through a failed refresh an
   render(
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="always">
-        <MatchesPage reduceMotion />
+        <MatchesPage />
       </MotionConfig>
     </LazyMotion>,
   );
@@ -280,7 +280,7 @@ it.each([null, undefined])("hides the capture time when the API sends %s", async
   render(
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="always">
-        <MatchesPage reduceMotion />
+        <MatchesPage />
       </MotionConfig>
     </LazyMotion>,
   );
@@ -308,7 +308,7 @@ it("refreshes matches during the match window and keeps the active filters", asy
     render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig reducedMotion="always">
-          <MatchesPage reduceMotion />
+          <MatchesPage />
         </MotionConfig>
       </LazyMotion>,
     );
@@ -354,7 +354,7 @@ it("updates matches through WebSocket and resumes polling after a disconnect", a
     render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig reducedMotion="always">
-          <MatchesPage reduceMotion />
+          <MatchesPage />
         </MotionConfig>
       </LazyMotion>,
     );

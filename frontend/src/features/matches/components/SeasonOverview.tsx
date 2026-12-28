@@ -1,6 +1,3 @@
-import { CompetitionView, COMPETITION_HREFS } from "@/lib/player-routes";
-import { ArrowDown } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import type { SeasonMatchesResponse } from "../api/season-matches";
 import { tournamentStage, TournamentStage } from "../model/competition-stage";
 import { formatScore, primaryScore } from "../model/match-presentation";
@@ -58,7 +55,7 @@ export function SeasonOverview({ data }: { data: SeasonMatchesResponse }) {
           </div>
         </dl>
         <p className="summary-caption">
-          Cały katalog, łącznie z kwalifikacjami.{allGoalsKnown && " Gole bez serii karnych."}
+          Razem z kwalifikacjami.{allGoalsKnown && " Gole bez serii karnych."}
         </p>
       </section>
       {featured && (
@@ -86,11 +83,6 @@ export function SeasonOverview({ data }: { data: SeasonMatchesResponse }) {
               <span>{featured.awayTeam.name}</span>
             </div>
           </div>
-          <Button variant="outline" asChild className="w-full">
-            <a href={COMPETITION_HREFS[CompetitionView.Fixtures]}>
-              Przeglądaj mecze <ArrowDown aria-hidden="true" size={16} />
-            </a>
-          </Button>
         </section>
       )}
       <section className="results-guide" id="o-wynikach" aria-labelledby="results-guide-heading">

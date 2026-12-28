@@ -102,7 +102,9 @@ function HeadToHead({ data }: { data: NonNullable<MatchPreview["headToHead"]> })
           </ol>
         </>
       ) : (
-        <p className="match-panel-message">Brak wcześniejszych spotkań w danych dostawcy.</p>
+        <p className="match-panel-message">
+          Nie mamy danych o wcześniejszych spotkaniach tych drużyn.
+        </p>
       )}
       <MatchDetailCaptureTime capturedAt={data.capturedAt} />
     </section>
@@ -154,7 +156,7 @@ function Absences({
           })}
         </div>
       ) : (
-        <p className="match-panel-message">Dostawca nie zgłosił nieobecności w tym meczu.</p>
+        <p className="match-panel-message">Nie zgłoszono nieobecności w tym meczu.</p>
       )}
       <MatchDetailCaptureTime capturedAt={data.capturedAt} />
     </section>

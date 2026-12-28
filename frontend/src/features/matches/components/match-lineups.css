@@ -162,7 +162,7 @@
   border-radius: 0.32rem;
   background: var(--card);
   color: var(--foreground);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   line-height: 1.1;
@@ -198,7 +198,7 @@
   border-radius: 0.32rem;
   background: var(--surface-tint);
   color: var(--badge-color);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   font-weight: 650;
   white-space: nowrap;
@@ -357,6 +357,10 @@
   justify-content: center;
   gap: 0.12rem;
   width: 100%;
+}
+
+.lineup-pitch-player .lineup-player-number {
+  font-size: 0.62rem;
 }
 
 .lineup-pitch-player .lineup-player-badge {

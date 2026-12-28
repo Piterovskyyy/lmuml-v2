@@ -87,13 +87,15 @@ export function ClubSeasonPlayers({
   seasonCode,
   teamId,
   careers,
+  titleHidden,
 }: {
   players: SeasonPlayers | null;
   competitionLabel: string;
+  titleHidden: boolean;
 } & CareerContext) {
   return (
     <section className="club-profile-block">
-      <h3>Występy w sezonie</h3>
+      <h3 className={titleHidden ? "sr-only" : undefined}>Występy w sezonie</h3>
       <p className="club-profile-message">{competitionLabel}</p>
       {players?.items.length ? (
         <>

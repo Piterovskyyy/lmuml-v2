@@ -407,7 +407,7 @@ describe("Match details statistics", () => {
     expect(dialog.getByRole("group", { name: "Wynik meczu" })).toHaveTextContent("1 : 0");
     fireEvent.mouseDown(dialog.getByRole("tab", { name: "Przebieg" }), { button: 0 });
     expect(dialog.getByText("Po 90 minutach")).toBeInTheDocument();
-    expect(dialog.queryByRole("button", { name: "Ponów próbę" })).not.toBeInTheDocument();
+    expect(dialog.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
   });
 
   it("retries a temporary error and aborts the pending read on close", async () => {
@@ -421,7 +421,7 @@ describe("Match details statistics", () => {
     await selectStatistics();
 
     const dialog = within(screen.getByRole("dialog"));
-    fireEvent.click(await dialog.findByRole("button", { name: "Ponów próbę" }));
+    fireEvent.click(await dialog.findByRole("button", { name: "Spróbuj ponownie" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     const signal = fetchMock.mock.calls[2]?.[1].signal;
     expect(signal?.aborted).toBe(false);
@@ -500,9 +500,7 @@ describe("Match details statistics", () => {
     );
     fireEvent.click(showMatch(MatchState.Scheduled));
     const preview = within(await screen.findByRole("region", { name: "Przed meczem" }));
-    expect(
-      await preview.findByText("Dostawca nie zgłosił nieobecności w tym meczu."),
-    ).toBeInTheDocument();
+    expect(await preview.findByText("Nie zgłoszono nieobecności w tym meczu.")).toBeInTheDocument();
     expect(
       preview.getByText("Brak danych o formie drużyn i bezpośrednich spotkaniach."),
     ).toBeInTheDocument();
@@ -784,11 +782,11 @@ describe("Match player statistics", () => {
     expect(await screen.findByText("57,5%")).toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Zawodnicy" }), { button: 0 });
     const playerPanel = within(screen.getByRole("region", { name: "Statystyki zawodników" }));
-    fireEvent.click(await playerPanel.findByRole("button", { name: "Ponów próbę" }));
+    fireEvent.click(await playerPanel.findByRole("button", { name: "Spróbuj ponownie" }));
     expect(
       await playerPanel.findByText("Brak zapisanych statystyk zawodników do tego meczu."),
     ).toBeInTheDocument();
-    expect(playerPanel.queryByRole("button", { name: "Ponów próbę" })).not.toBeInTheDocument();
+    expect(playerPanel.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Wynik meczu" })).toHaveTextContent("1 : 0");
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Drużyny" }), { button: 0 });
@@ -927,7 +925,7 @@ describe("Match details timeline", () => {
     vi.stubGlobal("fetch", fetchMock);
     fireEvent.click(showMatch());
 
-    const retry = await screen.findByRole("button", { name: "Ponów próbę" });
+    const retry = await screen.findByRole("button", { name: "Spróbuj ponownie" });
     fireEvent.click(retry);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const signal = fetchMock.mock.calls[1]?.[1].signal;

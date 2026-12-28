@@ -161,7 +161,6 @@ export function App() {
                   key={sessionVersion}
                   seasonCode={seasonCode}
                   seasonFallback={seasonFallback}
-                  reduceMotion={reduceMotion}
                 />
               </div>
             )}
@@ -174,7 +173,7 @@ export function App() {
                 >
                   <DeferredContent fallback={loadingPage}>
                     {showDemo ? (
-                      <PredictionsPage reduceMotion={reduceMotion} />
+                      <PredictionsPage />
                     ) : (
                       seasonCode && (
                         <PublishedPredictionsPage
@@ -194,11 +193,7 @@ export function App() {
                 hidden={page !== AppPage.Competitions}
               >
                 <DeferredContent fallback={loadingPage}>
-                  <MatchesPage
-                    seasonCode={seasonCode}
-                    reduceMotion={reduceMotion}
-                    active={page === AppPage.Competitions}
-                  />
+                  <MatchesPage seasonCode={seasonCode} active={page === AppPage.Competitions} />
                 </DeferredContent>
               </div>
             )}

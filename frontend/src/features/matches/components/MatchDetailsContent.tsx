@@ -97,7 +97,7 @@ export default function MatchDetailsContent({
             <MatchStatisticsPanel match={match} onScopeChange={resetPanelScroll} />
           </Tabs.Content>
           <Tabs.Content value={MatchDetailTab.Lineups}>
-            <MatchLineupsPanel match={match} />
+            <MatchLineupsPanel match={match} titleHidden />
           </Tabs.Content>
         </>
       ) : (

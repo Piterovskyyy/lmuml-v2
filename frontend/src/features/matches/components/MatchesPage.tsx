@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from "react";
-import { m } from "motion/react";
 import {
   ArrowDown,
   ArrowDownUp,
@@ -82,11 +81,9 @@ const ALL_TOURNAMENT_ROUNDS = "all";
 const allTournamentRoundsLabel = "Wszystkie rundy";
 
 export function MatchesPage({
-  reduceMotion,
   active = true,
   seasonCode = readSeasonCode(),
 }: {
-  reduceMotion: boolean;
   active?: boolean;
   seasonCode?: string;
 }) {
@@ -144,12 +141,7 @@ export function MatchesPage({
 
   return (
     <main tabIndex={-1}>
-      <m.header
-        className="page-heading page-container"
-        initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-      >
+      <header className="page-heading page-container">
         <h1 id="page-heading">Rozgrywki</h1>
         <p>{data ? `${data.competition.name} · sezon ${seasonLabel}` : "Terminarz i wyniki"}</p>
         {fixturesCapturedAt && (
@@ -160,7 +152,7 @@ export function MatchesPage({
             </time>
           </p>
         )}
-      </m.header>
+      </header>
 
       <div className="page-container">
         {isHistorical && (
@@ -311,6 +303,12 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
     status !== MatchFilter.All ||
     round !== ALL_TOURNAMENT_ROUNDS ||
     day !== ALL_MATCH_DAYS;
+  const hasLive = filterMatches(data.matches, "", MatchFilter.Live).length > 0;
+  const onlyLiveFilter =
+    status === MatchFilter.Live &&
+    query === "" &&
+    round === ALL_TOURNAMENT_ROUNDS &&
+    day === ALL_MATCH_DAYS;
   const reset = () => {
     setQuery("");
     setStatus(MatchFilter.All);
@@ -402,7 +400,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
                 setVisibleCount(PAGE_SIZE);
               }}
             >
-              {filter.value === MatchFilter.Live && (
+              {filter.value === MatchFilter.Live && hasLive && (
                 <span className="live-dot" aria-hidden="true" />
               )}
               {filter.label}
@@ -436,7 +434,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
           {formatMatchCount(matchCount)}
           {activeFilters ? " po filtrowaniu" : " w tym sezonie"}
         </span>
-        {activeFilters && (
+        {activeFilters && matchCount > 0 && (
           <button type="button" onClick={reset}>
             Wyczyść filtry <X aria-hidden="true" size={13} />
           </button>
@@ -448,13 +446,17 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
           <h3>
             {data.matches.length === 0
               ? "Ten sezon jeszcze czeka na mecze"
-              : "Nie znaleźliśmy takich meczów"}
+              : onlyLiveFilter
+                ? "Teraz nie trwa żaden mecz"
+                : "Nie znaleźliśmy takich meczów"}
           </h3>
-          <p>
-            {data.matches.length === 0
-              ? "Wróć tutaj po uzupełnieniu terminarza."
-              : "Spróbuj innej nazwy drużyny lub zmień wybrane filtry."}
-          </p>
+          {!(onlyLiveFilter && data.matches.length > 0) && (
+            <p>
+              {data.matches.length === 0
+                ? "Wróć tutaj po uzupełnieniu terminarza."
+                : "Spróbuj innej nazwy drużyny lub zmień wybrane filtry."}
+            </p>
+          )}
           {activeFilters && (
             <Button variant="outline" onClick={reset}>
               Pokaż wszystkie mecze
@@ -467,7 +469,6 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
             <section className="match-group" key={group.key} aria-labelledby={`date-${group.key}`}>
               <div className="date-heading">
                 <h3 id={`date-${group.key}`}>{group.label}</h3>
-                <span>{group.matches.length}</span>
               </div>
               <div className="match-day-list">
                 {group.matches.map((match) => (

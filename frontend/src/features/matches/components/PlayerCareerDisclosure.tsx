@@ -149,7 +149,11 @@ function PlayerCareerHistory({ data }: { data: PlayerCareer }) {
         {data.teams?.items.length ? (
           <CareerTeamList teams={data.teams.items} />
         ) : (
-          <p>{data.teams ? "Brak drużyn w danych dostawcy." : "Brak zapisanej historii drużyn."}</p>
+          <p>
+            {data.teams
+              ? "Nie mamy danych o drużynach tego piłkarza."
+              : "Brak zapisanej historii drużyn."}
+          </p>
         )}
       </section>
       <section>
