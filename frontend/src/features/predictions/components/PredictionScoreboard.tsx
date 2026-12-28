@@ -10,6 +10,8 @@ export type ScoreboardMatch = {
   awayTeam: Team;
   score: PredictionScore | null;
   scoreLabel: string;
+  /** The preview uses invented matches, so it has no points to show. */
+  pointsHidden?: boolean;
 };
 
 function TeamName({ team }: { team: Team }) {
@@ -53,10 +55,12 @@ export function PredictionScoreboard({
           <dt>Twój typ</dt>
           <dd>{saved ? saved.home + " : " + saved.away : "Brak typu"}</dd>
         </div>
-        <div>
-          <dt>Punkty</dt>
-          <dd>{points ?? "—"}</dd>
-        </div>
+        {!match.pointsHidden && (
+          <div>
+            <dt>Punkty</dt>
+            <dd>{points ?? "—"}</dd>
+          </div>
+        )}
       </dl>
     </div>
   );
