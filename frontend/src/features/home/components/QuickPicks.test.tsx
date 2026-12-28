@@ -1,0 +1,166 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PublishedPredictionsPage } from "@/features/predictions/components/PublishedPredictionsPage";
+import {
+  homeMatch,
+  homeRound,
+  homeSeason,
+  matchId,
+  roundId,
+  serveHome,
+  signedIn,
+} from "@/test/home-server";
+import { mockWebSocket } from "@/test/mock-web-socket";
+import { HomePage } from "../HomePage";
+
+const closest = homeRound(4, [
+  homeMatch(1, "Arsenal", "2026-10-21T18:45:00Z"),
+  homeMatch(2, "Bayern", "2026-10-21T18:45:00Z"),
+  homeMatch(3, "Celtic", "2026-10-22T19:00:00Z"),
+]);
+const later = homeRound(5, [homeMatch(4, "Dinamo", "2026-10-21T20:00:00Z")]);
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  mockWebSocket();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const renderHome = () => render(<HomePage seasonCode={homeSeason} reduceMotion />);
+const goals = (team: string, home: string) =>
+  screen.getByRole("textbox", { name: `Gole: ${team}, mecz ${home} — Milan` });
+const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+
+function pick(home: string, score: [string, string]) {
+  type(goals(home, home), score[0]);
+  type(goals("Milan", home), score[1]);
+}
+
+it("opens the first kickoff with missing picks and saves all kickoffs in one request", async () => {
+  const server = serveHome({ rounds: [later, closest], saved: { [matchId(1)]: [2, 1] } });
+  renderHome();
+
+  expect(await screen.findByRole("heading", { name: "Brakuje 2 typów" })).toBeVisible();
+  const card = within(screen.getByRole("region", { name: "Brakuje 2 typów" }));
+  expect(card.getByText(/z 3$/)).toHaveTextContent("Zapisane typy: 1 z 3");
+  const first = card.getByRole("button", { name: /20:45.*brakuje 1/ });
+  const second = card.getByRole("button", { name: /21:00.*brakuje 1/ });
+  expect(first).toHaveAttribute("aria-pressed", "true");
+  expect(card.getByText("Typuj do 20:45, zostało 1 godz. 15 min")).toBeVisible();
+  expect(goals("Arsenal", "Arsenal")).toHaveValue("2");
+
+  type(goals("Arsenal", "Arsenal"), "3");
+  pick("Bayern", ["1", "0"]);
+  fireEvent.click(second);
+  expect(screen.queryByRole("textbox", { name: /mecz Arsenal/ })).toBeNull();
+  pick("Celtic", ["0", "0"]);
+  fireEvent.click(card.getByRole("button", { name: "Zapisz typy (3)" }));
+
+  expect(await screen.findByRole("heading", { name: "Masz wszystkie typy" })).toBeVisible();
+  const writes = server.requests.filter(({ init }) => init?.method === "POST");
+  expect(writes).toHaveLength(1);
+  expect(writes[0].path).toBe(`/api/v1/player/betting-rounds/${roundId(4)}/predictions`);
+  expect(writes[0].init?.headers).toMatchObject({ "X-CSRF-TOKEN": signedIn.csrfToken });
+  const { predictions } = JSON.parse(String(writes[0].init?.body));
+  expect(predictions).toMatchObject([
+    { matchId: matchId(1), homeGoals: 3, awayGoals: 1, homeTeamId: closest.matches[0].homeTeam.id },
+    { matchId: matchId(2), homeGoals: 1, awayGoals: 0, expectedRevision: null },
+    { matchId: matchId(3), homeGoals: 0, awayGoals: 0, expectedRevision: null },
+  ]);
+  expect(predictions[0].expectedRevision).not.toBeNull();
+  expect(card.getByRole("link", { name: "Wszystkie typy rundy 4" })).toHaveAttribute(
+    "href",
+    `#typy?round=${roundId(4)}`,
+  );
+});
+
+it("moves to the next empty field after a digit and stays put when the player deletes one", async () => {
+  serveHome({ rounds: [closest] });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  const home = goals("Arsenal", "Arsenal");
+  const away = goals("Milan", "Arsenal");
+
+  home.focus();
+  fireEvent.input(home, { target: { value: "2" }, inputType: "insertText" });
+  expect(away).toHaveFocus();
+  type(away, "12");
+  away.focus();
+  fireEvent.input(away, { target: { value: "1" }, inputType: "deleteContentBackward" });
+  expect(away).toHaveFocus();
+});
+
+it("explains the state of each pick", async () => {
+  serveHome({ rounds: [closest], saved: { [matchId(1)]: [2, 1] } });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 2 typów" });
+  expect(goals("Arsenal", "Arsenal")).toHaveAccessibleDescription("Zapisany");
+  expect(goals("Bayern", "Bayern")).toHaveAccessibleDescription("Brak typu");
+  type(goals("Bayern", "Bayern"), "1");
+  expect(goals("Bayern", "Bayern")).toHaveAccessibleDescription("Wpisz oba wyniki");
+  type(goals("Milan", "Bayern"), "1");
+  expect(goals("Bayern", "Bayern")).toHaveAccessibleDescription("Niezapisany");
+});
+
+it("keeps the round being typed in and its draft when some of its matches kick off", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  serveHome({ rounds: [later, closest] });
+  await act(async () => renderHome());
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  pick("Bayern", ["2", "2"]);
+  fireEvent.click(screen.getByRole("button", { name: /21:00/ }));
+  type(goals("Celtic", "Celtic"), "4");
+
+  await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
+  // Round 5 is the closest one now, but the player is in the middle of round 4.
+  expect(screen.getByRole("heading", { level: 1, name: /Na żywo/ })).toBeVisible();
+  expect(goals("Celtic", "Celtic")).toHaveValue("4");
+  expect(screen.getByText(/^Bayern – Milan:/)).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: /mecz Dinamo/ })).toBeNull();
+});
+
+it("reports a pick that was not saved before the last kickoff of the round", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  serveHome({ rounds: [homeRound(4, closest.matches.slice(0, 2))] });
+  await act(async () => renderHome());
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  pick("Bayern", ["2", "2"]);
+
+  await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
+  expect(screen.getByText(/^Bayern – Milan:/)).toBeVisible();
+  expect(screen.queryByText(/^Arsenal – Milan:/)).toBeNull();
+  expect(screen.getByRole("heading", { name: "Nie wszystkie typy są zapisane" })).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Wpisz typy" })).toBeNull();
+});
+
+it("keeps the draft when moving from Start to My Picks", async () => {
+  serveHome({ rounds: [later, closest] });
+  const home = renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  type(goals("Bayern", "Bayern"), "3");
+  home.unmount();
+
+  render(<PublishedPredictionsPage seasonCode={homeSeason} />);
+  expect(await screen.findByRole("combobox", { name: "Wybierz rundę" })).toHaveValue(roundId(4));
+  expect(await screen.findByRole("textbox", { name: /^Gole: Bayern/ })).toHaveValue("3");
+});
+
+it("offers a retry when the player's picks cannot be read", async () => {
+  const server = serveHome({ rounds: [closest], failing: ["picks"] });
+  renderHome();
+  const retry = await screen.findByRole("button", { name: "Spróbuj ponownie" });
+  expect(screen.queryByRole("textbox")).toBeNull();
+  server.state.failing = [];
+  fireEvent.click(retry);
+  expect(await screen.findByRole("heading", { name: "Brakuje 3 typów" })).toBeVisible();
+});

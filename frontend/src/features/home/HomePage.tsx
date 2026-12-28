@@ -1,10 +1,5 @@
-import { useCallback, useState, type ReactNode } from "react";
-import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
-import { HomeCompetitionPreview } from "./components/HomeCompetitionPreview";
-import { HomeGameOverview } from "./components/HomeGameOverview";
-import { HomeIntro } from "./components/HomeIntro";
-import { HomeRoundPredictions } from "./components/HomeRoundPredictions";
-import { HomeRoundRecap } from "./components/HomeRoundRecap";
+import type { ReactNode } from "react";
+import { SeasonHome } from "./components/SeasonHome";
 import "./home.css";
 
 export function HomePage({
@@ -16,11 +11,6 @@ export function HomePage({
   seasonFallback?: ReactNode;
   reduceMotion: boolean;
 }) {
-  const session = usePredictionSession(seasonCode !== null);
-  const playerId = session.state.status === "error" ? undefined : session.player?.player.id;
-  const [resultsRevision, setResultsRevision] = useState(0);
-  const refreshGameOverview = useCallback(() => setResultsRevision((previous) => previous + 1), []);
-
   return (
     <main
       className="page-container home-page"
@@ -28,38 +18,17 @@ export function HomePage({
       tabIndex={-1}
       aria-labelledby="home-title"
     >
-      <div className="home-hero">
-        {seasonCode ? (
-          <HomeRoundPredictions
-            key={seasonCode}
-            seasonCode={seasonCode}
-            session={session}
-            resultsRevision={resultsRevision}
-          />
-        ) : (
-          <>
-            <HomeIntro />
+      {seasonCode ? (
+        <SeasonHome key={seasonCode} seasonCode={seasonCode} />
+      ) : (
+        <div className="home-start">
+          <div className="home-top">
+            {/* Nothing says yet whether this is a player or a guest. */}
+            <h1 id="home-title" className="page-title">
+              Start
+            </h1>
             {seasonFallback}
-          </>
-        )}
-      </div>
-      {seasonCode && (
-        <div className="home-content">
-          <HomeRoundRecap
-            checking={session.state.status === "checking"}
-            key={`recap-${seasonCode}`}
-            seasonCode={seasonCode}
-            playerId={playerId}
-            resultsRevision={resultsRevision}
-          />
-          <HomeGameOverview
-            checking={session.state.status === "checking"}
-            key={seasonCode}
-            seasonCode={seasonCode}
-            playerId={playerId}
-            resultsRevision={resultsRevision}
-          />
-          <HomeCompetitionPreview seasonCode={seasonCode} onResultsRefresh={refreshGameOverview} />
+          </div>
         </div>
       )}
     </main>

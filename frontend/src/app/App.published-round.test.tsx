@@ -108,9 +108,8 @@ it("opens a newly published round from Start after an earlier visit to My Picks"
 
   rounds.push(round(newRoundId, 4, "Bayern", "2026-10-28T19:00:00Z", MatchState.Scheduled));
   await openPage("#start");
-  const summary = within(await screen.findByRole("region", { name: "Najbliższa runda" }));
-  expect(await summary.findByText("Runda 4")).toBeVisible();
-  const link = summary.getByRole("link", { name: /Moje typy/ });
+  const picks = within(await screen.findByRole("region", { name: "Brakuje 1 typu" }));
+  const link = picks.getByRole("link", { name: "Wszystkie typy rundy 4" });
   expect(link).toHaveAttribute("href", `#typy?round=${newRoundId}`);
 
   await openPage(link.getAttribute("href")!);

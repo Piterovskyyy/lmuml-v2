@@ -1,0 +1,142 @@
+/* Rows have their own height, so the card needs less space around them than the others. */
+.home-card.home-ranking {
+  gap: 0;
+  padding-block: 0.35rem;
+  container-type: inline-size;
+}
+.home-ranking > p {
+  padding-bottom: 0.85rem;
+}
+/* While loading, the card keeps the space of its shortest table. */
+.home-ranking > [role="status"] {
+  min-block-size: 14.5rem;
+}
+.home-ranking-table {
+  table-layout: fixed;
+  width: calc(100% + 1rem);
+  margin-inline: -0.5rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.home-ranking-table :is(th, td) {
+  height: 2.75rem;
+  padding: 0 0 0 0.6rem;
+  border-top: 1px solid var(--border);
+  font-weight: 500;
+  text-align: end;
+}
+.home-ranking-table thead th {
+  height: 1.9rem;
+  border: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+.home-ranking-table tr > :first-child {
+  width: 3.6rem;
+  padding: 0 0 0 0.5rem;
+  text-align: start;
+}
+.home-ranking-table tr > :nth-child(2) {
+  line-height: 1.25;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.home-ranking-table tr > :nth-child(3) {
+  width: 4.1rem;
+  padding-inline-start: 0.4rem;
+}
+.home-ranking-table tr > :last-child {
+  width: 5.3rem;
+  padding-inline: 0 0.5rem;
+  font-size: 0.8125rem;
+}
+.home-ranking-table tbody td:nth-child(3) {
+  font-weight: 700;
+}
+.home-ranking-table tbody td:last-child {
+  color: var(--muted-foreground);
+}
+.home-ranking-table tr[data-current="true"] > * {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+}
+.home-ranking-table a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.home-ranking-table a > span {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.25em;
+}
+.home-ranking-table a:hover > span {
+  text-decoration-color: currentColor;
+}
+/* Names are not links during matches, so the rows need no touch target. */
+.home-ranking-table[data-live="true"] tbody :is(th, td) {
+  height: 2.35rem;
+}
+.home-ranking-places a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  border-top: 1px solid var(--border);
+}
+.home-ranking-places a > span {
+  flex: 1;
+  color: var(--muted-foreground);
+}
+.home-ranking-places a:hover {
+  background: var(--surface-tint);
+}
+.home-ranking-places svg {
+  color: var(--muted-foreground);
+}
+
+/* Narrow phones and larger text: the number explains itself, so its header stays for readers only. */
+@container (max-width: 19.5rem) {
+  .home-ranking-table thead th {
+    height: 2.75rem;
+  }
+  .home-ranking-table tr > :first-child {
+    width: 2.2rem;
+  }
+  .home-ranking-table thead th:first-child > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .home-ranking-table tr > :nth-child(2) {
+    padding-inline-start: 0.25rem;
+  }
+  .home-ranking-table tr > :nth-child(3) {
+    width: 3.7rem;
+  }
+}
+@container (max-width: 16rem) {
+  .home-ranking-table tbody th {
+    font-size: 0.875rem;
+  }
+  .home-ranking-table tr > :first-child {
+    width: 1.9rem;
+  }
+  .home-ranking-table tr > :nth-child(3) {
+    width: 3.3rem;
+  }
+  .home-ranking-table tr > :last-child {
+    width: 4.3rem;
+  }
+  /* The settled points give way to the names. The header already gives the official place. */
+  .home-ranking-table[data-live="true"] tr > :last-child {
+    display: none;
+  }
+}
+@media (max-width: 51.99rem) {
+  .home-ranking-desktop-row {
+    display: none;
+  }
+}

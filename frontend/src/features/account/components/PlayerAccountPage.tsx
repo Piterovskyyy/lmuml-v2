@@ -7,7 +7,7 @@ import { HttpStatus } from "@/lib/http-status";
 import { LoginLimitError } from "@/lib/login-limit";
 import { useLoginCooldown } from "@/lib/use-login-cooldown";
 import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
-import { readPredictionReturnHash } from "@/lib/player-routes";
+import { opensRegistration, readPredictionReturnHash } from "@/lib/player-routes";
 import { AccountField, type AccountFieldIssue, type AccountFormFeedback } from "../account-field";
 import {
   AccountAction,
@@ -23,6 +23,7 @@ import { consumePasswordResetLink } from "../password-reset-link";
 import { PlayerPasswordForm } from "./PlayerPasswordForm";
 import { PlayerCredentialsForm } from "./PlayerCredentialsForm";
 import { clearPlayerDrafts, hasPlayerDrafts } from "@/features/predictions/model/round-draft-store";
+import { clearLastVisit } from "@/features/home/model/last-visit";
 import { PracticeNotice } from "./PracticeNotice";
 import { CloseAccountDialog } from "./CloseAccountDialog";
 import { PlayerPasswordResetForm } from "./PlayerPasswordResetForm";
@@ -40,10 +41,13 @@ const playerNameError =
   " znaków i nie może zawierać znaków sterujących.";
 
 export function PlayerAccountPage() {
-  const returnHash = readPredictionReturnHash(usePlayerHash());
+  const hash = usePlayerHash();
+  const returnHash = readPredictionReturnHash(hash);
   const [state, setState] = useState<SessionState>({ status: "loading" });
   const [checkingProfile, setCheckingProfile] = useState(false);
-  const [mode, setMode] = useState<AccountMode>(AccountMode.Login);
+  const [mode, setMode] = useState<AccountMode>(() =>
+    opensRegistration(hash) ? AccountMode.Register : AccountMode.Login,
+  );
   const [resetToken, setResetToken] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const cooldown = useLoginCooldown(email);
@@ -439,6 +443,7 @@ export function PlayerAccountPage() {
           : playerAccountApi.logout(session.csrfToken),
       async () => {
         clearPlayerDrafts(session.player.id);
+        clearLastVisit(session.player.id);
         const refreshed = await loadSession();
         if (refreshed?.authenticated) {
           setFeedback({ kind: "error", text: actionError(action) });

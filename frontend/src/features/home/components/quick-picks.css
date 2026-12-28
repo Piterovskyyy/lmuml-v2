@@ -1,0 +1,117 @@
+.home-picks {
+  container-type: inline-size;
+  scroll-margin-top: 5.5rem;
+}
+.home-picks > form {
+  display: grid;
+  gap: 0.6rem;
+}
+.home-picks-count {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.home-kickoffs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+.home-kickoffs > button {
+  display: grid;
+  align-content: center;
+  min-height: 3.1rem;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.6rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.home-kickoffs strong {
+  color: var(--foreground);
+  font-size: 0.9375rem;
+}
+.home-kickoffs > button:hover {
+  border-color: var(--primary);
+}
+.home-kickoffs > button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+}
+.home-kickoffs > button[aria-pressed="true"] strong {
+  color: var(--primary);
+}
+.home-kickoffs [data-missing="true"] {
+  color: var(--warning);
+  font-weight: 650;
+}
+.home-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.15rem 0.75rem;
+  padding-block: 0.6rem 0.35rem;
+  border-top: 1px solid var(--border);
+}
+.home-pick-teams {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.home-pick .prediction-inputs {
+  grid-template-columns: 3rem auto 3rem;
+  max-width: none;
+  margin: 0;
+}
+.home-pick .prediction-inputs input {
+  scroll-margin-block: 5.5rem;
+}
+.home-pick-state {
+  grid-column: 1 / -1;
+  text-align: end;
+}
+.home-start .home-pick-state {
+  font-size: 0.8125rem;
+}
+.home-pick-state > span {
+  display: block;
+  color: var(--muted-foreground);
+  text-align: start;
+}
+.home-pick-state[data-tone="warning"] {
+  color: var(--warning);
+}
+.home-pick-state[data-tone="success"] {
+  color: var(--success);
+}
+.home-pick > .ui-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.home-picks-save,
+.home-picks-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.home-picks-save > div {
+  flex: 1 1 11rem;
+}
+@container (min-width: 34rem) {
+  .home-pick-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 2rem;
+  }
+}
+/* Small phones with larger text: the fields move below the team names. */
+@container (max-width: 15rem) {
+  .home-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-pick .prediction-inputs {
+    justify-content: start;
+  }
+}

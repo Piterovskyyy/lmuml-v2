@@ -8,6 +8,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { clearLastVisit } from "@/features/home/model/last-visit";
 import { clearPlayerDrafts } from "@/features/predictions/model/round-draft-store";
 import { HttpStatus } from "@/lib/http-status";
 import { playerAccountApi, PlayerAccountError, type PlayerSession } from "../api/player-account";
@@ -53,6 +54,7 @@ export function CloseAccountDialog({ session, disabled, onFinish }: Props) {
       return;
     }
     clearPlayerDrafts(session.player.id);
+    clearLastVisit(session.player.id);
     onFinish(true);
   }
 

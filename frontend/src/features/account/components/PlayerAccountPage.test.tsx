@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { AppPage, PLAYER_PAGES, readPlayerRouteId, registrationHref } from "@/lib/player-routes";
 import type { PlayerSession } from "../api/player-account";
 import { PlayerAccountPage } from "./PlayerAccountPage";
 
@@ -131,6 +132,21 @@ it.each([
   expect(window.location.search).toBe("?season=demo-2026");
 });
 
+it("opens registration from a link and still returns to the linked round", async () => {
+  window.history.replaceState(null, "", `/${registrationHref(signedIn.player.id)}`);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(signedOut)),
+  );
+  render(<PlayerAccountPage />);
+  expect(
+    await screen.findByRole("button", { name: "Rejestracja", pressed: true }),
+  ).toBeInTheDocument();
+  expect(readPlayerRouteId(window.location.hash, PLAYER_PAGES[AppPage.Account].href, "round")).toBe(
+    signedIn.player.id,
+  );
+});
+
 it.each([6, 100])("registers a password with %i emoji and returns to login", async (emojiCount) => {
   const registrationPassword = ` ${"🏆".repeat(emojiCount)} `;
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -223,6 +239,8 @@ it("closes only the current account and clears only its local drafts after confi
   const other = "lmuml.round-drafts.v1.someone-else.round";
   localStorage.setItem(key, "draft");
   localStorage.setItem(other, "other draft");
+  const visit = `lmuml.last-visit.v1.${account.id}`;
+  localStorage.setItem(visit, "visit");
   let closed = false;
   const requests = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === accountPath + "/session") return Response.json(closed ? signedOut : signedIn);
@@ -245,6 +263,7 @@ it("closes only the current account and clears only its local drafts after confi
     fireEvent.click(dialog.getByRole("button", { name: "Usuń konto na zawsze" }));
     expect(await screen.findByText(/Konto zostało usunięte/)).toBeVisible();
     expect(localStorage.getItem(key)).toBeNull();
+    expect(localStorage.getItem(visit)).toBeNull();
     expect(localStorage.getItem(other)).toBe("other draft");
   } finally {
     localStorage.removeItem(key);

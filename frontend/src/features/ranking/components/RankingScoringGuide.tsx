@@ -12,12 +12,12 @@ import {
 
 const title = "Jak liczymy punkty?";
 
-export function RankingScoringGuide() {
+export function RankingScoringGuide({ variant = "outline" }: { variant?: "outline" | "link" }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="ranking-scoring-trigger min-h-11">
-          <CircleHelp aria-hidden="true" />
+        <Button type="button" variant={variant} className="ranking-scoring-trigger min-h-11">
+          {variant === "outline" && <CircleHelp aria-hidden="true" />}
           {title}
         </Button>
       </DialogTrigger>

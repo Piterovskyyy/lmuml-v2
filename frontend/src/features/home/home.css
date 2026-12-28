@@ -1,177 +1,264 @@
+/* One column on phones. From 52rem the ranking stands beside the rest. */
 .home-page {
   min-block-size: 100svh;
-  padding-bottom: clamp(2rem, 6vw, 4rem);
 }
-
-.home-content {
+.home-start,
+.home-top,
+.home-card {
   display: grid;
-  gap: clamp(1.25rem, 3vw, 2rem);
+  align-content: start;
 }
-
-.home-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  align-items: center;
-  gap: clamp(1.5rem, 4vw, 4.5rem);
-  padding-block: clamp(2rem, 5vw, 4.25rem);
+.home-start {
+  gap: 0.85rem;
+  padding-block: 1.25rem 1.5rem;
 }
-
-.home-intro p {
-  max-width: 34ch;
-  margin-top: 1rem;
-  color: var(--muted-foreground);
-  font-size: clamp(1rem, 1.65vw, 1.2rem);
-  line-height: 1.55;
+.home-top {
+  gap: 0.75rem;
 }
-
-.home-intro-actions,
-.home-round-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-}
-
-.home-intro-actions {
-  margin-top: 1.35rem;
-}
-
-.home-intro-actions > .ui-button {
-  min-block-size: 2.75rem;
-}
-
-.home-round-summary {
-  min-width: 0;
-  padding: clamp(0.85rem, 2.35vw, 1.6rem);
+.home-card {
+  gap: 0.6rem;
+  padding: clamp(0.85rem, 3vw, 1.5rem);
   border: 1px solid var(--border-strong);
-  border-radius: 1.25rem;
+  border-radius: 1.1rem;
   background: var(--card);
 }
-
-.home-round-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  margin-bottom: 0.85rem;
+.home-start > *,
+.home-top > *,
+.home-side > *,
+.home-card > * {
+  min-width: 0;
 }
-
-.home-round-heading h2 {
-  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+/* On phones the side cards join the column and the round summary goes last. */
+.home-side {
+  display: contents;
+}
+.home-side > .home-recap {
+  order: 1;
+}
+.home-start :is(p, dl, li) {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.home-card p {
+  color: var(--muted-foreground);
+}
+.home-card p strong {
+  color: var(--foreground);
+}
+.home-start .refresh-notice {
+  margin: 0;
+  padding: 0.75rem;
+}
+.home-start .published-message {
+  margin-block: 0;
+}
+/* Cards that are still loading keep about the space they need, so the ranking does not jump. */
+.home-loading-picks,
+.home-loading-recap {
+  display: grid;
+}
+.home-loading-picks {
+  min-block-size: 60svh;
+}
+.home-loading-recap {
+  min-block-size: 19.5rem;
+}
+.home-start .ui-button {
+  min-height: 2.75rem;
+}
+.home-start .ui-button[data-variant="link"] {
+  justify-self: start;
+  padding-inline: 0;
+}
+/* A long match name wraps instead of being cut. */
+.home-card .field-select[data-slot="select-trigger"] {
+  height: auto;
+  white-space: normal;
+}
+.home-card .field-select [data-slot="select-value"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: unset;
+}
+.home-lead {
+  max-width: 44rem;
+  margin-top: 0.35rem;
+  color: var(--muted-foreground);
+}
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.75rem;
+}
+.home-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  min-height: 2.75rem;
+}
+.home-card-heading {
+  font-size: clamp(1.2rem, 2.4vw, 1.5rem);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.25;
   letter-spacing: -0.025em;
 }
 
-.home-round-heading > span {
+/* ---- Missing picks during matches ---- */
+.home-shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.home-shortcut > p {
+  flex: 1 1 11rem;
+}
+.home-shortcut span {
+  display: block;
   color: var(--muted-foreground);
   font-size: 0.875rem;
-  font-weight: 600;
 }
 
-.home-round-actions {
-  margin-top: 0.8rem;
+/* ---- Round summary ---- */
+.home-recap {
+  container-type: inline-size;
 }
-
-.home-round-summary > p {
+.home-facts > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 1rem;
+  padding-block: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+.home-facts dt {
   color: var(--muted-foreground);
-  line-height: 1.55;
+}
+.home-facts dd {
+  font-weight: 650;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.home-facts a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.25em;
+}
+.home-facts a:hover {
+  text-decoration-color: currentColor;
+}
+@container (max-width: 19rem) {
+  .home-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-facts dd {
+    text-align: start;
+  }
 }
 
-.home-round-details {
+/* ---- How players picked ---- */
+.home-spread {
   display: grid;
   gap: 0.35rem;
+}
+.home-spread > li {
+  display: grid;
+  grid-template-columns: 3rem minmax(2rem, 1fr) 4.75rem;
+  align-items: center;
+  gap: 0 0.6rem;
+  min-height: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.home-spread-bar > span {
+  display: block;
+  height: 0.6rem;
+  border-radius: 0.2rem;
+  background: color-mix(in srgb, var(--muted-foreground) 55%, var(--card));
+}
+.home-spread > [data-result="true"] > .home-spread-bar > span {
+  background: var(--primary);
+}
+.home-spread small {
+  grid-column: 2 / -1;
   color: var(--muted-foreground);
-  line-height: 1.55;
+  font-size: 0.8125rem;
 }
 
-.home-round-details strong,
-.home-round-details time {
-  color: var(--foreground);
-  font-weight: 650;
+/* ---- Guest: try a pick ---- */
+.home-try {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.25rem 3rem;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+.home-try-row {
+  display: contents;
+}
+.home-try-row > span:not(.home-club) {
+  font-size: 0.875rem;
+}
+.home-try-row > :nth-child(2) {
+  text-align: center;
+}
+.home-try-row > :nth-child(3) {
+  text-align: center;
+}
+.home-try-row > strong {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.home-try input {
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border-color: color-mix(in srgb, var(--muted-foreground) 58%, var(--background));
+  background: var(--background);
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-align: center;
 }
 
-.home-round-editor {
-  grid-column: 1 / -1;
-  min-width: 0;
-  padding: clamp(0.7rem, 2.4vw, 1.6rem);
-  border: 1px solid var(--border-strong);
-  border-radius: 1.25rem;
-  background: var(--card);
-  scroll-margin-block-start: 1rem;
-}
-
-.home-round-editor-title {
-  margin-bottom: 1rem;
-  font-size: clamp(1.3rem, 2.4vw, 1.85rem);
-  font-weight: 700;
-  scroll-margin-block-start: 1rem;
-}
-
-.home-round-editor-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 1rem;
+@media (min-width: 52rem) {
+  .home-start {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    grid-template-rows: auto auto auto 1fr;
+    gap: 1.25rem 1.5rem;
+    padding-block: 1.75rem 2.5rem;
+  }
+  .home-start > * {
+    grid-column: 1;
+    align-self: start;
+  }
+  .home-start > .home-top {
+    grid-column: 1 / -1;
+  }
+  .home-start > .home-side {
+    display: grid;
+    grid-row: 2 / span 3;
+    grid-column: 2;
+    gap: 1.25rem;
+  }
+  .home-shortcut {
+    justify-content: flex-start;
+    gap: 0.5rem 1.5rem;
+  }
+  .home-shortcut > p {
+    flex: none;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .home-page[data-animate="true"] :is(.home-intro, .home-round-summary, .home-content) {
+  .home-page[data-animate="true"] > .home-start {
     animation: home-enter 400ms cubic-bezier(0.2, 0.75, 0.25, 1) backwards;
   }
-
-  .home-page[data-animate="true"] .home-round-summary {
-    animation-delay: 65ms;
-  }
-
-  .home-page[data-animate="true"] .home-content {
-    animation-delay: 120ms;
-  }
 }
-
 @keyframes home-enter {
   from {
     opacity: 0;
     transform: translateY(0.65rem);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (max-width: 980px) {
-  .home-hero {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-  }
-}
-
-@media (max-width: 640px) {
-  .home-hero {
-    padding-top: 1.5rem;
-  }
-
-  .home-intro p {
-    margin-top: 0.7rem;
-  }
-
-  .home-intro-actions {
-    margin-top: 1rem;
-  }
-
-  .home-intro-actions > .ui-button {
-    flex: 1 1 auto;
-  }
-
-  .home-intro-actions > .ui-button:first-child:nth-last-child(3) {
-    flex-basis: 100%;
-  }
-}
-
-@media (max-width: 400px) {
-  .home-round-editor .prediction-save-bar {
-    display: grid;
-    gap: 0.4rem;
   }
 }

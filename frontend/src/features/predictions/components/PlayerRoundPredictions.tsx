@@ -1,5 +1,5 @@
 import { ArrowDown, Check, ChevronRight, ListFilter } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import type { ScorePair } from "@/features/matches/api/season-matches";
@@ -41,24 +41,20 @@ export function PlayerRoundPredictions({
   round,
   seasonCode,
   active,
-  visible = true,
   checkingSession = false,
   csrfToken,
   refreshSession,
   refreshFixtures,
-  onProgress,
   onEdit,
 }: {
   playerId: string;
   round: PublishedRounds["rounds"][number];
   seasonCode?: string;
   active: boolean;
-  visible?: boolean;
   checkingSession?: boolean;
   csrfToken: string;
   refreshSession: () => void;
   refreshFixtures: () => void;
-  onProgress?: (roundId: string, missing: number | null, unsaved: number) => void;
   onEdit?: () => void;
 }) {
   const form = useRef<HTMLFormElement>(null);
@@ -83,15 +79,8 @@ export function PlayerRoundPredictions({
   const { editor, entry, now, updateDraft, confirmDraft, resetDrafts, draftSnapshot, temporary } =
     predictions;
   const { save, withdraw, withdrawMany } = predictions;
-  const progress = summarizeRoundPicks(predictions, round.matches);
-  const missingCount =
-    active && editor.clock && !editor.loadError ? progress.missingMatches.length : null;
-  const changedCount = progress.changed.length;
-  useEffect(() => {
-    onProgress?.(round.id, missingCount, changedCount);
-  }, [changedCount, missingCount, onProgress, round.id]);
 
-  if (!visible || !(active || checkingSession)) return null;
+  if (!(active || checkingSession)) return null;
   if (picksPending(editor)) {
     return (
       <>
