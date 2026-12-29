@@ -1248,7 +1248,7 @@ it("explains a save interrupted by a lost connection and restores the draft on r
 
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("Nie udało się sprawdzić sesji");
-  expect(alert).toHaveTextContent("Niezapisane wyniki czekają na tym urządzeniu");
+  expect(alert).toHaveTextContent("Wpisane wyniki są nadal na tym urządzeniu");
   const retry = screen.getByRole("button", { name: "Spróbuj ponownie" });
   expect(retry).toHaveFocus();
 
@@ -1398,7 +1398,7 @@ it("does not mention unsaved scores when the connection drops without any edits"
   }
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("Nie udało się sprawdzić sesji");
-  expect(alert).not.toHaveTextContent("Niezapisane wyniki");
+  expect(alert).not.toHaveTextContent("Wpisane wyniki");
 });
 
 it("selects a filled score on focus or tap so the next digit replaces it", async () => {
@@ -1942,9 +1942,7 @@ it("does not renew the session at kickoff in a hidden tab and checks it on resum
   await act(async () => document.dispatchEvent(new Event("visibilitychange")));
   expect(screen.queryByRole("textbox", { name: /Gole: Bayern/ })).toBeNull();
   expect(screen.getByRole("alert")).toHaveTextContent("Sesja zakończona");
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "Niezapisane wyniki czekają na tym urządzeniu.",
-  );
+  expect(screen.getByRole("alert")).toHaveTextContent("Wpisane wyniki są nadal na tym urządzeniu.");
 });
 
 it("hides the previous player's scores while checking the session on return", async () => {

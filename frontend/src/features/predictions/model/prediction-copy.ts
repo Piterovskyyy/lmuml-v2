@@ -34,7 +34,7 @@ export const predictionCopy = {
   readyToSave: (count: number) => `Gotowe do zapisania: ${count}.`,
   serverUnavailable: "Brak połączenia z serwerem. Nie udało się sprawdzić sesji ani zapisu typów.",
   picksUnavailable: "Nie udało się pobrać Twoich typów.",
-  draftsKept: "Niezapisane wyniki czekają na tym urządzeniu.",
+  draftsKept: "Wpisane wyniki są nadal na tym urządzeniu.",
   regulationTimeOnly:
     "Typujesz wynik po 90 minutach z doliczonym czasem. Dogrywka i karne się nie liczą.",
 } as const;
