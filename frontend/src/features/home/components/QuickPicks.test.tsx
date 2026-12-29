@@ -235,6 +235,25 @@ it.each(screens)(
   },
 );
 
+it("keeps a missed kickoff in the save bar of My Picks while the player types on a short phone", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  serveHome({ rounds: [closest] });
+  await act(async () => render(<PublishedPredictionsPage seasonCode={homeSeason} />));
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  // A short screen hides the status while the player types, so the bar needs a line of its own.
+  const missed = () =>
+    screen.queryByText("Nie zapisano przed meczem: 1.", { ignore: "[role=status]" });
+  pick("Bayern", ["2", "2"]);
+  expect(missed()).toBeNull();
+
+  await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
+  expect(missed()).toBeNull();
+  type(goals("Celtic", "Celtic"), "4");
+  expect(missed()?.parentElement).toHaveAttribute("data-editing", "true");
+});
+
 it.each(screens)("counts a pick refused at kickoff once on $name", async ({ Page }) => {
   serveHome({ rounds: [closest] });
   render(<Page seasonCode={homeSeason} />);
@@ -253,7 +272,8 @@ it.each(screens)("counts a pick refused at kickoff once on $name", async ({ Page
   expect(await screen.findByText("Nie zapisano przed meczem: 1.")).toBeVisible();
   expect(screen.queryByText(/Odrzucone typy/)).toBeNull();
   type(goals("Celtic", "Celtic"), "4");
-  expect(await screen.findByText(/^Nie zapisano przed meczem: 1\./)).toBeInTheDocument();
+  const status = { selector: "[role=status]" };
+  expect(await screen.findByText(/^Nie zapisano przed meczem: 1\./, status)).toBeInTheDocument();
 });
 
 it("says in My Picks that a change missed the last kickoff of the round", async () => {

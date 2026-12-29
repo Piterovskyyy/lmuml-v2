@@ -175,6 +175,7 @@
 }
 
 .prediction-incomplete-hint,
+.prediction-missed-kickoff,
 .prediction-save-copy [data-repeats-status="true"] {
   display: none;
 }
@@ -183,6 +184,7 @@
   .prediction-save-copy[data-editing="true"] .prediction-incomplete-hint {
     display: inline;
   }
+  .prediction-missed-kickoff,
   .prediction-save-copy [data-repeats-status="true"] {
     display: block;
   }
@@ -196,7 +198,7 @@
     padding: 0.35rem;
   }
 
-  /* Keep the unsaved count, buttons and all server feedback visible. */
+  /* Keep the unsaved count, a missed kickoff, buttons and all server feedback visible. */
   .prediction-save-copy[data-editing="true"] p[role="status"] {
     position: absolute;
     width: 1px;

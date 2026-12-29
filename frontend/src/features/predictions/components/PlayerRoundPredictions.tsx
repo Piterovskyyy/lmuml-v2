@@ -98,7 +98,7 @@ export function PlayerRoundPredictions({
   }
 
   const picks = summarizeRoundPicks(predictions, round.matches);
-  const { openMatches, missingMatches, changed, ready, savedCount, countedCount } = picks;
+  const { openMatches, missingMatches, changed, tooLate, ready, savedCount, countedCount } = picks;
   const incomplete = picks.incompleteCount;
   const openWithdrawals = openMatches.flatMap((match) => {
     const saved = entry(match).saved;
@@ -205,12 +205,17 @@ export function PlayerRoundPredictions({
             )}
           </div>
         )}
-        {(openMatches.length > 0 || picks.tooLate.length > 0 || editor.saving || feedback) && (
+        {(openMatches.length > 0 || tooLate.length > 0 || editor.saving || feedback) && (
           <div className="prediction-save-bar">
             <div className="prediction-save-copy" data-editing={editing}>
               <p role="status">{roundSaveStatus(editor, picks, round.unavailableMatchCount)}</p>
               {feedback?.kind === "saved" && missingMatches.length > 0 && (
                 <p>Do uzupełnienia: {missingMatches.length}</p>
+              )}
+              {editing && tooLate.length > 0 && (
+                <p className="prediction-missed-kickoff">
+                  {predictionCopy.missedKickoff(tooLate.length)}
+                </p>
               )}
               {changed.length > 0 && (
                 <p data-repeats-status={idle && ready.length === changed.length}>
