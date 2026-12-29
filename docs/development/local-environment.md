@@ -103,7 +103,7 @@ mise exec -- sh backend/mvnw -f backend/pom.xml verify
 
 `verify` kompiluje kod, buduje wykonywalny JAR i uruchamia testy integracyjne przez Maven Failsafe. `test` nie obejmuje testów `*IT`; samo `package` również ich nie uruchamia. Raporty: `backend/target/failsafe-reports/`.
 
-Testy wymagają działającego Dockera. Testcontainers uruchamia PostgreSQL 18.6 na losowych portach, bez `.env` i bez wolumenu bazy deweloperskiej. Sprawdzamy SQL jako ograniczona rola, HTTP, utratę i odzyskanie połączenia oraz migracje, ograniczenia danych i strefy czasu. Kontenery testowe są sprzątane po testach. Przy pierwszym uruchomieniu Maven i Docker pobierają zależności oraz obrazy.
+Testy wymagają działającego Dockera. Testcontainers uruchamia PostgreSQL 18.7 na losowych portach, bez `.env` i bez wolumenu bazy deweloperskiej. Sprawdzamy SQL jako ograniczona rola, HTTP, utratę i odzyskanie połączenia oraz migracje, ograniczenia danych i strefy czasu. Kontenery testowe są sprzątane po testach. Przy pierwszym uruchomieniu Maven i Docker pobierają zależności oraz obrazy.
 
 Testy lokalnych narzędzi:
 

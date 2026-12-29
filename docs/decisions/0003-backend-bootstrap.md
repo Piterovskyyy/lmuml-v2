@@ -4,7 +4,7 @@ Status: przyjęta 31 października 2026 r. w zakresie etapu „backend i baza”
 
 Aktualizacja: [ADR 0004](0004-database-migrations.md) dodaje migracje, schemat `lmuml` oraz uprawnienia odczytu pierwszych tabel. Poniższy opis zachowuje zakres pierwotnego etapu.
 
-Aktualizacja 29 grudnia 2026 r.: aplikacja używa Spring Boota 4.1.4. Numery poniżej pochodzą z dnia decyzji.
+Aktualizacja 29 grudnia 2026 r.: aplikacja używa Spring Boota 4.1.4, a testy PostgreSQL 18.7. Numery poniżej pochodzą z dnia decyzji.
 
 ## Kontekst
 

@@ -2,7 +2,7 @@
 
 Status: przyjęta 31 października 2026 r.
 
-Aktualizacja 29 grudnia 2026 r.: przypięte jest Temurin 25.0.5.1 z poprawką CVE-2026-114938. Numery poniżej pochodzą z dnia decyzji.
+Aktualizacja 29 grudnia 2026 r.: przypięte są Temurin 25.0.5.1, z poprawką CVE-2026-114938, i PostgreSQL 18.7. Numery poniżej pochodzą z dnia decyzji.
 
 ## Kontekst
 
