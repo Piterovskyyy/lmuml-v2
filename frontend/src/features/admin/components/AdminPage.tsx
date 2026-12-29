@@ -7,7 +7,7 @@ import { HttpStatus } from "@/lib/http-status";
 import { LoginLimitError } from "@/lib/login-limit";
 import { loginLimitMessage, useLoginCooldown } from "@/lib/use-login-cooldown";
 import { ADMIN_USERNAME, AdminApiError, adminApi, type AdminSession } from "../api/admin-rounds";
-import { RoundsWorkspace } from "./RoundsWorkspace";
+import { noChoices, RoundsWorkspace } from "./RoundsWorkspace";
 import "../admin.css";
 
 enum AdminSessionStatus {
@@ -27,6 +27,8 @@ export default function AdminPage() {
   const [state, setState] = useState<AdminSessionState>({ status: AdminSessionStatus.Loading });
   const [operationError, setOperationError] = useState("");
   const [working, setWorking] = useState(false);
+  // Checking the session unmounts the workspace, so its choices live here.
+  const [choices, setChoices] = useState(noChoices);
   const cooldown = useLoginCooldown(ADMIN_USERNAME);
   const sessionRead = useRef<AbortController | null>(null);
   const pendingAction = useRef(false);
@@ -41,11 +43,11 @@ export default function AdminPage() {
     setState({ status: AdminSessionStatus.Loading });
     try {
       const session = await adminApi.session(controller.signal);
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return null;
       setState({ status: AdminSessionStatus.Ready, session });
-      return true;
+      return session;
     } catch (error) {
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return null;
       setState({
         status: AdminSessionStatus.Error,
         message:
@@ -53,11 +55,25 @@ export default function AdminPage() {
             ? "Panel administratora jest wyłączony w tym środowisku."
             : "Nie udało się sprawdzić sesji. Spróbuj ponownie.",
       });
-      return false;
+      return null;
     }
   }, []);
 
-  const refreshSession = useCallback(() => void loadSession(), [loadSession]);
+  const sessionExpired = useCallback(
+    async (lostOperation = "") => {
+      const current = await loadSession();
+      if (!current) return;
+      setOperationError(
+        (current.authenticated
+          ? [lostOperation, "Spróbuj ponownie."]
+          : ["Sesja wygasła.", lostOperation, "Zaloguj się ponownie."]
+        )
+          .filter(Boolean)
+          .join(" "),
+      );
+    },
+    [loadSession],
+  );
 
   useEffect(() => {
     document.title = panelTitle + " · LMuML";
@@ -133,7 +149,12 @@ export default function AdminPage() {
       {state.status === AdminSessionStatus.Loading ? (
         <p role="status">Sprawdzam dostęp do panelu…</p>
       ) : session?.authenticated ? (
-        <RoundsWorkspace csrfToken={session.csrfToken} onSessionExpired={refreshSession} />
+        <RoundsWorkspace
+          csrfToken={session.csrfToken}
+          choices={choices}
+          onChoicesChange={setChoices}
+          onSessionExpired={sessionExpired}
+        />
       ) : session ? (
         <form className="admin-panel admin-login" onSubmit={login}>
           <h2>Zaloguj się do panelu</h2>

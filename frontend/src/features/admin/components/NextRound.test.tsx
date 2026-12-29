@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { TestRoundsWorkspace } from "@/test/TestRoundsWorkspace";
 import type { RoundWorkspace } from "../api/admin-rounds";
-import { RoundsWorkspace } from "./RoundsWorkspace";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -57,7 +57,7 @@ function open(read: () => RoundWorkspace, write: () => Response = () => Response
     return Response.json(read());
   });
   vi.stubGlobal("fetch", fetchMock);
-  render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={vi.fn()} />);
+  render(<TestRoundsWorkspace onSessionExpired={vi.fn()} />);
   return () => fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
 }
 
