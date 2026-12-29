@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
 /**
- * Keeps a value from the player's first change in a card until the card is out of sight.
+ * Keeps a value from when the player starts to edit a card until the card is out of sight.
  * Losing focus is not enough: Safari takes it from a field before a tapped button gets its click.
  */
 export function useEditingHold<Value>() {
@@ -35,6 +35,5 @@ export function useEditingHold<Value>() {
     cardRef,
     held,
     hold: (value: Value) => setHeld((current) => current ?? { value }),
-    release,
   };
 }

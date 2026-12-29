@@ -374,7 +374,9 @@ it("does not call a pick unsaved or missing while Start checks a save that lost 
   expect(screen.getByRole("heading", { name: "Twoje typy" })).toBeVisible();
   const row = within(screen.getByRole("group", { name: "Twój typ: Bayern – Milan" }));
   expect(row.getByText("Sprawdzam zapis…")).toBeVisible();
-  expect(screen.queryByText(/Niezapisan|Brakuje \d+ typ/)).toBeNull();
+  for (const claim of screen.queryAllByText(/Niezapisan|Brakuje \d+ typ/)) {
+    expect(claim).not.toBeVisible();
+  }
   expect(screen.queryByRole("button", { name: /Przejdź do zapisu|Wpisz typy/ })).toBeNull();
 
   // The match kicks off before the stored picks are known.
