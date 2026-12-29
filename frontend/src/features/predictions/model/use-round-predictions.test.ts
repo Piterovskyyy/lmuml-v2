@@ -187,6 +187,45 @@ it("ignores a read that started before a save and answers after it", async () =>
   expect(result.current.entry(match).saved?.home).toBe(2);
 });
 
+it("still asks about a newer pick that another tab continued from during a save", async () => {
+  let finishSave!: () => void;
+  const saving = new Promise<void>((resolve) => (finishSave = resolve));
+  vi.stubGlobal("fetch", async (_: string, options: RequestInit) => {
+    if (options.method !== "POST") {
+      return Response.json({ predictions: [stored(1, 0, 1)], serverNow });
+    }
+    await saving;
+    return Response.json({ saved: [stored(2, 0, 2)], rejected: [], serverNow });
+  });
+  const { result } = renderEditor();
+  await waitFor(() => expect(result.current.editor.loading).toBe(false));
+  act(() => result.current.updateDraft(match, { home: "2", away: "0" }));
+  const key = localStorage.key(0)!;
+  let saved!: Promise<void>;
+  act(() => {
+    saved = result.current.save([pick(2, 0, revision(1))]);
+  });
+
+  const draft = { home: "7", away: "7" };
+  const fromOtherTab = {
+    score: draft,
+    ...predictionParticipants(match),
+    expectedRevision: revision(3),
+  };
+  localStorage.setItem(key, JSON.stringify({ [match.id]: fromOtherTab }));
+  act(() => void window.dispatchEvent(new StorageEvent("storage", { key })));
+  await act(async () => {
+    finishSave();
+    await saved;
+  });
+  expect(result.current.entry(match)).toMatchObject({
+    draft,
+    saved: { home: 2, away: 0 },
+    expectedRevision: revision(3),
+    needsReview: true,
+  });
+});
+
 /** Answers writes in order. The session has a new token, as after a server restart. */
 function serveAfterRestart(
   writes: (() => Response)[],
