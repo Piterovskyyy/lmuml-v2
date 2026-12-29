@@ -147,6 +147,43 @@ it("opens registration from a link and still returns to the linked round", async
   );
 });
 
+it("closes the privacy policy on Back and keeps the filled registration form", async () => {
+  window.history.pushState(null, "", "/#start");
+  window.history.pushState(null, "", "/#konto");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(signedOut)),
+  );
+  render(<PlayerAccountPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Rejestracja", pressed: false }));
+  const filled = [
+    ["Adres e-mail", signedIn.player.email],
+    ["Nazwa gracza", signedIn.player.displayName],
+    ["Hasło", testPassword],
+  ];
+  for (const [label, value] of filled) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  const policy = screen.getByRole("button", { name: "Polityka prywatności" });
+  const closed = async () => {
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(window.history.state?.dialogs).toBeUndefined());
+    expect(window.location.hash).toBe("#konto");
+    expect(screen.getByRole("button", { name: "Rejestracja", pressed: true })).toBeVisible();
+    for (const [label, value] of filled) expect(screen.getByLabelText(label)).toHaveValue(value);
+  };
+
+  fireEvent.click(policy);
+  expect(screen.getByRole("dialog", { name: "Prywatność w LMuML" })).toBeVisible();
+  act(() => window.history.back());
+  await closed();
+
+  act(() => window.history.forward());
+  const reopened = await screen.findByRole("dialog", { name: "Prywatność w LMuML" });
+  fireEvent.keyDown(reopened, { key: "Escape" });
+  await closed();
+});
+
 it.each([6, 100])("registers a password with %i emoji and returns to login", async (emojiCount) => {
   const registrationPassword = ` ${"🏆".repeat(emojiCount)} `;
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {

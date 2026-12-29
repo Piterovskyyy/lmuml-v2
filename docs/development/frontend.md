@@ -83,7 +83,7 @@ Start, Moje typy, Typy graczy, Rozgrywki i Ranking otwierają sezon ustawiony w 
 - Gdy połączenie jest niedostępne albo sezon nie ma jeszcze zapisanej wersji wyników, aplikacja odczytuje dane w oknie meczowym mniej więcej co minutę. Okno trwa od 15 minut przed rozpoczęciem spotkania do 3 godzin i 5 minut po jego starcie. Ranking korzysta z `refreshKickoffs`, czyli terminów z opublikowanych kolejek wybranego zakresu. Ręczne odświeżanie działa niezależnie od WebSocket.
 - Ranking sezonu pokazuje sumę punktów i wkład ostatniej rozliczanej rundy, np. `60 (+20)`. Podpis wskazuje numer rundy. Brak typu w tej rundzie daje wkład `0`, a ujemna punktacja daje wartość z minusem. Nazwa rundy i wkład pochodzą z pól `latestScoredRound` oraz `latestRoundPoints` odpowiedzi rankingu.
 - Ustawienie „Widok komfortowy” w sekcji „Czytelność” na stronie Konto, dostępne także bez logowania, powiększa tekst i odstępy oraz ogranicza ruch. Jest zapisywane tylko lokalnie w przeglądarce. Brak dostępu do localStorage nie blokuje korzystania. Systemowe `prefers-reduced-motion` jest respektowane również w widoku standardowym.
-- Kontrolki mają etykiety, fokus i cele dotykowe co najmniej 44 px. Dialogi Radix obsługują pułapkę fokusu, Escape i powrót do wyzwalacza. Niedostępne logo zastępuje neutralna tarcza; tekstowa nazwa drużyny pozostaje widoczna.
+- Kontrolki mają etykiety, fokus i cele dotykowe co najmniej 44 px. Dialogi Radix obsługują pułapkę fokusu, Escape i powrót do wyzwalacza. Szczegóły meczu, profil klubu i polityka prywatności mają własny wpis w historii (`lib/use-dialog-history.ts`): „wstecz” zamyka okno, a strona pod nim zostaje bez zmian. Niedostępne logo zastępuje neutralna tarcza; tekstowa nazwa drużyny pozostaje widoczna.
 
 ## Struktura i narzędzia
 
