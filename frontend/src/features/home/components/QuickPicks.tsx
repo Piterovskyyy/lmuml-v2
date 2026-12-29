@@ -80,7 +80,7 @@ export function QuickPicks({
   onMissingChange,
 }: Props) {
   const titleId = useId();
-  const { card, cardRef, held, hold } = useEditingHold<MissingPicks | undefined>();
+  const { card, cardRef, fieldsRef, held, hold } = useEditingHold<MissingPicks | undefined>();
   const saveButton = useRef<HTMLButtonElement>(null);
   const [chosenKickoff, setChosenKickoff] = useState<string>();
   const predictions = useRoundPredictions(
@@ -311,7 +311,9 @@ export function QuickPicks({
             <Deadline kickoff={selected.kickoff} />
           </p>
           {selected.matches.some(isKnockoutMatch) && <p>{predictionCopy.regulationTimeOnly}</p>}
-          <div className="home-pick-list">{selected.matches.map(pickRow)}</div>
+          <div ref={fieldsRef} className="home-pick-list">
+            {selected.matches.map(pickRow)}
+          </div>
           <div className="home-picks-save">
             <div>
               <p role="status">

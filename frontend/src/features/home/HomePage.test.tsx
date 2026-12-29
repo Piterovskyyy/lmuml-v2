@@ -349,6 +349,50 @@ it("points to unsaved picks from an earlier visit at once and keeps their place 
   expect(place).not.toBeInTheDocument();
 });
 
+it("scrolls by as much as the page above the picks changes while the player edits them", async () => {
+  // As in WebKit. Other browsers keep the visible content in place themselves.
+  vi.spyOn(CSS, "supports").mockReturnValue(false);
+  const layouts = new Map<Element, () => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly notify: () => void) {}
+      observe = (element: Element) => void layouts.set(element, this.notify);
+      disconnect = () => layouts.clear();
+    },
+  );
+  const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+  const server = serveHome({ rounds: [liveRound, played] });
+  renderHome();
+  await screen.findByRole("button", { name: "Wpisz typy" });
+  const page = screen.getByRole("form", { name: "Szybkie typowanie" }).closest(".home-start")!;
+  const list = page.querySelector(".home-pick-list")!;
+  let top = 400;
+  vi.spyOn(list, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, top, 300, 200));
+  const layOut = (next: number) => {
+    top = next;
+    layouts.get(page)?.();
+  };
+  layOut(350);
+  expect(scrollBy).not.toHaveBeenCalled();
+
+  act(() => goals("Barcelona", "Barcelona").focus());
+  server.state.failing = ["ranking"];
+  await receiveResults(1);
+  expect(await screen.findByText(/^Nie udało się odświeżyć wyników/)).toBeVisible();
+  layOut(460);
+  expect(scrollBy.mock.calls).toEqual([[{ top: 110, behavior: "instant" }]]);
+  layOut(460);
+  expect(scrollBy).toHaveBeenCalledOnce();
+  // The notice goes away with the next good answer.
+  layOut(350);
+  expect(scrollBy).toHaveBeenLastCalledWith({ top: -110, behavior: "instant" });
+
+  scrollPicks(false);
+  layOut(500);
+  expect(scrollBy).toHaveBeenCalledTimes(2);
+});
+
 it("says which goal helps the most and what the other one costs", async () => {
   const live = [
     ...standings.slice(0, 3),
