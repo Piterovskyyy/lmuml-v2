@@ -41,6 +41,23 @@ function renderEditor(player = playerId, round = roundId) {
   );
 }
 
+const revision = (number: number) => `80000000-0000-0000-0000-00000000000${number}`;
+const pick = (homeGoals: number, awayGoals: number, expectedRevision: string | null) => ({
+  matchId: match.id,
+  homeGoals,
+  awayGoals,
+  expectedRevision,
+  ...predictionParticipants(match),
+});
+const stored = (homeGoals: number, awayGoals: number, number: number) => ({
+  matchId: match.id,
+  homeGoals,
+  awayGoals,
+  points: null,
+  revision: revision(number),
+  ...predictionParticipants(match),
+});
+
 afterEach(() => vi.unstubAllGlobals());
 
 it("shares an incomplete draft across editors and retains it on remount for the same player and round", async () => {
@@ -113,4 +130,58 @@ it("refreshes another editor after an in-flight save and keeps an edit made duri
   expect(second.result.current.entry(match).draft).toEqual({ home: "3", away: "1" });
   expect(second.result.current.entry(match).needsReview).toBe(true);
   expect(fetchMock.mock.calls.filter(([, options]) => options.method === "POST")).toHaveLength(1);
+});
+
+it("does not adopt a newer pick from another device when the player keeps editing", async () => {
+  let predictions = [stored(1, 0, 1)];
+  vi.stubGlobal("fetch", async () => Response.json({ predictions, serverNow }));
+  const { result, rerender } = renderHook(
+    ({ list }) => useRoundPredictions(playerId, roundId, list, true, "csrf", noAction, noAction),
+    { initialProps: { list: matches } },
+  );
+  await waitFor(() => expect(result.current.editor.loading).toBe(false));
+  act(() => result.current.updateDraft(match, { home: "2", away: "0" }));
+
+  predictions = [stored(3, 3, 2)];
+  rerender({ list: [match] });
+  await waitFor(() => expect(result.current.entry(match).needsReview).toBe(true));
+  act(() => result.current.updateDraft(match, { home: "2", away: "1" }));
+  expect(result.current.entry(match).needsReview).toBe(true);
+  expect(result.current.entry(match).expectedRevision).toBe(revision(1));
+});
+
+it("ignores a read that started before a save and answers after it", async () => {
+  // Plain promises settle within act(), unlike the streamed body of a real response.
+  const answer = (body: Promise<unknown>) => ({ ok: true, json: () => body });
+  const now = Promise.resolve();
+  let finishSave!: () => void;
+  let finishRead!: () => void;
+  let reads = 0;
+  vi.stubGlobal("fetch", async (_: string, options: RequestInit) => {
+    if (options.method === "POST") {
+      const saving = new Promise<void>((resolve) => (finishSave = resolve));
+      return answer(saving.then(() => ({ saved: [stored(2, 0, 2)], rejected: [], serverNow })));
+    }
+    const reading = ++reads === 2 ? new Promise<void>((resolve) => (finishRead = resolve)) : now;
+    return answer(reading.then(() => ({ predictions: [stored(1, 0, 1)], serverNow })));
+  });
+  const { result, rerender } = renderHook(
+    ({ list }) => useRoundPredictions(playerId, roundId, list, true, "csrf", noAction, noAction),
+    { initialProps: { list: matches } },
+  );
+  await waitFor(() => expect(result.current.editor.loading).toBe(false));
+  let saving!: Promise<void>;
+  await act(async () => {
+    saving = result.current.save([pick(2, 0, revision(1))]);
+  });
+  rerender({ list: [match] });
+  await waitFor(() => expect(reads).toBe(2));
+  await act(async () => {
+    finishSave();
+    await saving;
+  });
+  expect(result.current.entry(match).saved?.home).toBe(2);
+
+  await act(async () => finishRead());
+  expect(result.current.entry(match).saved?.home).toBe(2);
 });
