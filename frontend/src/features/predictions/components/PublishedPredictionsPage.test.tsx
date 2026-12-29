@@ -1933,7 +1933,7 @@ it("does not renew the session at kickoff in a hidden tab and checks it on resum
   await act(async () => {
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  expect(requests).toEqual([sessionPath]);
+  expect(requests).toEqual([sessionPath, apiPath]);
   expect(screen.queryByRole("textbox", { name: /Gole: Bayern/ })).toBeNull();
   expect(screen.getByText(/Sesja zakończona/)).toBeInTheDocument();
   hidden.mockReturnValue(true);
