@@ -29,6 +29,30 @@ final class FixtureGroups {
 
     private FixtureGroups() {}
 
+    /**
+     * The provider lists a rescheduled match as a new one and keeps the old one cancelled. Only one of them is played:
+     * the new one, unless players already have the cancelled one in a published round.
+     */
+    static List<Fixture> withoutReplaced(List<Fixture> fixtures, List<SavedGroup> saved) {
+        var assigned = assignments(saved);
+        var published = saved.stream().filter(SavedGroup::published).flatMap(group -> group.matchIds().stream())
+                .collect(Collectors.toSet());
+        return fixtures.stream().filter(fixture -> {
+            if (assigned.containsKey(fixture.match().id())) return true;
+            return fixtures.stream().noneMatch(other -> other != fixture && sameTie(fixture, other) && (fixture.cancelled()
+                    ? !other.cancelled()
+                    : other.cancelled() && published.contains(other.match().id())));
+        }).toList();
+    }
+
+    private static boolean sameTie(Fixture a, Fixture b) {
+        if (a.tournamentRound() == null || !a.tournamentRound().equals(b.tournamentRound())) return false;
+        if (a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId())) return true;
+        // In a two-legged tie the reversed teams are the other leg.
+        return KnockoutStage.fromRound(a.tournamentRound()) == null
+                && a.homeTeamId().equals(b.awayTeamId()) && a.awayTeamId().equals(b.homeTeamId());
+    }
+
     static List<Group> plan(List<Fixture> fixtures, List<SavedGroup> saved, boolean championsLeague) {
         var byId = new HashMap<UUID, Fixture>();
         fixtures.forEach(fixture -> byId.put(fixture.match().id(), fixture));
@@ -219,6 +243,10 @@ final class FixtureGroups {
         private static final Set<String> CONFIRMED = Set.of("NS", "1H", "2H", "ET", "P", "LIVE",
                 "HT", "BT", "FT", "AET", "PEN");
 
+        boolean cancelled() {
+            return "CANC".equals(providerStatus);
+        }
+
         boolean confirmed() {
             return match.kickoffAt() != null && CONFIRMED.contains(providerStatus);
         }
@@ -232,7 +260,7 @@ final class FixtureGroups {
         }
     }
 
-    record SavedGroup(String key, String tournamentRound, UUID roundId, List<UUID> matchIds) {}
+    record SavedGroup(String key, String tournamentRound, UUID roundId, boolean published, List<UUID> matchIds) {}
 
     private record Pair(UUID a, UUID b) {
         static Pair of(UUID a, UUID b) {

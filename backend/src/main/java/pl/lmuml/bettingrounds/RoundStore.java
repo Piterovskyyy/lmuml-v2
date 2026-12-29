@@ -85,8 +85,8 @@ class RoundStore {
                 .orElseGet(List::of);
     }
 
-    List<Fixture> fixtures(UUID seasonId) {
-        return jdbc.sql("""
+    List<Fixture> fixtures(UUID seasonId, List<SavedGroup> saved) {
+        return withoutReplaced(jdbc.sql("""
                 SELECT m.id, m.kickoff_at, m.api_round, m.provider_status, m.home_team_id, m.away_team_id,
                     home.name AS home_team, away.name AS away_team
                 FROM lmuml.matches m
@@ -100,7 +100,7 @@ class RoundStore {
                         instant(row, "kickoff_at"), row.getString("home_team"), row.getString("away_team")),
                         row.getObject("home_team_id", UUID.class), row.getObject("away_team_id", UUID.class),
                         row.getString("api_round"), row.getString("provider_status")))
-                .list();
+                .list(), saved);
     }
 
     List<RoundRow> rounds(UUID seasonId) {
@@ -125,9 +125,11 @@ class RoundStore {
 
     List<SavedGroup> groups(UUID seasonId) {
         return jdbc.sql("""
-                SELECT g.group_key, g.tournament_round, g.betting_round_id, m.match_id
+                SELECT g.group_key, g.tournament_round, g.betting_round_id, m.match_id,
+                    r.published_at IS NOT NULL AS published
                 FROM lmuml.betting_round_groups g
                 LEFT JOIN lmuml.betting_round_matches m USING (season_id, group_key)
+                JOIN lmuml.betting_rounds r ON r.id = g.betting_round_id
                 WHERE g.season_id = :seasonId
                 ORDER BY g.group_key, m.match_id
                 """)
@@ -139,7 +141,8 @@ class RoundStore {
                         var group = groups.get(key);
                         if (group == null) {
                             group = new SavedGroup(key, rows.getString("tournament_round"),
-                                    rows.getObject("betting_round_id", UUID.class), new ArrayList<>());
+                                    rows.getObject("betting_round_id", UUID.class),
+                                    rows.getBoolean("published"), new ArrayList<>());
                             groups.put(key, group);
                         }
                         UUID matchId = rows.getObject("match_id", UUID.class);

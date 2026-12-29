@@ -226,6 +226,21 @@ class RoundBuilderIT {
     }
 
     @Test
+    void attachesTheNewFinalWhenTheReservedOneWasCancelled() {
+        var home = createPair(catalog, 8, "Semi-finals", "2027-04-20T20:00:00Z");
+        var away = createPair(catalog, 9, "Semi-finals", "2027-04-21T20:00:00Z");
+        var finale = create(builder, 3, group(builder, "semi-final:first-leg"), group(builder, "final"));
+        builder.publish(finale.id(), null);
+        var kickoff = OffsetDateTime.now().plusYears(1);
+        insertMatch(catalog, 7498, "Final", home, away, kickoff, "CANC");
+        assertThat(round(builder, finale.id()).awaitingFinal()).isFalse();
+        var replacement = insertMatch(catalog, 7499, "Final", home, away, kickoff.plusDays(1), "NS");
+        assertThat(round(builder, finale.id()).pendingFinalMatch().id()).isEqualTo(replacement);
+        assertThat(builder.attachFinal(finale.id(), replacement).matchCount()).isEqualTo(3);
+        assertThat(group(builder, "final").matches()).extracting(Match::id).containsExactly(replacement);
+    }
+
+    @Test
     void approvesExactlyTheProposedMatchesInOneStep() {
         var added = addLeagueMatch();
         var proposal = builder.plan(SEASON).proposal();

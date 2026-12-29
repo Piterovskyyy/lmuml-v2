@@ -1786,6 +1786,21 @@ class SeasonMatchesIT {
         assertThat(rounds.get(1).path("matches").size()).isEqualTo(1);
         assertThat(rounds.get(1).path("matches").get(0)).isEqualTo(catalog.path("matches").get(0));
         assertThat(response.body()).doesNotContain(draftRound, draftMatch, "Runda 3", "groupKey");
+
+        // The provider cancelled the final and listed it again; the second one decides whether it can still be added.
+        for (var status : List.of("CANC", "NS")) {
+            owner.update("""
+                    INSERT INTO lmuml.matches (id, season_id, api_football_id, api_round, provider_status,
+                        home_team_id, away_team_id, kickoff_at)
+                    SELECT gen_random_uuid(), season_id, ?, 'Final', ?, home_team_id, away_team_id, now() + interval '1 day'
+                    FROM lmuml.matches WHERE id = ?
+                    """, status.equals("CANC") ? 7104 : 7105, status, UUID.fromString(FIRST_MATCH));
+            assertThat(json.readTree(get("demo-2026", "betting-rounds").body()).path("rounds").get(0)
+                    .path("awaitingFinal").asBoolean()).as(status).isEqualTo(status.equals("NS"));
+        }
+        owner.update("UPDATE lmuml.matches SET provider_status = '1H' WHERE api_football_id = 7105");
+        assertThat(json.readTree(get("demo-2026", "betting-rounds").body()).path("rounds").get(0)
+                .path("awaitingFinal").asBoolean()).isFalse();
     }
 
     @Test

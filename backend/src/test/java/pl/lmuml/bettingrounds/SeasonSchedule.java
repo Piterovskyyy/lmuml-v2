@@ -56,6 +56,20 @@ final class SeasonSchedule {
         return fixture;
     }
 
+    /** The provider adds a new match for the pair and keeps the old one as cancelled. */
+    Fixture reschedule(Fixture old, String kickoff) {
+        cancel(old);
+        var replacement = new Fixture(new Match(UUID.randomUUID(), Instant.parse(kickoff), old.match().homeTeam(),
+                old.match().awayTeam()), old.homeTeamId(), old.awayTeamId(), old.tournamentRound(), "NS");
+        fixtures.add(replacement);
+        return replacement;
+    }
+
+    void cancel(Fixture old) {
+        fixtures.set(fixtures.indexOf(old), new Fixture(old.match(), old.homeTeamId(), old.awayTeamId(),
+                old.tournamentRound(), "CANC"));
+    }
+
     SeasonSchedule published(int number, String... keys) {
         return round(number, now.minus(Duration.ofDays(1)), keys);
     }
@@ -69,7 +83,7 @@ final class SeasonSchedule {
         rounds.add(round);
         for (var key : keys) {
             var group = group(key);
-            saved.add(new SavedGroup(key, group.tournamentRound(), round.id(),
+            saved.add(new SavedGroup(key, group.tournamentRound(), round.id(), publishedAt != null,
                     group.matches().stream().map(Match::id).toList()));
         }
         return this;
@@ -91,11 +105,15 @@ final class SeasonSchedule {
     }
 
     List<Group> groups() {
-        return FixtureGroups.plan(fixtures, saved, true);
+        return FixtureGroups.plan(current(), saved, true);
+    }
+
+    List<Fixture> current() {
+        return FixtureGroups.withoutReplaced(fixtures, saved);
     }
 
     RoundOutlook outlook() {
-        return new RoundOutlook(fixtures, saved, groups(), rounds, calendar, true, now);
+        return new RoundOutlook(current(), saved, groups(), rounds, calendar, true, now);
     }
 
     Proposal proposal() {

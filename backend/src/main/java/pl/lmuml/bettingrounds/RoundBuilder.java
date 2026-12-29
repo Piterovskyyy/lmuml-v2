@@ -48,7 +48,7 @@ final class RoundBuilder {
         return read.execute(transaction -> {
             var season = season(seasonCode);
             var saved = store.groups(season.id());
-            var fixtures = store.fixtures(season.id());
+            var fixtures = store.fixtures(season.id(), saved);
             var rows = store.rounds(season.id());
             var rounds = rows.stream().map(round -> summary(round, saved, fixtures)).toList();
             int nextNumber = rounds.isEmpty() ? 1 : Math.min(MAX_ROUND_NUMBER, rounds.getLast().number() + 1);
@@ -70,8 +70,9 @@ final class RoundBuilder {
         validateDraft(request);
         return write.execute(transaction -> {
             var season = season(request.seasonCode());
-            var fixtures = store.fixtures(season.id());
-            var round = insert(season, request, store.groups(season.id()), fixtures);
+            var saved = store.groups(season.id());
+            var fixtures = store.fixtures(season.id(), saved);
+            var round = insert(season, request, saved, fixtures);
             return summary(round, store.groups(season.id()), fixtures);
         });
     }
@@ -84,7 +85,7 @@ final class RoundBuilder {
             // A second click or tab waits here and then finds the round already published.
             store.lockSeasonFixtures(season.id());
             var saved = store.groups(season.id());
-            var fixtures = store.fixtures(season.id());
+            var fixtures = store.fixtures(season.id(), saved);
             for (var round : store.rounds(season.id())) {
                 if (round.publishedAt() != null && sameMatches(groupsFor(round, saved), request.groups())) {
                     return summary(round, saved, fixtures);
@@ -104,7 +105,7 @@ final class RoundBuilder {
                 store.lockSeasonFixtures(round.seasonId());
             }
             var saved = store.groups(round.seasonId());
-            var fixtures = store.fixtures(round.seasonId());
+            var fixtures = store.fixtures(round.seasonId(), saved);
             if (round.publishedAt() == null) {
                 if (seen != null && !sameMatches(groupsFor(round, saved), seen)) {
                     throw conflict("Skład szkicu zmienił się od czasu podglądu. Odśwież widok i sprawdź mecze.");
@@ -175,7 +176,7 @@ final class RoundBuilder {
             var round = lockRound(id);
             store.lockSeasonFixtures(round.seasonId());
             var saved = store.groups(round.seasonId());
-            var fixtures = store.fixtures(round.seasonId());
+            var fixtures = store.fixtures(round.seasonId(), saved);
             var reservation = groupsFor(round, saved).stream()
                     .filter(group -> FINAL_KEY.equals(group.key()))
                     .findFirst().orElseThrow(() -> conflict("Ta kolejka nie ma rezerwacji finału."));
