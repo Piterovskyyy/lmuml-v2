@@ -47,11 +47,15 @@ it("rechecks the profile on resume and leaves a valid password form intact", asy
       document.dispatchEvent(new Event("visibilitychange"));
     });
   }
+  screen.getByLabelText("Obecne hasło").focus();
   await visibility(true);
   expect(fetchMock).toHaveBeenCalledTimes(1);
+  // A browser takes the focus from a hidden field. This environment has to be told.
+  screen.getByRole("main").focus();
   await visibility(false);
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(screen.getByLabelText("Obecne hasło")).toHaveValue(testPassword);
+  expect(screen.getByLabelText("Obecne hasło")).toHaveFocus();
 
   await visibility(true);
   session = signedOut;

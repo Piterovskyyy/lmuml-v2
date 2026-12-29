@@ -5,6 +5,7 @@ import { ConfirmAction } from "@/components/ui/confirm-action";
 import { commonCopy } from "@/lib/common-copy";
 import { HttpStatus } from "@/lib/http-status";
 import { LoginLimitError } from "@/lib/login-limit";
+import { useKeptFocus } from "@/lib/use-kept-focus";
 import { useLoginCooldown } from "@/lib/use-login-cooldown";
 import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
 import { opensRegistration, readPredictionReturnHash } from "@/lib/player-routes";
@@ -62,6 +63,8 @@ export function PlayerAccountPage({ preferences }: { preferences?: ReactNode }) 
   const formRef = useRef<HTMLFormElement>(null);
   const loginModeButton = useRef<HTMLButtonElement>(null);
   const profileHeading = useRef<HTMLHeadingElement>(null);
+  const profile = useRef<HTMLElement>(null);
+  useKeptFocus(profile, !checkingProfile);
 
   const loadSession = useCallback(async (signal?: AbortSignal, keepForm = false) => {
     if (!keepForm) setState({ status: "loading" });
@@ -542,6 +545,7 @@ export function PlayerAccountPage({ preferences }: { preferences?: ReactNode }) 
           )}
           {session?.authenticated && !confirmingReset && !requestingReset && (
             <section
+              ref={profile}
               key={session.player.id}
               hidden={checkingProfile}
               className="player-account-details"

@@ -15,6 +15,7 @@ import {
 import { MatchState } from "@/features/matches/model/match-status";
 import { roundLabel } from "@/features/matches/model/round-label";
 import { commonCopy } from "@/lib/common-copy";
+import { useKeptFocus } from "@/lib/use-kept-focus";
 import { canRevealPrediction } from "../model/prediction-availability";
 import { predictionCopy } from "../model/prediction-copy";
 import type { PublishedRounds } from "../api/published-rounds";
@@ -79,6 +80,9 @@ export function PlayerRoundPredictions({
   const { editor, entry, now, updateDraft, confirmDraft, resetDrafts, draftSnapshot, temporary } =
     predictions;
   const { save, withdraw, withdrawMany } = predictions;
+  // Hide personal data until the session is confirmed, but keep the player's place in the list.
+  const interactive = active && !editor.recovering;
+  useKeptFocus(form, interactive);
 
   if (!(active || checkingSession)) return null;
   if (picksPending(editor)) {
@@ -120,7 +124,6 @@ export function PlayerRoundPredictions({
     return preview?.home.recentMatches?.length || preview?.away.recentMatches?.length;
   });
   const review = changed.filter((match) => entry(match).needsReview);
-  const interactive = active && !editor.recovering;
   const feedback = editor.feedback;
   const idle = !editor.saving && !editor.withdrawing;
   const editing = changed.length > 0 && !feedback && idle;
@@ -157,7 +160,6 @@ export function PlayerRoundPredictions({
       )}
       <form
         ref={form}
-        // Hide personal data until the session is confirmed, but keep the player's place in the list.
         inert={!interactive}
         style={{ visibility: interactive ? undefined : "hidden" }}
         className="published-prediction-form"

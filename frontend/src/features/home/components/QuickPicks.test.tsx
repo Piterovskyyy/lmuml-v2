@@ -172,6 +172,41 @@ it.each(screens)(
   },
 );
 
+it.each(screens)("returns to the field being typed in after a break on $name", async ({ Page }) => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const look = (away: boolean) =>
+    act(async () => {
+      hidden.mockReturnValue(away);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  serveHome({ rounds: [closest] });
+  render(
+    <>
+      <a href="#ranking">Ranking</a>
+      <Page seasonCode={homeSeason} />
+    </>,
+  );
+  await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+  const field = goals("Bayern", "Bayern");
+  field.focus();
+  type(field, "2");
+
+  await look(true);
+  // A browser takes the focus from a hidden field. This environment has to be told.
+  screen.getByRole("main").focus();
+  await look(false);
+  await waitFor(() => expect(field).toHaveFocus());
+  expect(field).toHaveValue("2");
+
+  await look(true);
+  const elsewhere = screen.getByText("Ranking", { selector: "a" });
+  elsewhere.focus();
+  await look(false);
+  await waitFor(() => expect(field).toBeVisible());
+  expect(elsewhere).toHaveFocus();
+  hidden.mockRestore();
+});
+
 it("counts unsaved picks with the same words in My Picks", async () => {
   serveHome({ rounds: [closest] });
   const home = renderHome();
