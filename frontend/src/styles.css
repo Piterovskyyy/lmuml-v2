@@ -122,6 +122,13 @@ input,
     outline-offset: 4px;
   }
 }
+/* Windows contrast themes remove the shadows that show focus in fields and on buttons. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid;
+    outline-offset: 2px;
+  }
+}
 ::selection {
   color: var(--background);
   background: var(--primary);
