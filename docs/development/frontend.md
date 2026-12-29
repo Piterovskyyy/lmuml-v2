@@ -30,13 +30,14 @@ Etap wyznacza `homeStage` z opublikowanych rund. Mecz po planowanej godzinie roz
 
 | Etap | Nagłówek | Kolejność kart |
 | --- | --- | --- |
-| Trwa mecz | Miejsce na żywo i oficjalne, zmiana od ostatniej wizyty, skrót do brakujących typów | Trwające mecze z typem i punktami, ranking na żywo, typy, podsumowanie rundy |
+| Trwa mecz | Miejsce na żywo i oficjalne, zmiana od ostatniej wizyty, skrót do brakujących albo niezapisanych typów | Trwające mecze z typem i punktami, ranking na żywo, typy, podsumowanie rundy |
 | Otwarte typy | Miejsce i strata do wyższego | Typy, ranking, podsumowanie rundy |
 | Po rundzie | Miejsce i wynik rundy, pojedynek z najbliższym rywalem | Podsumowanie rundy, ranking, rozkład typów wybranego meczu |
 
 - Typy najbliższej rundy są podzielone według godziny rozpoczęcia. Na początku otwarta jest pierwsza godzina z brakami. Zapis obejmuje kompletne zmiany ze wszystkich godzin. Edytor, szkice i obsługa konfliktów są wspólne z „Moimi typami” (`useRoundPredictions`, `round-picks.ts`).
 - Runda, w której gracz zaczął pisać, pozostaje na Starcie, dopóki ma otwarte mecze. Szkic meczu, który ruszył przed zapisem, ma osobny komunikat, dopóki ten mecz trwa.
 - Niezapisane typy mają pierwszeństwo przed brakującymi w nagłówku karty i w skrócie u góry strony. Start i Moje typy liczą je tymi samymi tekstami (`round-picks.ts`, `prediction-copy.ts`). Gdy odpowiedź na zapis zaginie, typ może już być w bazie, więc do odczytu typów Start pokazuje neutralny nagłówek bez skrótu.
+- Skrót leży nad polami, a WebKit nie wyrównuje przewinięcia, gdy coś nad nimi zmieni wysokość. Dlatego pisanie w karcie typów nie dodaje, nie usuwa ani nie podmienia skrótu. Od pierwszej zmiany reaguje on tylko na dane z serwera, a „Niezapisane typy” pojawiają się po zejściu karty z ekranu albo ukryciu karty przeglądarki (`use-editing-hold.ts`). Szkice sprzed otwarcia strony widać w nim od razu.
 - „Od Twojej wizyty” porównuje punkty i gole z ostatnim stanem zapisanym w tej przeglądarce (`last-visit.ts`). Wylogowanie i usunięcie konta kasują ten zapis.
 - Gość sprawdza punktację na trwającym albo ostatnim meczu. Liczy ją `scorePrediction` w przeglądarce. Typy rozlicza backend, a zgodność obu wersji sprawdzają [wspólne przykłady](../../backend/src/test/resources/scoring-examples.csv).
 - Mecze, ranking, podsumowanie i typy graczy odświeżają się razem po zmianie wyników i po powrocie do karty. Po błędzie zostają poprzednie dane z godziną ich pobrania.

@@ -30,13 +30,17 @@ import { AppPage, roundHash } from "@/lib/player-routes";
 import { polishCount } from "@/lib/polish-count";
 import type { HomeRound } from "../model/home-stage";
 import { kickoffGroups } from "../model/kickoff-groups";
+import { useEditingHold } from "../model/use-editing-hold";
 import { Deadline } from "./Deadline";
 import { HomeTeam } from "./HomeFixtureRow";
 import "@/features/predictions/predictions.css";
 import "./quick-picks.css";
 
 export type QuickPicksHandle = { showMissing: () => void };
-/** What the server does not have yet. Unsaved picks are already typed in on this device. */
+/**
+ * What the server does not have yet. Unsaved picks are already typed in on this device.
+ * A zero count only keeps the place until the player leaves the card.
+ */
 export type MissingPicks = { count: number; kickoff: string; unsaved: boolean };
 
 type Props = {
@@ -74,7 +78,7 @@ export function QuickPicks({
   onMissingChange,
 }: Props) {
   const titleId = useId();
-  const card = useRef<HTMLElement>(null);
+  const { card, cardRef, held, hold, release } = useEditingHold<MissingPicks | undefined>();
   const saveButton = useRef<HTMLButtonElement>(null);
   const [chosenKickoff, setChosenKickoff] = useState<string>();
   const predictions = useRoundPredictions(
@@ -98,29 +102,50 @@ export function QuickPicks({
     groups.find(({ kickoff }) => kickoff === chosenKickoff) ?? firstMissing ?? groups.at(0);
 
   const unsaved = changed.length > 0;
-  // After a failed refresh a pick that looks missing may be saved. A typed one still is not,
-  // unless its save lost the answer.
-  const missingUnknown = pending || editor.recovering || (editor.loadError && !unsaved);
-  const missingCount = missingUnknown ? 0 : (unsaved ? changed : missingMatches).length;
-  const missingKickoff = unsaved
-    ? groups.find(({ matches }) => matches.some((match) => changed.includes(match)))?.kickoff
-    : firstMissing?.kickoff;
+  // A save that lost its answer may have stored the picks. After a failed refresh a pick that looks
+  // missing may be saved too, while a typed one still is not.
+  const unknown = pending || editor.recovering;
+  const missingShortcut: MissingPicks | undefined =
+    !unknown && !editor.loadError && firstMissing
+      ? { count: missingMatches.length, kickoff: firstMissing.kickoff, unsaved: false }
+      : undefined;
+  const unsavedKickoff = groups.find(({ matches }) =>
+    matches.some((match) => changed.includes(match)),
+  )?.kickoff;
+  let shortcut: MissingPicks | undefined =
+    !unknown && unsavedKickoff
+      ? { count: changed.length, kickoff: unsavedKickoff, unsaved: true }
+      : missingShortcut;
+  // The shortcut is above the fields and WebKit does not make up for a change of its height, so the
+  // next tap would land in another match. Typing must not add, remove or replace it.
+  const heldKickoff = held?.value?.unsaved ? held.value.kickoff : undefined;
+  if (held && !heldKickoff) {
+    shortcut = missingShortcut;
+  } else if (heldKickoff && !unknown && groups.some(({ kickoff }) => kickoff === heldKickoff)) {
+    shortcut = { count: changed.length, kickoff: heldKickoff, unsaved: true };
+  }
+  const { count, kickoff, unsaved: shortcutToSaving = false } = shortcut ?? {};
   useEffect(() => {
     onMissingChange(
-      missingCount > 0 && missingKickoff
-        ? { count: missingCount, kickoff: missingKickoff, unsaved }
-        : undefined,
+      count !== undefined && kickoff ? { count, kickoff, unsaved: shortcutToSaving } : undefined,
     );
-  }, [missingCount, missingKickoff, unsaved, onMissingChange]);
+  }, [count, kickoff, shortcutToSaving, onMissingChange]);
 
   useImperativeHandle(ref, () => ({
     showMissing() {
+      const toType = shortcutToSaving
+        ? undefined
+        : groups.find(({ matches }) =>
+            matches.some(
+              (match) => missingMatches.includes(match) && !scoreFromDraft(entry(match).draft),
+            ),
+          );
+      const toSave = !toType && ready.length > 0;
       // Phones open the keyboard only when the field gains focus within the tap itself.
-      if (ready.length === 0) flushSync(() => setChosenKickoff(missingKickoff));
-      const nextStep =
-        ready.length > 0
-          ? saveButton.current
-          : card.current?.querySelector<HTMLButtonElement>("[data-review-draft]");
+      if (!toSave) flushSync(() => setChosenKickoff(toType?.kickoff ?? unsavedKickoff));
+      const nextStep = toSave
+        ? saveButton.current
+        : !toType && card.current?.querySelector<HTMLButtonElement>("[data-review-draft]");
       if (nextStep) {
         nextStep.scrollIntoView({ block: "center", behavior: "instant" });
         nextStep.focus({ preventScroll: true });
@@ -190,6 +215,7 @@ export function QuickPicks({
           draft={draft}
           describedBy={stateId}
           onChange={(next) => {
+            hold(shortcut);
             setChosenKickoff(selected?.kickoff);
             onEdit(round.id);
             updateDraft(match, next);
@@ -215,7 +241,7 @@ export function QuickPicks({
   }
 
   return (
-    <section ref={card} className="home-card home-picks" aria-labelledby={titleId}>
+    <section ref={cardRef} className="home-card home-picks" aria-labelledby={titleId}>
       <header className="home-card-title">
         <h2 className="home-card-heading" id={titleId}>
           {heading}
@@ -251,6 +277,8 @@ export function QuickPicks({
           onSubmit={(event) => {
             event.preventDefault();
             setChosenKickoff(selected.kickoff);
+            // A save can remove the shortcut to unsaved picks at once, but must not add one.
+            if (heldKickoff) release();
             void save(ready);
           }}
         >

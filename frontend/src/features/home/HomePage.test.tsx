@@ -13,6 +13,7 @@ import {
   serveHome,
   standings,
 } from "@/test/home-server";
+import { mockIntersectionObserver } from "@/test/mock-intersection-observer";
 import { mockWebSocket } from "@/test/mock-web-socket";
 import type { RoundRecap } from "./api/round-recap";
 import { HomePage } from "./HomePage";
@@ -50,11 +51,13 @@ const liveRound = homeRound(4, [
 ]);
 
 let sockets: ReturnType<typeof mockWebSocket>;
+let showOnScreen: ReturnType<typeof mockIntersectionObserver>;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
   sockets = mockWebSocket();
+  showOnScreen = mockIntersectionObserver();
 });
 
 afterEach(() => {
@@ -65,6 +68,14 @@ afterEach(() => {
 const renderHome = (seasonCode = homeSeason) => render(<HomePage seasonCode={seasonCode} />);
 const title = (name: string | RegExp) => screen.findByRole("heading", { level: 1, name });
 const region = async (name: string) => within(await screen.findByRole("region", { name }));
+
+const goals = (team: string, home: string) =>
+  screen.getByRole("textbox", { name: `Gole: ${team}, mecz ${home} — Milan` });
+const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+const shortcut = (action = /Wpisz typy|Przejdź do zapisu/) =>
+  screen.queryByRole("button", { name: action })?.parentElement;
+const scrollPicks = (onScreen: boolean) =>
+  showOnScreen(screen.getByRole("form", { name: "Szybkie typowanie" }).parentElement!, onScreen);
 
 async function receiveResults(revision: number) {
   await act(async () => {
@@ -148,29 +159,23 @@ it("leads from the top of Start to saving once a pick is typed in", async () => 
   ]);
   serveHome({ rounds: [round, played], saved: { [matchId(3)]: [1, 1] } });
   renderHome();
-  const field = (team: string) =>
-    screen.getByRole("textbox", { name: `Gole: ${team}, mecz ${team} — Milan` });
-  const shortcut = async (action: string) =>
-    (await screen.findByRole("button", { name: action })).parentElement;
-
-  expect(await shortcut("Wpisz typy")).toHaveTextContent(
-    /Brakuje 1 typuTypuj do 22 października, 21:00/,
-  );
+  await screen.findByRole("button", { name: "Wpisz typy" });
+  expect(shortcut()).toHaveTextContent(/Brakuje 1 typuTypuj do 22 października, 21:00/);
   fireEvent.click(screen.getByRole("button", { name: /21:00.*1 z 1/ }));
-  fireEvent.change(field("Barcelona"), { target: { value: "" } });
-  expect(await shortcut("Przejdź do zapisu")).toHaveTextContent(
-    /Niezapisane typy: 1Typuj do 21:00/,
-  );
+  type(goals("Barcelona", "Barcelona"), "");
+  scrollPicks(false);
+  expect(shortcut()).toHaveTextContent(/Niezapisane typy: 1Typuj do 21:00/);
   // An incomplete score cannot be saved yet, so the empty field comes first.
   fireEvent.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
-  expect(field("Barcelona")).toHaveFocus();
+  expect(goals("Barcelona", "Barcelona")).toHaveFocus();
 
-  fireEvent.change(field("Barcelona"), { target: { value: "4" } });
+  type(goals("Barcelona", "Barcelona"), "4");
   fireEvent.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
   const save = screen.getByRole("button", { name: "Zapisz typy (1)" });
   expect(save).toHaveFocus();
   fireEvent.click(save);
-  expect(await shortcut("Wpisz typy")).toHaveTextContent(/Brakuje 1 typu/);
+  expect(await screen.findByRole("button", { name: "Wpisz typy" })).toBeVisible();
+  expect(shortcut()).toHaveTextContent(/Brakuje 1 typu/);
 });
 
 it("leads from the top of Start to a pick that has to be confirmed before saving", async () => {
@@ -179,10 +184,9 @@ it("leads from the top of Start to a pick that has to be confirmed before saving
   const server = serveHome({ rounds: [homeRound(4, [arsenal, celtic, barcelona]), played] });
   renderHome();
   await screen.findByRole("button", { name: "Wpisz typy" });
-  for (const team of ["Barcelona", "Milan"]) {
-    const name = `Gole: ${team}, mecz Barcelona — Milan`;
-    fireEvent.change(screen.getByRole("textbox", { name }), { target: { value: "2" } });
-  }
+  type(goals("Barcelona", "Barcelona"), "2");
+  type(goals("Milan", "Barcelona"), "2");
+  scrollPicks(false);
   // Another device saves a different score, so this draft needs the player's decision.
   server.state.saved[matchId(3)] = [1, 1];
   await receiveResults(1);
@@ -204,11 +208,110 @@ it("keeps pointing to an unsaved pick after a failed refresh, but not to a missi
   await receiveResults(1);
   expect(await screen.findByText("Nie udało się odświeżyć Twoich typów.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Wpisz typy" })).toBeNull();
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Gole: Barcelona, mecz Barcelona — Milan" }),
-    { target: { value: "2" } },
-  );
+  type(goals("Barcelona", "Barcelona"), "2");
+  scrollPicks(false);
   expect(screen.getByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
+});
+
+// WebKit does not make up for a change above the fields, so the next tap lands in another match.
+it.each([
+  ["the card leaves the screen", () => scrollPicks(false)],
+  [
+    "the player leaves the tab",
+    () => {
+      const hidden = vi.spyOn(document, "hidden", "get");
+      for (const value of [true, false]) {
+        hidden.mockReturnValue(value);
+        act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      }
+    },
+  ],
+])("adds nothing above the picks during a change until %s", async (_, leave) => {
+  serveHome({ rounds: [liveRound, played], saved: { [matchId(3)]: [1, 0] } });
+  renderHome();
+  expect(await screen.findByRole("heading", { name: "Masz wszystkie typy" })).toBeVisible();
+  scrollPicks(true);
+  type(goals("Barcelona", "Barcelona"), "4");
+  expect(screen.getByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
+  expect(shortcut()).toBeUndefined();
+  type(goals("Milan", "Barcelona"), "3");
+  expect(shortcut()).toBeUndefined();
+
+  leave();
+  expect(await screen.findByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
+  expect(shortcut()).toHaveTextContent(/^Niezapisane typy: 1/);
+});
+
+it("adds nothing above the picks when a change is saved without leaving them", async () => {
+  const server = serveHome({ rounds: [liveRound, played], saved: { [matchId(3)]: [1, 0] } });
+  renderHome();
+  await screen.findByRole("heading", { name: "Masz wszystkie typy" });
+  type(goals("Barcelona", "Barcelona"), "4");
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  expect(shortcut()).toBeUndefined();
+  expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+  expect(shortcut()).toBeUndefined();
+  scrollPicks(false);
+  expect(shortcut()).toBeUndefined();
+  expect(server.state.saved).toEqual({ [matchId(3)]: [4, 0] });
+});
+
+it("keeps counting missing picks above the card while the player types them in", async () => {
+  const celtic = homeMatch(4, "Celtic", "2026-10-22T19:00:00Z");
+  serveHome({ rounds: [homeRound(4, [...liveRound.matches, celtic]), played] });
+  renderHome();
+  await screen.findByRole("button", { name: "Wpisz typy" });
+  const before = shortcut()?.textContent;
+  expect(before).toMatch(/^Brakuje 2 typówTypuj do 21:00/);
+  type(goals("Barcelona", "Barcelona"), "4");
+  type(goals("Milan", "Barcelona"), "3");
+  expect(shortcut()?.textContent).toBe(before);
+
+  // The first kickoff is filled in, so the shortcut leads to the next empty field.
+  fireEvent.click(screen.getByRole("button", { name: "Wpisz typy" }));
+  expect(goals("Celtic", "Celtic")).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  expect(await screen.findByText(/^Zapisano teraz: 1\./)).toBeVisible();
+  expect(shortcut()).toHaveTextContent(/^Brakuje 1 typuTypuj do 22 października, 21:00/);
+
+  type(goals("Celtic", "Celtic"), "1");
+  scrollPicks(false);
+  expect(shortcut()).toHaveTextContent(/^Niezapisane typy: 1/);
+});
+
+it("points to unsaved picks from an earlier visit at once and keeps their place while typing", async () => {
+  const celtic = homeMatch(4, "Celtic", "2026-10-22T19:00:00Z");
+  serveHome({
+    rounds: [homeRound(4, [...liveRound.matches, celtic]), played],
+    saved: { [matchId(3)]: [1, 0], [matchId(4)]: [1, 0] },
+  });
+  const visit = renderHome();
+  await screen.findByRole("heading", { name: "Masz wszystkie typy" });
+  fireEvent.click(screen.getByRole("button", { name: /22 paź/ }));
+  type(goals("Celtic", "Celtic"), "4");
+  visit.unmount();
+
+  renderHome();
+  await screen.findByRole("button", { name: "Przejdź do zapisu" });
+  scrollPicks(true);
+  const deadline = /Typuj do 22 października, 21:00/;
+  expect(shortcut()).toHaveTextContent(/^Niezapisane typy: 1/);
+  expect(shortcut()).toHaveTextContent(deadline);
+
+  // Another kickoff joins, but its shorter deadline must not change the height now.
+  type(goals("Barcelona", "Barcelona"), "2");
+  expect(shortcut()).toHaveTextContent(/^Niezapisane typy: 2/);
+  expect(shortcut()).toHaveTextContent(deadline);
+
+  // With the saved scores typed back there is nothing to report. Only the space stays.
+  type(goals("Barcelona", "Barcelona"), "1");
+  fireEvent.click(screen.getByRole("button", { name: /22 paź/ }));
+  const place = screen.getByRole("button", { name: "Przejdź do zapisu" }).parentElement;
+  type(goals("Celtic", "Celtic"), "1");
+  expect(place).toBeInTheDocument();
+  expect(place).not.toBeVisible();
+  scrollPicks(false);
+  expect(place).not.toBeInTheDocument();
 });
 
 it("says which goal helps the most and what the other one costs", async () => {

@@ -12,6 +12,7 @@ import {
   serveHome,
   signedIn,
 } from "@/test/home-server";
+import { mockIntersectionObserver } from "@/test/mock-intersection-observer";
 import { mockWebSocket } from "@/test/mock-web-socket";
 import { HomePage } from "../HomePage";
 
@@ -339,6 +340,7 @@ it("does not call a pick unsaved or missing while Start checks a save that lost 
   vi.useRealTimers();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-21T18:44:55Z"));
+  const showOnScreen = mockIntersectionObserver();
   const live = homeMatch(1, "Arsenal", "2026-10-21T17:00:00Z", MatchState.Live, [1, 0]);
   serveHome({ rounds: [homeRound(4, [live, ...closest.matches.slice(1)])] });
   const wait = (milliseconds: number) => act(async () => vi.advanceTimersByTimeAsync(milliseconds));
@@ -346,6 +348,7 @@ it("does not call a pick unsaved or missing while Start checks a save that lost 
   await act(() => vi.dynamicImportSettled());
   await wait(1);
   pick("Bayern", ["2", "2"]);
+  showOnScreen(screen.getByRole("form", { name: "Szybkie typowanie" }).parentElement!, false);
   expect(screen.getByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
 
   const serve = globalThis.fetch;

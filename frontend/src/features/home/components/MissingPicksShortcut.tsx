@@ -13,7 +13,7 @@ export function MissingPicksShortcut({
   onOpen: () => void;
 }) {
   return (
-    <div className="home-shortcut">
+    <div className="home-shortcut" style={{ visibility: missing.count > 0 ? undefined : "hidden" }}>
       <p>
         <strong>
           {missing.unsaved
