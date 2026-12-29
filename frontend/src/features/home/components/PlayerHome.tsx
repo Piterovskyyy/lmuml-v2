@@ -4,6 +4,7 @@ import type { usePredictionSession } from "@/features/predictions/api/use-predic
 import { ScoreAnnouncement } from "@/features/matches/components/ScoreAnnouncement";
 import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
 import { canEditPrediction } from "@/features/predictions/model/prediction-availability";
+import { hasMatchDraft } from "@/features/predictions/model/round-draft-store";
 import { RankingSort } from "@/features/ranking/api/player-ranking";
 import { playerPlaces } from "@/features/ranking/model/player-places";
 import { useKeptFocus } from "@/lib/use-kept-focus";
@@ -69,7 +70,14 @@ export function PlayerHome({
   const picksRound = editedRound?.matches.some((match) => canEditPrediction(match, now))
     ? editedRound
     : // After the last kickoff the edited round stays, to report picks that were not saved in time.
-      (rounds.find(({ id }) => id === data.openRoundId) ?? editedRound);
+      (rounds.find(({ id }) => id === data.openRoundId) ?? editedRound ?? findMissedRound());
+
+  /** A reload forgets the edited round, but not the scores that this device still keeps. */
+  function findMissedRound() {
+    return rounds.find(({ id, matches }) =>
+      matches.some((match) => isUnderway(match, now) && hasMatchDraft(playerId, id, match.id)),
+    );
+  }
 
   const { recap, picks } = data;
   const recapCard = data.loadingRecap ? (

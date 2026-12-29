@@ -272,11 +272,21 @@ it("reports a pick that was not saved before the last kickoff of the round", asy
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
   serveHome({ rounds: [homeRound(4, closest.matches.slice(0, 2))] });
-  await act(async () => renderHome());
-  await act(async () => vi.advanceTimersByTimeAsync(1));
+  const open = async () => {
+    const view = renderHome();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    return view;
+  };
+  const visit = await open();
   pick("Bayern", ["2", "2"]);
 
   await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
+  expect(screen.getByText(/^Bayern – Milan:/)).toBeVisible();
+
+  // The score is only on this device, so a reload must not hide that it was not saved.
+  visit.unmount();
+  await open();
   expect(screen.getByText(/^Bayern – Milan:/)).toBeVisible();
   expect(screen.queryByText(/^Arsenal – Milan:/)).toBeNull();
   expect(screen.getByRole("heading", { name: "Nie wszystkie typy są zapisane" })).toBeVisible();
