@@ -1,6 +1,6 @@
 import { chooseOption } from "@/test/choose-option";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { FinishType, MatchState } from "@/features/matches/model/match-status";
 import { matchdayRefreshIntervalMs } from "@/features/matches/model/use-matchday-refresh";
@@ -311,6 +311,75 @@ it("opens a personal model comparison and changes its common sample when selecti
   expect(summary.getAllByText("1 / 2")).toHaveLength(2);
   expect(firstMatch.getByText("1 : 1")).toBeVisible();
   expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([roundsEndpoint, endpoint(roundId)]);
+});
+
+describe("the round shown first", () => {
+  const nextRoundId = "50000000-0000-4000-8000-000000000004";
+  const nextRound = (...nextMatches: FootballMatch[]) => ({
+    ...rounds.rounds[0],
+    id: nextRoundId,
+    number: 4,
+    name: "Runda 4",
+    matches: nextMatches,
+  });
+  const upcoming = match(20, MatchState.Scheduled, "2030-01-16T20:00:00Z");
+
+  async function openAt(now: string, hash: string, published: PublishedRounds["rounds"]) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(now));
+    window.history.replaceState(null, "", `/${hash}`);
+    vi.stubGlobal("fetch", async (path: string) =>
+      Response.json(
+        path === roundsEndpoint
+          ? { ...rounds, rounds: published }
+          : { ...predictions, roundId: path.split("/").at(-2) },
+      ),
+    );
+    const page = hash.startsWith("#pojedynek") ? AppPage.PlayerDuel : AppPage.PlayerPredictions;
+    render(<PlayersPredictionsPage seasonCode={seasonCode} page={page} />);
+    return screen.findByRole("combobox", { name: "Wybierz rundę" });
+  }
+
+  it.each([
+    "#typy-graczy",
+    "#typy-graczy?view=matches",
+    "#typy-graczy?view=model-comparison",
+    "#pojedynek",
+  ])("is the newest one with a started match in %s", async (hash) => {
+    const next = nextRound(upcoming);
+    expect(await openAt(serverNow, hash, [next, ...rounds.rounds])).toHaveValue(roundId);
+  });
+
+  it("ignores postponed and cancelled matches whose old kickoff has passed", async () => {
+    const next = nextRound(
+      match(21, MatchState.Postponed),
+      match(22, MatchState.Cancelled),
+      match(23, MatchState.TimeUnconfirmed),
+      upcoming,
+    );
+    expect(await openAt(serverNow, "#typy-graczy", [next, ...rounds.rounds])).toHaveValue(roundId);
+  });
+
+  it("moves to the next round once its first match has started", async () => {
+    const next = nextRound(match(21, MatchState.Live, serverNow), upcoming);
+    const select = await openAt(serverNow, "#typy-graczy", [next, ...rounds.rounds]);
+    expect(select).toHaveValue(nextRoundId);
+  });
+
+  it("stays the newest one before any match of the season", async () => {
+    const published = [nextRound(upcoming), ...rounds.rounds];
+    const select = await openAt("2029-12-20T12:00:00Z", "#typy-graczy", published);
+    expect(select).toHaveValue(nextRoundId);
+  });
+
+  it.each(["#typy-graczy", "#pojedynek"])(
+    "follows the round in the address in %s",
+    async (hash) => {
+      const published = [nextRound(upcoming), ...rounds.rounds];
+      const select = await openAt(serverNow, `${hash}?round=${nextRoundId}`, published);
+      expect(select).toHaveValue(nextRoundId);
+    },
+  );
 });
 
 it("loads the selected round and ignores a response from a superseded selection", async () => {
