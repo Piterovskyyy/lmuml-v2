@@ -742,6 +742,32 @@ it.each([
   expect(await screen.findByRole("heading", { name: /1 maja 2025/ })).toBeVisible();
 });
 
+it.each([
+  { who: "a player", session: { authenticated: true, player, csrfToken: "token" } },
+  { who: "a guest", session: { authenticated: false, player: null, csrfToken: "guest" } },
+])("shows $who the final before the semi-finals of the same round", async ({ session }) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2025-05-31T19:30:00Z"));
+  const rounds = publishedRounds();
+  const final = fixture(5, "2025-05-31T19:00:00Z", "Arsenal");
+  final.status = { ...final.status, state: MatchState.Live, elapsedMinutes: 30 };
+  rounds.rounds[1].matches.push(final);
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === sessionPath) return Response.json(session);
+    if (path === apiPath) return Response.json(rounds);
+    return Response.json({ predictions: [], serverNow: new Date().toISOString() });
+  });
+  const { container } = render(<PublishedPredictionsPage seasonCode={season.code} />);
+  if (session.authenticated) await screen.findByRole("form", { name: "Typy w kolejce" });
+  await screen.findByRole("article", { name: "Arsenal — Inter" });
+  const days = [...container.querySelectorAll(".published-day h3")].map((day) => day.textContent);
+  expect(days).toEqual([
+    expect.stringContaining("31 maja 2025"),
+    expect.stringContaining("30 kwietnia 2025"),
+    expect.stringContaining("29 kwietnia 2025"),
+  ]);
+});
+
 it("moves to the next missing score across match days and focuses its first empty field", async () => {
   const rounds = editableRounds();
   vi.stubGlobal(
