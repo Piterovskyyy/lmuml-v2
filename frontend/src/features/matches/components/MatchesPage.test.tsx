@@ -176,6 +176,7 @@ it("loads a club profile only after opening it and keeps the table available on 
 
   fireEvent.keyDown(modal.getByRole("button", { name: "Zamknij" }), { key: "Escape" });
   await waitFor(() => expect(trigger).toHaveFocus());
+  await waitFor(() => expect(window.history.state?.dialogs).toBeUndefined());
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(profileAttempts).toBe(2);
 });
@@ -619,7 +620,7 @@ describe("MatchBrowser", () => {
 
     fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await waitFor(() => expect(window.history.state?.matchDialog).toBeUndefined());
+    await waitFor(() => expect(window.history.state?.dialogs).toBeUndefined());
     expect(screen.getByRole("heading", { name: "Teraz nie trwa żaden mecz" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Wyczyść filtry" })).not.toBeInTheDocument();
     await waitFor(() => expect(container.querySelector("main")).toHaveFocus());

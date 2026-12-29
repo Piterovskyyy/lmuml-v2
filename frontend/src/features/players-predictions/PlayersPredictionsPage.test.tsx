@@ -1,6 +1,6 @@
 import { chooseOption } from "@/test/choose-option";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { FinishType, MatchState } from "@/features/matches/model/match-status";
 import { matchdayRefreshIntervalMs } from "@/features/matches/model/use-matchday-refresh";
@@ -313,6 +313,110 @@ it("opens a personal model comparison and changes its common sample when selecti
   expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([roundsEndpoint, endpoint(roundId)]);
 });
 
+describe("the round shown first", () => {
+  const nextRoundId = "50000000-0000-4000-8000-000000000004";
+  const nextRound = (...nextMatches: FootballMatch[]) => ({
+    ...rounds.rounds[0],
+    id: nextRoundId,
+    number: 4,
+    name: "Runda 4",
+    matches: nextMatches,
+  });
+  const upcoming = match(20, MatchState.Scheduled, "2030-01-16T20:00:00Z");
+
+  async function openAt(now: string, hash: string, published: PublishedRounds["rounds"]) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(now));
+    window.history.replaceState(null, "", `/${hash}`);
+    vi.stubGlobal("fetch", async (path: string) =>
+      Response.json(
+        path === roundsEndpoint
+          ? { ...rounds, rounds: published }
+          : { ...predictions, roundId: path.split("/").at(-2) },
+      ),
+    );
+    const page = hash.startsWith("#pojedynek") ? AppPage.PlayerDuel : AppPage.PlayerPredictions;
+    render(<PlayersPredictionsPage seasonCode={seasonCode} page={page} />);
+    return screen.findByRole("combobox", { name: "Wybierz rundę" });
+  }
+
+  it.each([
+    "#typy-graczy",
+    "#typy-graczy?view=matches",
+    "#typy-graczy?view=model-comparison",
+    "#pojedynek",
+  ])("is the newest one with a started match in %s", async (hash) => {
+    const next = nextRound(upcoming);
+    expect(await openAt(serverNow, hash, [next, ...rounds.rounds])).toHaveValue(roundId);
+  });
+
+  it("ignores postponed and cancelled matches whose old kickoff has passed", async () => {
+    const next = nextRound(
+      match(21, MatchState.Postponed),
+      match(22, MatchState.Cancelled),
+      match(23, MatchState.TimeUnconfirmed),
+      upcoming,
+    );
+    expect(await openAt(serverNow, "#typy-graczy", [next, ...rounds.rounds])).toHaveValue(roundId);
+  });
+
+  it("moves to the next round once its first match has started", async () => {
+    const next = nextRound(match(21, MatchState.Live, serverNow), upcoming);
+    const select = await openAt(serverNow, "#typy-graczy", [next, ...rounds.rounds]);
+    expect(select).toHaveValue(nextRoundId);
+  });
+
+  it.each(["#typy-graczy", "#pojedynek"])(
+    "changes at the first kickoff in %s while the page stays open, not at publication",
+    async (hash) => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      vi.setSystemTime(new Date("2030-01-16T19:55:00Z"));
+      window.history.replaceState(null, "", `/${hash}`);
+      let published = rounds.rounds;
+      vi.stubGlobal("fetch", async (path: string) =>
+        Response.json(
+          path === roundsEndpoint
+            ? { ...rounds, rounds: published }
+            : { ...predictions, roundId: path.split("/").at(-2) },
+        ),
+      );
+      const page = hash === "#pojedynek" ? AppPage.PlayerDuel : AppPage.PlayerPredictions;
+      await act(async () => {
+        render(<PlayersPredictionsPage seasonCode={seasonCode} page={page} />);
+      });
+      const select = screen.getByRole("combobox", { name: "Wybierz rundę" });
+      const later = {
+        ...nextRound(match(30, MatchState.Scheduled, "2030-01-23T20:00:00Z")),
+        id: "50000000-0000-4000-8000-000000000005",
+        number: 5,
+        name: "Runda 5",
+      };
+      published = [later, nextRound(upcoming), ...rounds.rounds];
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Odśwież" })));
+      await act(async () => vi.advanceTimersByTimeAsync(4 * matchdayRefreshIntervalMs));
+      expect(select).toHaveValue(roundId);
+
+      await act(async () => vi.advanceTimersByTimeAsync(2 * matchdayRefreshIntervalMs));
+      expect(select).toHaveValue(nextRoundId);
+    },
+  );
+
+  it("stays the newest one before any match of the season", async () => {
+    const published = [nextRound(upcoming), ...rounds.rounds];
+    const select = await openAt("2029-12-20T12:00:00Z", "#typy-graczy", published);
+    expect(select).toHaveValue(nextRoundId);
+  });
+
+  it.each(["#typy-graczy", "#pojedynek"])(
+    "follows the round in the address in %s",
+    async (hash) => {
+      const published = [nextRound(upcoming), ...rounds.rounds];
+      const select = await openAt(serverNow, `${hash}?round=${nextRoundId}`, published);
+      expect(select).toHaveValue(nextRoundId);
+    },
+  );
+});
+
 it("loads the selected round and ignores a response from a superseded selection", async () => {
   let finishPrevious!: (response: Response) => void;
   const previousResponse = new Promise<Response>((resolve) => {
@@ -521,6 +625,45 @@ it("reveals picks during a match without a manual refresh", async () => {
   await act(async () => vi.advanceTimersByTimeAsync(matchdayRefreshIntervalMs));
   expect(player()).toHaveTextContent("Ujawnione typy: 2");
   expect(read).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ["during the match", "2030-01-09T20:30:00Z", "2030-01-09T21:00:00Z"],
+  ["after a correction the next day", "2030-01-10T10:00:00Z", "2030-01-10T14:00:00Z"],
+])("reads a result and its points once each on return %s", async (_, openedAt, returnedAt) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(openedAt));
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const [first] = matches;
+  let goals = { home: 1, away: 1 };
+  let points = 2;
+  const fetchMock = vi.fn(async (path: string) => {
+    const scores = { ...first.scores, total: goals, regulationTime: goals };
+    const pick = { ...predictions.players[0].predictions[0], points };
+    return Response.json(
+      path === roundsEndpoint
+        ? { ...rounds, rounds: [{ ...rounds.rounds[0], matches: [{ ...first, scores }] }] }
+        : { ...predictions, players: [{ ...predictions.players[0], predictions: [pick] }] },
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PlayersPredictionsPage seasonCode={seasonCode} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Żółw z trybun/ }));
+  expect(screen.getByRole("article")).toHaveTextContent(/1 : 1.*Punkty2$/);
+
+  fetchMock.mockClear();
+  for (const away of [true, false]) {
+    hidden.mockReturnValue(away);
+    if (!away) vi.setSystemTime(new Date(returnedAt));
+    goals = { home: 2, away: 1 };
+    points = 9;
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  }
+  expect(screen.getByRole("article")).toHaveTextContent(/Po 90 min2 : 1.*Punkty9$/);
+  expect(fetchMock.mock.calls.map(([path]) => path).sort()).toEqual([
+    endpoint(roundId),
+    roundsEndpoint,
+  ]);
 });
 
 it("clears displayed picks when the server denies a refresh", async () => {

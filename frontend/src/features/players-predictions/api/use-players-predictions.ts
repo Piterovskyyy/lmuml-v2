@@ -59,6 +59,15 @@ export function usePlayersPredictions(roundId: string | undefined) {
     return () => controller.abort();
   }, [roundId, attempt]);
 
+  // The rounds are read again on return, and a new result needs its points beside it.
+  useEffect(() => {
+    function resume() {
+      if (!document.hidden) setAttempt((value) => value + 1);
+    }
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, []);
+
   return {
     current: state?.roundId === roundId ? state : undefined,
     reload: () => setAttempt((value) => value + 1),
