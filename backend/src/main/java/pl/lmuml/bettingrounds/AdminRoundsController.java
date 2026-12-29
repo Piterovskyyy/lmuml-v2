@@ -53,9 +53,14 @@ final class AdminRoundsController {
         return rounds.create(draft);
     }
 
+    @PostMapping("/approve")
+    Round approve(@RequestBody DraftRequest proposal) {
+        return rounds.approve(proposal);
+    }
+
     @PostMapping("/{id}/publish")
-    Round publish(@PathVariable UUID id) {
-        return rounds.publish(id);
+    Round publish(@PathVariable UUID id, @RequestBody(required = false) PublishRequest seen) {
+        return rounds.publish(id, seen == null ? null : seen.groups());
     }
 
     @PostMapping("/{id}/final")

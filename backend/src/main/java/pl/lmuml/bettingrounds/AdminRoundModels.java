@@ -32,13 +32,18 @@ final class AdminRoundModels {
         }
     }
 
+    /** The round the organiser can approve now. A saved draft has an id, a computed proposal does not. */
+    record Proposal(UUID draftId, int number, List<String> groupKeys, Instant firstKickoffAt, String obstacle) {}
+
     record Plan(Season season, int nextNumber, List<Group> groups, List<Round> rounds,
-                List<CalendarEntry> calendar) {}
+                List<CalendarEntry> calendar, Proposal proposal, String noProposalReason) {}
 
     @JsonIgnoreProperties("name")
     record DraftRequest(String seasonCode, Integer number, List<GroupSelection> groups) {}
 
     record GroupSelection(String key, List<UUID> matchIds) {}
+
+    record PublishRequest(List<GroupSelection> groups) {}
 
     record AttachFinalRequest(UUID matchId) {}
 }

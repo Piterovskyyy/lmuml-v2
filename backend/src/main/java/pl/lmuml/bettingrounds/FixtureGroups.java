@@ -18,7 +18,7 @@ import static pl.lmuml.bettingrounds.AdminRoundModels.Match;
 final class FixtureGroups {
 
     static final String FINAL_KEY = "final";
-    private static final String FINAL_ROUND = "Final";
+    static final String FINAL_ROUND = "Final";
     private static final Pattern LEAGUE_ROUND = Pattern.compile("League Stage - (\\d+)");
     private static final Comparator<Match> BY_KICKOFF =
             Comparator.comparing(Match::kickoffAt, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -92,7 +92,7 @@ final class FixtureGroups {
             var stage = KnockoutStage.fromRound(round);
             if (championsLeague && stage != null) {
                 groups.addAll(split(stage, matches, assigned));
-            } else if (!championsLeague || LEAGUE_ROUND.matcher(round).matches()) {
+            } else if (!championsLeague || isLeagueRound(round)) {
                 var key = "round:" + round;
                 // Keep published assignments stable when the provider relabels a single fixture.
                 var eligible = matches.stream()
@@ -121,8 +121,12 @@ final class FixtureGroups {
     }
 
     static boolean includesCalendarRound(String round, boolean championsLeague) {
-        return !championsLeague || LEAGUE_ROUND.matcher(round).matches()
+        return !championsLeague || isLeagueRound(round)
                 || KnockoutStage.fromRound(round) != null || FINAL_ROUND.equals(round);
+    }
+
+    static boolean isLeagueRound(String round) {
+        return round != null && LEAGUE_ROUND.matcher(round).matches();
     }
 
     static String phaseLabel(String round) {
@@ -236,7 +240,7 @@ final class FixtureGroups {
         }
     }
 
-    private enum KnockoutStage {
+    enum KnockoutStage {
         PLAY_OFF("knockout-play-off", "Knockout Round Play-offs", "Baraże", 8),
         ROUND_OF_16("round-of-16", "Round of 16", "1/8 finału", 8),
         QUARTER_FINAL("quarter-final", "Quarter-finals", "Ćwierćfinały", 4),
