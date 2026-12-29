@@ -2,6 +2,8 @@
 
 Status: przyjęta 31 października 2026 r.
 
+Aktualizacja 29 grudnia 2026 r.: przypięte jest Temurin 25.0.5.1 z poprawką CVE-2026-114938. Numery poniżej pochodzą z dnia decyzji.
+
 ## Kontekst
 
 Nowy projekt potrzebuje jednakowych narzędzi do lokalnej pracy i późniejszego CI. Instalacje nie powinny zmieniać konfiguracji starej aplikacji. Pierwszy etap obejmuje narzędzia i bazę, przed implementacją API oraz reguł typowania.
