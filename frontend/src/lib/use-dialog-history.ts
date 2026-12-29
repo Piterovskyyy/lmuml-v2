@@ -11,7 +11,8 @@ function dialogsInHistory(): string[] {
  * kind, so an entry names the trigger. It also keeps the dialogs underneath.
  */
 export function useDialogHistory() {
-  const trigger = useId();
+  // Entries outlive a reload, while useId starts again and can repeat the name in an old entry.
+  const trigger = performance.timeOrigin + useId();
   const openedAt = useRef(window.location.hash);
   const [visited, setVisited] = useState(false);
   const [open, setOpen] = useState(false);

@@ -125,6 +125,40 @@ it("closes a dialog opened from another dialog one at a time", async () => {
   expect(shown("Club")).toBeVisible();
 });
 
+it.each(["Club", "Match"])("closes %s at once after a reload with Club open", async (name) => {
+  const dialogs = () => (
+    <>
+      <TestDialog name="Club" />
+      <TestDialog name="Match" />
+    </>
+  );
+  const load = vi.spyOn(performance, "timeOrigin", "get").mockReturnValue(1000);
+  const { rerender } = render(dialogs());
+  openDialog("Club");
+  const open = window.history.state;
+  await travel(-1);
+  // A reload keeps the entry and closes the dialog. Triggers get the same ids from useId again.
+  window.history.pushState(open, "");
+  load.mockReturnValue(2000);
+  rerender(dialogs());
+
+  openDialog(name);
+  fireEvent.click(screen.getByRole("button", { name: "Zamknij" }));
+  await waitFor(() => expect(window.history.state).toEqual(open));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  openDialog(name);
+  await travel(-1);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(window.location.hash).toBe("#tabela");
+
+  // The entry from before the reload shows nothing. The page itself is one step further back.
+  await travel(-1);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(window.history.state).toEqual(start);
+  expect(window.location.hash).toBe("#tabela");
+});
+
 it("closes the dialog when the page changes under it", async () => {
   render(<TestDialog name="Club" />);
   openDialog("Club");
