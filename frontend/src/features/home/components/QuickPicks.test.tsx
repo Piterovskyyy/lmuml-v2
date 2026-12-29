@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
 import { PublishedPredictionsPage } from "@/features/predictions/components/PublishedPredictionsPage";
@@ -147,6 +147,28 @@ it.each(screens)(
     expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
     expect(server.state.saved).toEqual({ [matchId(2)]: [7, 5] });
     expect(screen.queryByText("Niezapisane typy: 1")).toBeNull();
+  },
+);
+
+it.each(screens)(
+  "keeps the announced status on $name while a refresh runs in the background",
+  async ({ Page }) => {
+    const sockets = mockWebSocket();
+    serveHome({ rounds: [closest] });
+    render(<Page seasonCode={homeSeason} />);
+    await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+    pick("Bayern", ["2", "2"]);
+    const status = screen.getByText("Gotowe do zapisania: 1.");
+
+    const respond = fetch;
+    const unanswered = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) =>
+      path.endsWith("/predictions") ? unanswered() : respond(path, init),
+    );
+    act(() => sockets.at(-1)!.open());
+    act(() => sockets.at(-1)!.fixtures("2026-10-21T17:40:00Z", null, 2));
+    await waitFor(() => expect(unanswered).toHaveBeenCalled());
+    expect(status).toHaveTextContent("Gotowe do zapisania: 1.");
   },
 );
 

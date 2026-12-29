@@ -122,7 +122,7 @@ export function PlayerRoundPredictions({
   const review = changed.filter((match) => entry(match).needsReview);
   const interactive = active && !editor.recovering;
   const feedback = editor.feedback;
-  const idle = !editor.loading && !editor.saving && !editor.withdrawing;
+  const idle = !editor.saving && !editor.withdrawing;
   const editing = changed.length > 0 && !feedback && idle;
 
   function focusNextMissing() {

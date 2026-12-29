@@ -65,7 +65,8 @@ export function roundSaveStatus(
   const incomplete = incompleteCount > 0 ? " Uzupełnij oba pola w pozostałych typach." : "";
   if (editor.withdrawing) return "Wycofuję typy…" + incomplete;
   if (editor.saving) return "Zapisuję typy…" + incomplete;
-  if (editor.loading) return "Odświeżam Twoje typy…" + incomplete;
+  // Any other refresh changes nothing for the player, and readers would announce each one.
+  if (editor.recovering) return "Odświeżam Twoje typy…" + incomplete;
   let { feedback } = editor;
   if (feedback?.kind === "saved") {
     // A pick refused at kickoff is one of those too late to save, so name it once.
