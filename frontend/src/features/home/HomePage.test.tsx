@@ -173,6 +173,29 @@ it("leads from the top of Start to saving once a pick is typed in", async () => 
   expect(await shortcut("Wpisz typy")).toHaveTextContent(/Brakuje 1 typu/);
 });
 
+it("leads from the top of Start to a pick that has to be confirmed before saving", async () => {
+  const [arsenal, barcelona] = liveRound.matches;
+  const celtic = homeMatch(4, "Celtic", "2026-10-21T19:00:00Z");
+  const server = serveHome({ rounds: [homeRound(4, [arsenal, celtic, barcelona]), played] });
+  renderHome();
+  await screen.findByRole("button", { name: "Wpisz typy" });
+  for (const team of ["Barcelona", "Milan"]) {
+    const name = `Gole: ${team}, mecz Barcelona — Milan`;
+    fireEvent.change(screen.getByRole("textbox", { name }), { target: { value: "2" } });
+  }
+  // Another device saves a different score, so this draft needs the player's decision.
+  server.state.saved[matchId(3)] = [1, 1];
+  await receiveResults(1);
+  const confirm = await screen.findByRole("button", { name: "Potwierdź swój szkic" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
+  expect(confirm).toHaveFocus();
+  expect(vi.mocked(HTMLElement.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(confirm);
+  fireEvent.click(confirm);
+  fireEvent.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
+  expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toHaveFocus();
+});
+
 it("keeps pointing to an unsaved pick after a failed refresh, but not to a missing one", async () => {
   const server = serveHome({ rounds: [liveRound, played] });
   renderHome();

@@ -115,13 +115,17 @@ export function QuickPicks({
 
   useImperativeHandle(ref, () => ({
     showMissing() {
-      if (ready.length > 0) {
-        saveButton.current?.scrollIntoView({ block: "center", behavior: "instant" });
-        saveButton.current?.focus({ preventScroll: true });
+      // Phones open the keyboard only when the field gains focus within the tap itself.
+      if (ready.length === 0) flushSync(() => setChosenKickoff(missingKickoff));
+      const nextStep =
+        ready.length > 0
+          ? saveButton.current
+          : card.current?.querySelector<HTMLButtonElement>("[data-review-draft]");
+      if (nextStep) {
+        nextStep.scrollIntoView({ block: "center", behavior: "instant" });
+        nextStep.focus({ preventScroll: true });
         return;
       }
-      // Phones open the keyboard only when the field gains focus within the tap itself.
-      flushSync(() => setChosenKickoff(missingKickoff));
       card.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
       const fields = [...(card.current?.querySelectorAll("input") ?? [])];
       fields.find(({ value }) => !value)?.focus({ preventScroll: true });
@@ -199,6 +203,7 @@ export function QuickPicks({
           <Button
             type="button"
             variant="outline"
+            data-review-draft
             disabled={editor.saving || editor.loading || editor.loadError}
             onClick={() => confirmDraft(match)}
           >
