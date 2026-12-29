@@ -45,9 +45,12 @@ final class SharedRead<K, V> {
     private V readForEveryone(K key, CompletableFuture<V> shared, Supplier<V> read) {
         boolean reading = false;
         try {
-            reading = waitForTurn();
-            // Whoever asks from now on belongs to the next read.
-            waiting.remove(key, shared);
+            try {
+                reading = waitForTurn();
+            } finally {
+                // Whoever asks from now on belongs to the next read.
+                waiting.remove(key, shared);
+            }
             if (!reading) throw waitedTooLong();
             V result = readInTime(read);
             shared.complete(result);

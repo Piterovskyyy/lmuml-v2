@@ -22,12 +22,13 @@ Zmiana wyniku wysyła sygnał do wszystkich otwartych stron. Każda z nich prosi
 
 Ranking i podsumowanie mają osobne kolejki, a każda używa najwyżej jednego połączenia. Reszta puli zostaje dla pozostałych żądań, w tym dla zapisu typów. Czekający nie zajmują połączeń.
 
-Wspólna część zawiera tylko dane jednakowe dla wszystkich. Oznaczenie gracza, identyfikatory, „Komu kibicować” i własny wynik rundy powstają osobno dla każdego żądania. Oba zapytania czytają wyłącznie rozpoczęte mecze, więc typ ukryty przed pierwszym gwizdkiem nie trafia do wspólnych danych.
+Wspólna część zawiera tylko dane jednakowe dla wszystkich. Oznaczenie gracza, identyfikatory, „Komu kibicować” i własny wynik rundy powstają osobno dla każdego żądania. Oba zapytania czytają typy wyłącznie z rozpoczętych meczów, więc typ ukryty przed pierwszym gwizdkiem nie trafia do wspólnych danych.
 
 ## Konsekwencje
 
 - Rozwiązanie działa w pamięci jednego procesu. Przy kilku procesach backendu każdy wykona własny odczyt.
 - Rankingi różnych rund czekają w jednej kolejce. Wolny odczyt jednego opóźnia pozostałe.
-- Oczekiwanie i sam odczyt mają limit dziesięciu sekund, potem żądanie kończy się `503`. Przy zablokowanej bazie gracz zobaczy błąd później niż przy limicie trzech sekund na połączenie.
+- Oczekiwanie na kolejkę i sam odczyt mają osobne limity po dziesięć sekund, potem żądanie kończy się `503`. Przy zablokowanej bazie gracz zobaczy błąd później niż przy limicie trzech sekund na połączenie, a po dwunastu sekundach przeglądarka sama kończy próbę.
+- Połączenie zgubione w trakcie odczytu zatrzymałoby całą kolejkę, dlatego backend zrywa je po 30 sekundach ciszy (`socketTimeout`).
 - Błąd odczytu dostają wszyscy, którzy na niego czekali. Następne żądanie zaczyna od nowa.
 - Wynik wspólnego odczytu jest używany przez wiele żądań naraz, więc nie wolno go zmieniać.
