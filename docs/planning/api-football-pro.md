@@ -22,7 +22,7 @@ Build the backend, apply the Flyway migrations, import a provider season, and ma
 mise exec -- node scripts/sync-api-football.mjs --watch-pro
 ```
 
-For a container deployment, run the backend image as a separate worker with `SPRING_PROFILES_ACTIVE=api-football-pro-sync`, importer database credentials, and the API-Football configuration. This profile starts without an HTTP listener. Run one automatic sync mode for the active season.
+For a container deployment, run the backend image as a separate worker with `SPRING_PROFILES_ACTIVE=api-football-pro-sync`, importer database credentials, and the API-Football configuration. This profile starts without an HTTP listener. Run one automatic sync mode for the active season. When the provider's season end date passes, the worker still refreshes the catalog once a day, so stages added after a draw resume the full sync.
 
 The worker checks the subscription through `/status`. The configured minimum is an active plan with a daily allowance of 7,500 requests and more than 30 remaining. Low quota and HTTP 429 pause new imports. Account information stays outside the public API. The read-only portfolio demo uses fictional records and runs without a provider subscription. [Release procedure](../operations/release.md) · [Portfolio demo](../../deploy/demo/README.md)
 

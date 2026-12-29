@@ -27,6 +27,7 @@ final class ApiFootballProRefreshStore {
     }
 
     Optional<Season> activeSeason(Instant now) {
+        var day = now.atOffset(ZoneOffset.UTC).toLocalDate();
         return jdbc.sql("""
                 SELECT s.id, c.api_football_id, s.start_year, s.coverage ->> 'standings' = 'true',
                        s.coverage ->> 'top_scorers' = 'true', s.coverage ->> 'top_assists' = 'true',
@@ -36,8 +37,15 @@ final class ApiFootballProRefreshStore {
                 JOIN lmuml.seasons s ON s.id = active.season_id
                 JOIN lmuml.competitions c ON c.id = s.competition_id
                 WHERE s.code = concat('api-football-', c.api_football_id, '-', s.start_year)
-                  AND (s.ends_on IS NULL OR s.ends_on >= :day - 2)
-                """).param("day", now.atOffset(ZoneOffset.UTC).toLocalDate())
+                  AND (s.ends_on IS NULL OR s.ends_on >= :day - 2
+                      -- The provider may move the end date only after the next stage is drawn.
+                      OR NOT EXISTS (SELECT 1 FROM lmuml.api_football_snapshots
+                          WHERE endpoint = 'fixtures' AND league_id = c.api_football_id
+                            AND season = s.start_year AND captured_at >= :dayStart)
+                      OR EXISTS (SELECT 1 FROM lmuml.matches
+                          WHERE season_id = s.id AND kickoff_at >= :now - interval '2 days'))
+                """).param("day", day).param("dayStart", day.atStartOfDay().atOffset(ZoneOffset.UTC))
+                .param("now", now.atOffset(ZoneOffset.UTC))
                 .query((row, index) -> new Season(row.getObject(1, UUID.class), row.getLong(2),
                         row.getInt(3), row.getBoolean(4), row.getBoolean(5),
                         row.getBoolean(6), row.getBoolean(7), row.getBoolean(8), row.getBoolean(9))).optional();

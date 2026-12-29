@@ -892,6 +892,31 @@ class ApiFootballCatalogImporterIT {
     }
 
     @Test
+    void checksForNewStagesOnceADayAfterTheProviderEndDate() {
+        run(2024, 7001, EARLY, "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        owner.update("UPDATE lmuml.matches SET kickoff_at = ?", EARLY.minusSeconds(20 * 86400).atOffset(ZoneOffset.UTC));
+        owner.update("UPDATE lmuml.seasons SET ends_on = ?", EARLY.atOffset(ZoneOffset.UTC).toLocalDate().minusDays(20));
+
+        assertThat(proStore.activeSeason(LATE)).isEmpty();
+        assertThat(proStore.activeSeason(LATE.plusSeconds(86400))).isPresent();
+    }
+
+    @Test
+    void keepsTheSeasonActiveWhileMatchesRemainAfterTheProviderEndDate() {
+        run(2024, 7001, EARLY, "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        owner.update("UPDATE lmuml.seasons SET ends_on = ?", EARLY.atOffset(ZoneOffset.UTC).toLocalDate().minusDays(20));
+
+        for (int hours : List.of(-47, 0, 20 * 24)) {
+            owner.update("UPDATE lmuml.matches SET kickoff_at = ?", LATE.plusSeconds(hours * 3600L).atOffset(ZoneOffset.UTC));
+            assertThat(proStore.activeSeason(LATE)).as("kickoff in %d h", hours).isPresent();
+        }
+        owner.update("UPDATE lmuml.matches SET kickoff_at = ?", LATE.minusSeconds(49 * 3600).atOffset(ZoneOffset.UTC));
+        assertThat(proStore.activeSeason(LATE)).isEmpty();
+    }
+
+    @Test
     void proFixtureUpdatesResultsAndVersionWithoutReplacingFullCatalogSnapshot() {
         run(2024, 7001, EARLY, "Catalog");
         owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
