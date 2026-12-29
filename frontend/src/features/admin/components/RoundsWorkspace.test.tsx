@@ -13,7 +13,10 @@ import { RoundsWorkspace } from "./RoundsWorkspace";
 import { SavedRounds } from "./SavedRounds";
 import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it("queues an admin sync with CSRF and disables duplicate submissions", async () => {
   const path = "/api/admin/seasons/api-football-2-2026/sync-status";
@@ -102,7 +105,8 @@ it("copies the selected cumulative ranking and offers manual copying if needed",
   const writeText = vi.fn().mockRejectedValueOnce(new Error("Clipboard unavailable"));
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  render(<AdminRankingShare workspace={workspace} onSessionExpired={vi.fn()} />);
+  vi.useFakeTimers({ now: new Date("2024-09-19T20:45:00Z"), toFake: ["Date"] });
+  render(<AdminRankingShare workspace={workspace} refreshCount={0} onSessionExpired={vi.fn()} />);
   const panel = within(screen.getByRole("region", { name: "Ranking do udostępnienia" }));
   expect(fetchMock).not.toHaveBeenCalled();
   fireEvent.click(panel.getByRole("button", { name: "Pokaż podgląd" }));
@@ -119,11 +123,59 @@ it("copies the selected cumulative ranking and offers manual copying if needed",
   fireEvent.click(copy);
   const manual = await panel.findByRole("textbox", { name: "Skopiuj tekst ręcznie" });
   const expected =
-    "Ranking LMuML · Sezon testowy\nDo rundy 1\n\n1. Ada — 10 pkt | Dokładne: 1 | 1/X/2: 1";
+    "Ranking LMuML · Sezon testowy\nDo rundy 1, stan z 19.09.2024, 22:45\n\n1. Ada — 10 pkt | Dokładne: 1 | 1/X/2: 1";
   expect(manual).toHaveValue(expected);
   fireEvent.click(copy);
   expect(await panel.findByText("Ranking skopiowany do schowka.")).toBeInTheDocument();
   expect(writeText).toHaveBeenLastCalledWith(expected);
+});
+
+it("refreshes an open ranking preview together with the panel", async () => {
+  const season = { code: "sample-2024", name: "Sezon testowy" };
+  let points = 10;
+  let answerRanking = () => {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url === "/api/admin/rounds/seasons") return Response.json([season]);
+      if (url === "/api/v1/seasons/active") return Response.json({ seasonCode: season.code });
+      if (url.endsWith("/sync-status")) {
+        return Response.json({ lastSuccessfulAt: null, lastAttempt: null });
+      }
+      if (url.endsWith("/ranking")) {
+        if (points > 10) await new Promise<void>((resolve) => (answerRanking = resolve));
+        return Response.json({
+          seasonName: season.name,
+          rounds: [],
+          roundId: null,
+          throughRoundId: null,
+          entries: [
+            {
+              position: 1,
+              displayName: "Ada",
+              points,
+              exactScores: 1,
+              correctOutcomes: 1,
+              settledPredictions: 1,
+              isCurrentPlayer: false,
+            },
+          ],
+        });
+      }
+      return Response.json({ season, nextNumber: 1, groups: [], rounds: [] });
+    }),
+  );
+  render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Pokaż podgląd" }));
+  expect(await screen.findByText("10 pkt")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Kopiuj ranking" })).toBeEnabled();
+
+  points = 14;
+  fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Kopiuj ranking" })).toBeDisabled());
+  answerRanking();
+  expect(await screen.findByText("14 pkt")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Kopiuj ranking" })).toBeEnabled();
 });
 
 it("saves full blocks selected across phase filters and publishes only after confirmation", async () => {

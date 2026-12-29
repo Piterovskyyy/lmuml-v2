@@ -254,7 +254,11 @@ export function RoundsWorkspace({
       )}
       {data ? (
         <>
-          <AdminRankingShare workspace={data} onSessionExpired={onSessionExpired} />
+          <AdminRankingShare
+            workspace={data}
+            refreshCount={reload}
+            onSessionExpired={onSessionExpired}
+          />
           <div className="admin-workspace">
             <RoundBuilder
               selection={selections[seasonCode] ?? { selectedKeys: [] }}

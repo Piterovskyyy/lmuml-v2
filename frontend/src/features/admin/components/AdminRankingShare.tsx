@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { ClipboardCopy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { commonCopy } from "@/lib/common-copy";
+import { formatKickoff } from "../model/kickoff-format";
 import type { PlayerRanking, RankingScope } from "@/features/ranking/api/player-ranking";
 import { RankingScopeSelect } from "@/features/ranking/components/RankingScopeSelect";
 import {
@@ -13,15 +14,19 @@ import {
 
 type Props = {
   workspace: RoundWorkspace;
+  /** Changes with every refresh of the panel, so an open preview never outlives it. */
+  refreshCount: number;
   onSessionExpired: () => void;
 };
 
-type Preview = { status: "loading" | "error" } | { status: "ready"; data: PlayerRanking };
+type Preview =
+  | { status: "loading" | "error" }
+  | { status: "ready"; data: PlayerRanking; readAt: number; refreshCount: number };
 
-function shareText(data: PlayerRanking, scopeLabel: string) {
+function shareText(data: PlayerRanking, scopeLabel: string, readAt: number) {
   return [
     `Ranking LMuML · ${data.seasonName}`,
-    scopeLabel,
+    `${scopeLabel}, stan z ${formatKickoff(readAt)}`,
     "",
     ...data.entries.map(
       ({ position, displayName, points, exactScores, correctOutcomes }) =>
@@ -56,7 +61,7 @@ export function AdminRankingShare(props: Props) {
   );
 }
 
-function RankingPreview({ workspace, onSessionExpired }: Props) {
+function RankingPreview({ workspace, refreshCount, onSessionExpired }: Props) {
   const scopeId = useId();
   const [scope, setScope] = useState<RankingScope>(null);
   const [preview, setPreview] = useState<Preview>({ status: "loading" });
@@ -69,7 +74,8 @@ function RankingPreview({ workspace, onSessionExpired }: Props) {
     const controller = new AbortController();
     void adminApi.ranking(seasonCode, scope, controller.signal).then(
       (data) => {
-        if (!controller.signal.aborted) setPreview({ status: "ready", data });
+        if (controller.signal.aborted) return;
+        setPreview({ status: "ready", data, readAt: Date.now(), refreshCount });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -78,7 +84,7 @@ function RankingPreview({ workspace, onSessionExpired }: Props) {
       },
     );
     return () => controller.abort();
-  }, [attempt, onSessionExpired, scope, seasonCode]);
+  }, [attempt, onSessionExpired, refreshCount, scope, seasonCode]);
 
   function refresh() {
     setPreview({ status: "loading" });
@@ -93,7 +99,11 @@ function RankingPreview({ workspace, onSessionExpired }: Props) {
       ? `Do rundy ${target.number}`
       : target.name
     : "Cały sezon";
-  const text = data?.entries.length ? shareText(data, scopeLabel) : "";
+  const ready = preview.status === "ready" && preview.refreshCount === refreshCount;
+  const text =
+    ready && preview.data.entries.length
+      ? shareText(preview.data, scopeLabel, preview.readAt)
+      : "";
   const feedback = copyFeedback?.text === text ? copyFeedback : undefined;
 
   async function copy() {
@@ -138,6 +148,11 @@ function RankingPreview({ workspace, onSessionExpired }: Props) {
       )}
       {data && data.entries.length === 0 && (
         <p className="admin-muted">W tym zakresie nie ma rozliczonych typów.</p>
+      )}
+      {preview.status === "ready" && (
+        <p className="admin-muted">
+          {ready ? `Stan z ${formatKickoff(preview.readAt)}` : "Odświeżam ranking…"}
+        </p>
       )}
       {data && data.entries.length > 0 && (
         <ol className="admin-ranking-preview" aria-label={scopeLabel}>
