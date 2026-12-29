@@ -186,3 +186,168 @@ it("ignores a read that started before a save and answers after it", async () =>
   await act(async () => finishRead());
   expect(result.current.entry(match).saved?.home).toBe(2);
 });
+
+/** Answers writes in order. The session has a new token, as after a server restart. */
+function serveAfterRestart(
+  writes: (() => Response)[],
+  session: () => Response = () => signedIn(playerId),
+) {
+  const sent: { method?: string; path: string; body: unknown; token: string | null }[] = [];
+  const state = { sent, sessions: 0, predictions: [stored(1, 0, 1)] };
+  vi.stubGlobal("fetch", async (path: string, options: RequestInit) => {
+    if (path === "/api/v1/player/session") {
+      state.sessions += 1;
+      return session();
+    }
+    if (!options.method) return Response.json({ predictions: state.predictions, serverNow });
+    const token = new Headers(options.headers).get("X-CSRF-TOKEN");
+    sent.push({ method: options.method, path, body: options.body, token });
+    return writes[sent.length - 1]();
+  });
+  return state;
+}
+
+const signedIn = (id: string) =>
+  Response.json({
+    authenticated: true,
+    player: { id, displayName: "Kibic", email: "kibic@example.test" },
+    csrfToken: "renewed",
+  });
+const refused = () => new Response(null, { status: 403 });
+const accepted = (homeGoals: number, number: number) => () =>
+  Response.json({ saved: [stored(homeGoals, 0, number)], rejected: [], serverNow });
+
+async function openEditor() {
+  const refreshSession = vi.fn();
+  const { result } = renderHook(() =>
+    useRoundPredictions(playerId, roundId, matches, true, "csrf", refreshSession, noAction),
+  );
+  await waitFor(() => expect(result.current.editor.loading).toBe(false));
+  act(() => result.current.updateDraft(match, { home: "2", away: "0" }));
+  return { result, refreshSession };
+}
+
+it("repeats a save that a restarted server refused, with the same picks and a new token", async () => {
+  const server = serveAfterRestart([refused, accepted(2, 2), accepted(3, 3)]);
+  const { result, refreshSession } = await openEditor();
+  await act(() => result.current.save([pick(2, 0, revision(1))]));
+
+  expect(server.sent.map(({ token }) => token)).toEqual(["csrf", "renewed"]);
+  expect(server.sent[1].body).toBe(server.sent[0].body);
+  expect(result.current.editor.feedback).toMatchObject({ kind: "saved", saved: 1 });
+  expect(refreshSession).not.toHaveBeenCalled();
+
+  // The page still holds the old token, but the next save must not be refused again.
+  await act(() => result.current.save([pick(3, 0, revision(2))]));
+  expect(server.sent.map(({ token }) => token)).toEqual(["csrf", "renewed", "renewed"]);
+  expect(server.sessions).toBe(1);
+});
+
+it("still asks about a pick from another device when the save is repeated", async () => {
+  const server = serveAfterRestart([
+    refused,
+    () => {
+      server.predictions = [stored(4, 4, 2)];
+      const rejected = [{ matchId: match.id, reason: "PREDICTION_CHANGED" }];
+      return Response.json({ saved: [], rejected, serverNow });
+    },
+  ]);
+  const { result } = await openEditor();
+  await act(() => result.current.save([pick(2, 0, revision(1))]));
+  await waitFor(() => expect(result.current.entry(match).saved?.home).toBe(4));
+  expect(result.current.entry(match)).toMatchObject({
+    draft: { home: "2", away: "0" },
+    expectedRevision: revision(1),
+    needsReview: true,
+  });
+  expect(server.sent).toHaveLength(2);
+});
+
+it.each([
+  {
+    session: "has ended",
+    answer: () => Response.json({ authenticated: false, player: null, csrfToken: "guest" }),
+  },
+  { session: "belongs to another player", answer: () => signedIn(secondPlayerId) },
+  { session: "cannot be read", answer: () => new Response(null, { status: 503 }) },
+])("does not repeat a refused save when the session $session", async ({ answer }) => {
+  const server = serveAfterRestart([refused], answer);
+  const { result, refreshSession } = await openEditor();
+  await act(() => result.current.save([pick(2, 0, revision(1))]));
+  expect(server.sent).toHaveLength(1);
+  expect(result.current.editor.feedback).toEqual({ kind: "session-refresh" });
+  expect(result.current.entry(match).draft).toEqual({ home: "2", away: "0" });
+  expect(refreshSession).toHaveBeenCalledOnce();
+});
+
+it("repeats a refused save only once", async () => {
+  const server = serveAfterRestart([refused, refused]);
+  const { result, refreshSession } = await openEditor();
+  await act(() => result.current.save([pick(2, 0, revision(1))]));
+  expect(server.sent).toHaveLength(2);
+  expect(server.sessions).toBe(1);
+  expect(result.current.editor.feedback).toEqual({ kind: "session-refresh" });
+  expect(result.current.entry(match).draft).toEqual({ home: "2", away: "0" });
+  expect(refreshSession).toHaveBeenCalledOnce();
+});
+
+const lostWrites = [
+  {
+    failure: "a lost connection",
+    fail: () => {
+      throw new TypeError("Connection lost");
+    },
+  },
+  {
+    failure: "a time limit",
+    fail: () => {
+      throw new DOMException("Request timed out", "TimeoutError");
+    },
+  },
+  { failure: "a server error", fail: () => new Response(null, { status: 500 }) },
+  { failure: "an unavailable server", fail: () => new Response(null, { status: 503 }) },
+];
+
+it.each(lostWrites)(
+  "checks the stored picks instead of repeating a save after $failure",
+  async ({ fail }) => {
+    const server = serveAfterRestart([fail]);
+    const { result } = await openEditor();
+    await act(() => result.current.save([pick(2, 0, revision(1))]));
+    expect(server.sent).toHaveLength(1);
+    expect(server.sessions).toBe(0);
+    expect(result.current.editor.pendingSave).toEqual([pick(2, 0, revision(1))]);
+  },
+);
+
+it("checks the stored picks when the repeated save loses its answer", async () => {
+  const server = serveAfterRestart([refused, lostWrites[0].fail]);
+  const { result } = await openEditor();
+  await act(() => result.current.save([pick(2, 0, revision(1))]));
+  expect(server.sent).toHaveLength(2);
+  expect(result.current.editor.feedback).toBeUndefined();
+  expect(result.current.editor.pendingSave).toEqual([pick(2, 0, revision(1))]);
+});
+
+it.each(["withdraw", "withdrawMany"] as const)(
+  "repeats %s with the same version after a restart, and only when nothing was withdrawn",
+  async (action) => {
+    const withdrawn = { matchId: match.id, status: "WITHDRAWN" };
+    const server = serveAfterRestart([
+      refused,
+      () => Response.json({ ...withdrawn, results: [withdrawn], serverNow }),
+      lostWrites[0].fail,
+    ]);
+    const { result } = await openEditor();
+    const withdrawal = [{ matchId: match.id, expectedRevision: revision(1) }];
+    await act(() => result.current[action](withdrawal));
+    expect(server.sent.map(({ token }) => token)).toEqual(["csrf", "renewed"]);
+    expect({ ...server.sent[1], token: null }).toEqual({ ...server.sent[0], token: null });
+    expect(result.current.entry(match).saved).toBeNull();
+    expect(result.current.entry(match).draft).toEqual({ home: "2", away: "0" });
+
+    await act(() => result.current[action](withdrawal));
+    expect(server.sent).toHaveLength(3);
+    expect(result.current.editor.feedback).toMatchObject({ kind: "write-unconfirmed" });
+  },
+);

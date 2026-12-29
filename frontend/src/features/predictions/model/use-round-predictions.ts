@@ -23,6 +23,7 @@ import {
   type ScoredPlayerPrediction,
   type SubmittedPrediction,
 } from "../api/player-predictions";
+import { useTokenRenewal } from "../api/use-token-renewal";
 import { useRoundDrafts } from "./round-draft-store";
 
 type ServerClock = { time: number; receivedAt: number };
@@ -158,6 +159,7 @@ export function useRoundPredictions(
   const savedVersions = useRef(new Map<string, number>());
   const checkedFixtures = useRef(new Map<string, readonly FootballMatch[]>());
   const sessionRetry = useRef<string | null>(null);
+  const write = useTokenRenewal(playerId, csrfToken);
   const draftStore = useRoundDrafts(playerId, roundId);
   const { drafts, read: readDrafts, update: updateDrafts } = draftStore;
   const { savedKey } = draftStore;
@@ -397,7 +399,7 @@ export function useRoundPredictions(
     // The server checks the revision and deadline, so a refresh in progress need not delay a save.
     if (!predictions.length || !beginWrite()) return;
     try {
-      const result = await savePlayerPredictions(roundId, csrfToken, predictions);
+      const result = await write((token) => savePlayerPredictions(roundId, token, predictions));
       const clock = serverClock(result.serverNow);
       const submitted = new Map(predictions.map((prediction) => [prediction.matchId, prediction]));
       const conflicts = result.rejected.filter(
@@ -493,8 +495,8 @@ export function useRoundPredictions(
         selected.map((item) => [item.matchId, item.expectedRevision]),
       );
       const response = batch
-        ? await withdrawPlayerPredictions(roundId, selected, csrfToken)
-        : await withdrawPlayerPrediction(roundId, first, csrfToken).then(
+        ? await write((token) => withdrawPlayerPredictions(roundId, selected, token))
+        : await write((token) => withdrawPlayerPrediction(roundId, first, token)).then(
             ({ status, serverNow }) => ({
               results: [{ matchId: first.matchId, status }],
               serverNow,

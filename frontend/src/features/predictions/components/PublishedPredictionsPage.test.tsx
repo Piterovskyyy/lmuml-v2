@@ -1950,9 +1950,10 @@ it("rechecks the session when a second tab switches players before the round rea
   expect(expectedPlayers).toEqual([player.id, next.id]);
 });
 
-it("keeps the draft after CSRF expiry and waits for confirmation before retrying", async () => {
+it("finishes a save after a server restart without a second tap", async () => {
   const [bayern] = editableRounds().rounds[1].matches;
   const tokens: (string | null)[] = [];
+  let finishSave!: (response: Response) => void;
   vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
     if (path === sessionPath)
       return Response.json({
@@ -1964,6 +1965,51 @@ it("keeps the draft after CSRF expiry and waits for confirmation before retrying
     if (options?.method !== "POST") return Response.json({ predictions: [], serverNow });
     tokens.push(new Headers(options.headers).get("X-CSRF-TOKEN"));
     if (tokens.length === 1) return new Response(null, { status: 403 });
+    return new Promise<Response>((resolve) => (finishSave = resolve));
+  });
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+  const home = await screen.findByRole("textbox", { name: /^Gole: Bayern/ });
+  fireEvent.change(home, { target: { value: "2" } });
+  fireEvent.change(screen.getByRole("textbox", { name: /^Gole: Inter, mecz Bayern/ }), {
+    target: { value: "1" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+
+  await waitFor(() => expect(tokens).toEqual(["original", "renewed"]));
+  // It looks like any other save: the scores stay on the page and can still be corrected.
+  expect(screen.getByText("Zapisuję typy…")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toBeDisabled();
+  expect(home).toBeVisible();
+  fireEvent.change(home, { target: { value: "3" } });
+
+  await act(async () =>
+    finishSave(
+      Response.json({
+        saved: [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1, revision: newRevision }],
+        rejected: [],
+        serverNow,
+      }),
+    ),
+  );
+  expect(screen.getByText("Zapisano teraz: 1. Gotowe do zapisania: 1.")).toBeVisible();
+  expect(home).toHaveValue("3");
+  expect(screen.queryByText(/Sesja wymagała odświeżenia/)).toBeNull();
+});
+
+it("keeps the draft and waits for the player when a repeated save is refused too", async () => {
+  const [bayern] = editableRounds().rounds[1].matches;
+  const tokens: (string | null)[] = [];
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    if (path === sessionPath)
+      return Response.json({
+        authenticated: true,
+        player,
+        csrfToken: ["original", "renewed", "latest"][tokens.length],
+      });
+    if (path === apiPath) return Response.json(editableRounds());
+    if (options?.method !== "POST") return Response.json({ predictions: [], serverNow });
+    tokens.push(new Headers(options.headers).get("X-CSRF-TOKEN"));
+    if (tokens.length <= 2) return new Response(null, { status: 403 });
     return Response.json({
       saved: [{ matchId: bayern.id, homeGoals: 2, awayGoals: 1, revision: newRevision }],
       rejected: [],
@@ -1981,12 +2027,12 @@ it("keeps the draft after CSRF expiry and waits for confirmation before retrying
 
   await screen.findByText(/Sesja wymagała odświeżenia/);
   await waitFor(() => expect(save()).toBeEnabled());
-  expect(tokens).toEqual(["original"]);
+  expect(tokens).toEqual(["original", "renewed"]);
   expect(goals()[0]).toHaveValue("2");
   expect(goals()[1]).toHaveValue("1");
   fireEvent.click(save());
   await waitFor(() => expect(screen.getByRole("button", { name: "Zapisz typy" })).toBeDisabled());
-  expect(tokens).toEqual(["original", "renewed"]);
+  expect(tokens).toEqual(["original", "renewed", "latest"]);
 });
 
 it("stops automatic session checks after a repeated authorization failure", async () => {
