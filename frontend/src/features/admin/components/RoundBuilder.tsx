@@ -72,6 +72,7 @@ function GroupChoice({
       {group.matches.length > 0 && (
         <GroupFixtures matches={group.matches} label="Podgląd spotkań" />
       )}
+      {group.warning && <p className="admin-group-warning">{group.warning}</p>}
     </div>
   );
 }

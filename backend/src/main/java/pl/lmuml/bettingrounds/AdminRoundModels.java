@@ -15,7 +15,9 @@ final class AdminRoundModels {
 
     record Match(UUID id, Instant kickoffAt, String homeTeam, String awayTeam) {}
 
-    record Group(String key, String label, String tournamentRound, List<Match> matches, UUID assignedRoundId) {
+    /** The warning names teams without exactly one match in a league round. It never blocks the organiser. */
+    record Group(String key, String label, String tournamentRound, List<Match> matches, UUID assignedRoundId,
+                 String warning) {
         Group {
             matches = List.copyOf(matches);
         }
@@ -35,8 +37,11 @@ final class AdminRoundModels {
     /** The round the organiser can approve now. A saved draft has an id, a computed proposal does not. */
     record Proposal(UUID draftId, int number, List<String> groupKeys, Instant firstKickoffAt, String obstacle) {}
 
+    /** Urgent problems affect a match in the next few days. */
+    record Problem(String message, boolean urgent) {}
+
     record Plan(Season season, int nextNumber, List<Group> groups, List<Round> rounds,
-                List<CalendarEntry> calendar, Proposal proposal, String noProposalReason) {}
+                List<CalendarEntry> calendar, Proposal proposal, String noProposalReason, List<Problem> problems) {}
 
     @JsonIgnoreProperties("name")
     record DraftRequest(String seasonCode, Integer number, List<GroupSelection> groups) {}

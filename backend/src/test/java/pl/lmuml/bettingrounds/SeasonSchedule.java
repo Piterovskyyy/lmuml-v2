@@ -11,6 +11,7 @@ import java.util.UUID;
 import pl.lmuml.bettingrounds.AdminRoundModels.CalendarEntry;
 import pl.lmuml.bettingrounds.AdminRoundModels.Group;
 import pl.lmuml.bettingrounds.AdminRoundModels.Match;
+import pl.lmuml.bettingrounds.AdminRoundModels.Problem;
 import pl.lmuml.bettingrounds.AdminRoundModels.Proposal;
 import pl.lmuml.bettingrounds.FixtureGroups.Fixture;
 import pl.lmuml.bettingrounds.FixtureGroups.SavedGroup;
@@ -119,6 +120,14 @@ final class SeasonSchedule {
     Proposal proposal() {
         int next = rounds.stream().mapToInt(RoundRow::number).max().orElse(0) + 1;
         return outlook().proposal(next);
+    }
+
+    List<Problem> problems() {
+        return problems(null);
+    }
+
+    List<Problem> problems(String lastImportAt) {
+        return outlook().problems(proposal(), lastImportAt == null ? null : Instant.parse(lastImportAt));
     }
 
     private static UUID team(int number) {

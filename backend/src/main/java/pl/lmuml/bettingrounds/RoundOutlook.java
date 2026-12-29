@@ -1,14 +1,18 @@
 package pl.lmuml.bettingrounds;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import pl.lmuml.bettingrounds.RoundStore.RoundRow;
@@ -21,6 +25,12 @@ final class RoundOutlook {
 
     private static final ZoneId WARSAW = ZoneId.of("Europe/Warsaw");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d.MM.yyyy");
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("d.MM.yyyy, HH:mm").withZone(WARSAW);
+    /** The daily import plus two hours of slack. */
+    private static final Duration IMPORT_EVERY = Duration.ofHours(26);
+    private static final Duration SOON = Duration.ofDays(5);
+    private static final Duration LOST_BLOCK_VISIBLE = Duration.ofDays(3);
+    private static final Pattern QUALIFIER = Pattern.compile("Qualif|Prelim", Pattern.CASE_INSENSITIVE);
     private static final Comparator<Proposal> EARLIEST =
             Comparator.comparing(Proposal::firstKickoffAt, Comparator.nullsLast(Comparator.naturalOrder()));
 
@@ -55,7 +65,7 @@ final class RoundOutlook {
 
     private Proposal propose(UUID draftId, int number, List<Group> blocks) {
         var matches = fixturesOf(blocks);
-        if (matches.isEmpty() || matches.stream().anyMatch(fixture -> fixture.startedBy(now))) {
+        if (matches.isEmpty() || matches.stream().anyMatch(this::started)) {
             return null;
         }
         String obstacle = null;
@@ -72,8 +82,7 @@ final class RoundOutlook {
         if (!championsLeague) {
             return "W terminarzu nie ma kolejnych meczów, które można dodać do rundy.";
         }
-        var finals = fixtures.stream().filter(fixture -> FINAL_ROUND.equals(fixture.tournamentRound())).toList();
-        if (finals.stream().anyMatch(fixture -> fixture.startedBy(now))) {
+        if (finalStarted()) {
             return "Finał już się rozpoczął, więc nie ma kolejnych rund do zatwierdzenia.";
         }
         var stage = awaitedStage();
@@ -92,6 +101,145 @@ final class RoundOutlook {
                     + "gdy terminarz poda drużyny i godzinę." + calendarStart(FINAL_ROUND);
         }
         return "Zostaje finał. Runda pojawi się tutaj, gdy terminarz poda drużyny i godzinę." + calendarStart(FINAL_ROUND);
+    }
+
+    /** Everything that can keep a match out of the next rounds and that the organiser would otherwise not notice. */
+    List<Problem> problems(Proposal proposal, Instant lastImportAt) {
+        var problems = new ArrayList<Problem>();
+        if (lastImportAt != null && lastImportAt.plus(IMPORT_EVERY).isBefore(now) && !finalStarted()) {
+            problems.add(new Problem("Terminarz pobrano ostatnio " + TIME.format(lastImportAt) + ", a powinien odświeżać się "
+                    + "codziennie. Naciśnij „Pobierz wyniki”. Jeśli to nie pomoże, sprawdź serwer.", true));
+        }
+        draftProblems(proposal, problems);
+        startedBlocks(problems);
+        if (championsLeague) {
+            incompleteStages(problems);
+            unknownStages(problems);
+            finalProblems(problems);
+        }
+        return List.copyOf(problems);
+    }
+
+    private void draftProblems(Proposal proposal, List<Problem> problems) {
+        for (var round : rounds) {
+            var matches = fixturesOf(groupsIn(round.id()));
+            if (round.publishedAt() == null && matches.stream().anyMatch(this::started)) {
+                problems.add(new Problem("Szkic rundy " + round.number() + ": mecz już się rozpoczął, więc szkicu nie da się "
+                        + "opublikować. Usuń go, a bloki, które się nie zaczęły, wrócą do wyboru.", soon(matches)));
+            }
+        }
+        if (proposal == null || proposal.draftId() == null || proposal.firstKickoffAt() == null) return;
+        for (var group : freeBlocks()) {
+            var matches = fixturesOf(List.of(group));
+            var first = firstKickoff(matches);
+            if (first != null && first.isBefore(proposal.firstKickoffAt()) && matches.stream().noneMatch(this::started)) {
+                problems.add(new Problem(group.label() + ": pierwszy mecz " + TIME.format(first) + ", wcześniej niż w szkicu "
+                        + "rundy " + proposal.number() + ", a blok nie jest w żadnej rundzie. Zapisz go w nowej rundzie poniżej.",
+                        soon(matches)));
+            }
+        }
+    }
+
+    private void startedBlocks(List<Problem> problems) {
+        for (var group : freeBlocks()) {
+            var matches = fixturesOf(List.of(group));
+            var first = firstKickoff(matches);
+            if (matches.stream().anyMatch(this::started) && first != null && first.isAfter(now.minus(LOST_BLOCK_VISIBLE))) {
+                problems.add(new Problem(group.label() + ": pierwszy mecz już się rozpoczął, a blok nie jest w żadnej "
+                        + "opublikowanej rundzie. Nie da się go już dodać do typowania.", false));
+            }
+        }
+    }
+
+    private void incompleteStages(List<Problem> problems) {
+        var assignedKeys = saved.stream().map(SavedGroup::key).collect(Collectors.toSet());
+        var assignedIds = saved.stream().flatMap(group -> group.matchIds().stream()).collect(Collectors.toSet());
+        for (var stage : KnockoutStage.values()) {
+            var waiting = fixtures.stream().filter(fixture -> stage.round.equals(fixture.tournamentRound()))
+                    .filter(fixture -> !started(fixture) && !assignedIds.contains(fixture.match().id())).toList();
+            if (waiting.isEmpty() || assignedKeys.containsAll(Set.of(stage.key + ":first-leg", stage.key + ":second-leg"))) {
+                continue;
+            }
+            var gaps = gaps(stage, fixtures, saved);
+            if (!gaps.isEmpty()) {
+                problems.add(new Problem(stage.label + ": tych meczów nie można jeszcze dodać do rundy. "
+                        + String.join(" ", gaps), soon(waiting)));
+            }
+        }
+    }
+
+    private void unknownStages(List<Problem> problems) {
+        var firstLeagueKickoff = firstKickoff(fixtures.stream()
+                .filter(fixture -> isLeagueRound(fixture.tournamentRound())).toList());
+        var unknown = new TreeMap<String, List<Fixture>>();
+        for (var fixture : fixtures) {
+            var round = Objects.requireNonNullElse(fixture.tournamentRound(), "");
+            if (!started(fixture) && !includesCalendarRound(round, true) && !qualifier(fixture, round, firstLeagueKickoff)) {
+                unknown.computeIfAbsent(round, ignored -> new ArrayList<>()).add(fixture);
+            }
+        }
+        unknown.forEach((round, matches) -> problems.add(new Problem(
+                (round.isBlank() ? "Mecze bez nazwy etapu" : "Nieznana nazwa etapu „" + round + "”")
+                        + ", liczba meczów: " + matches.size() + ". Aplikacja nie doda ich do żadnej rundy.", soon(matches))));
+    }
+
+    /** The provider uses the bare name "Play-offs" for the last qualifying round, before the league phase. */
+    private static boolean qualifier(Fixture fixture, String round, Instant firstLeagueKickoff) {
+        if (QUALIFIER.matcher(round).find()) return true;
+        var kickoff = fixture.match().kickoffAt();
+        return "Play-offs".equals(round)
+                && (firstLeagueKickoff == null || kickoff != null && kickoff.isBefore(firstLeagueKickoff));
+    }
+
+    private void finalProblems(List<Problem> problems) {
+        var finals = finals();
+        var savedFinal = saved.stream().filter(group -> FINAL_KEY.equals(group.key())).findFirst().orElse(null);
+        if (finals.isEmpty() || savedFinal != null && !savedFinal.matchIds().isEmpty()) return;
+        if (finals.size() > 1) {
+            problems.add(new Problem("W terminarzu jest kilka finałów: " + finals.stream().map(RoundOutlook::teams)
+                    .collect(Collectors.joining(", ")) + ". Finał dodasz do rundy, gdy zostanie jeden.", soon(finals)));
+            return;
+        }
+        if (savedFinal == null) return;
+        var fixture = finals.getFirst();
+        int number = rounds.stream().filter(round -> round.id().equals(savedFinal.roundId())).findFirst().orElseThrow().number();
+        if (started(fixture)) {
+            problems.add(new Problem("Finał " + teams(fixture) + " rozpoczął się, zanim trafił do rundy " + number
+                    + ". Nie da się go już dodać.", false));
+        } else if (fixture.confirmed()) {
+            problems.add(new Problem("Finału " + teams(fixture) + " nie ma jeszcze w rundzie " + number
+                    + ". Dodaj go w „Zapisanych rundach” przed " + TIME.format(fixture.match().kickoffAt())
+                    + ", potem się nie da.", soon(finals)));
+        }
+    }
+
+    private List<Fixture> finals() {
+        return fixtures.stream().filter(fixture -> FINAL_ROUND.equals(fixture.tournamentRound())).toList();
+    }
+
+    private boolean finalStarted() {
+        return finals().stream().anyMatch(this::started);
+    }
+
+    private boolean started(Fixture fixture) {
+        return fixture.startedBy(now);
+    }
+
+    private List<Group> freeBlocks() {
+        return groups.stream().filter(group -> group.assignedRoundId() == null && !group.matches().isEmpty()).toList();
+    }
+
+    /** Whether the first of these matches that can still be played begins within the reminder window. */
+    private boolean soon(List<Fixture> matches) {
+        return soon(firstKickoff(matches.stream().filter(fixture -> !started(fixture)).toList()), now);
+    }
+
+    static boolean soon(Instant kickoff, Instant now) {
+        return kickoff != null && !kickoff.isAfter(now.plus(SOON));
+    }
+
+    private static String teams(Fixture fixture) {
+        return fixture.match().homeTeam() + " – " + fixture.match().awayTeam();
     }
 
     /** The first knockout stage without both blocks, counted from the last stage that already began. */

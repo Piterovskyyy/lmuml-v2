@@ -1,6 +1,7 @@
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { polishCount } from "@/lib/polish-count";
 import {
+  groupWarnings,
   selectGroups,
   type GroupSelection,
   type RoundProposal,
@@ -27,6 +28,15 @@ export function NextRound({
   return (
     <section className="admin-panel admin-next-round" aria-labelledby="next-round-title">
       <h2 id="next-round-title">Następna runda</h2>
+      {workspace.problems.length > 0 && (
+        <ul aria-label="Do sprawdzenia">
+          {workspace.problems.map(({ message, urgent }) => (
+            <li key={message} className={urgent ? "admin-error" : "admin-muted"}>
+              {message}
+            </li>
+          ))}
+        </ul>
+      )}
       {proposal ? (
         <Proposal proposal={proposal} workspace={workspace} busy={busy} onApprove={onApprove} />
       ) : (
@@ -75,6 +85,7 @@ function Proposal({
               label={groups.length > 1 ? group.label : "Mecze do sprawdzenia"}
               open
             />
+            {group.warning && <p className="admin-group-warning">{group.warning}</p>}
           </div>
         ))}
       {proposal.obstacle ? (
@@ -84,7 +95,7 @@ function Proposal({
           <ConfirmAction
             label="Zatwierdź rundę"
             triggerVariant="default"
-            description={`${workspace.season.name}. Gracze zobaczą rundę ${proposal.number}: ${labels}, ${matches}. Publikacji nie można cofnąć. ${deadline}`}
+            description={`${workspace.season.name}. Gracze zobaczą rundę ${proposal.number}: ${labels}, ${matches}. Publikacji nie można cofnąć. ${deadline}${groupWarnings(groups)}`}
             busy={busy}
             onConfirm={() => onApprove({ proposal, groups: selectGroups(groups) })}
           />

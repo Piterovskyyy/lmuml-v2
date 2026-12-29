@@ -1,7 +1,7 @@
 import { ClipboardList } from "lucide-react";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { polishCount } from "@/lib/polish-count";
-import { RoundStatus, selectGroups, type RoundWorkspace } from "../api/admin-rounds";
+import { groupWarnings, RoundStatus, selectGroups, type RoundWorkspace } from "../api/admin-rounds";
 import { formatKickoff } from "../model/kickoff-format";
 import { RoundActionKind, type RoundAction } from "../model/round-action";
 
@@ -28,6 +28,7 @@ export function SavedRounds({
           const final = round.pendingFinalMatch;
           const draft = round.status === RoundStatus.Draft;
           const groups = workspace.groups.filter((group) => round.groupKeys.includes(group.key));
+          const warnings = groupWarnings(groups);
           const kickoffs = groups
             .flatMap((group) => group.matches)
             .flatMap(({ kickoffAt }) => (kickoffAt ? [Date.parse(kickoffAt)] : []));
@@ -49,10 +50,11 @@ export function SavedRounds({
                 {round.groupKeys.map((key) => groupLabels.get(key) ?? key).join(", ")}
               </p>
               {publicationDeadline && <p>{publicationDeadline}</p>}
+              {warnings && <p className="admin-error">{warnings.trim()}</p>}
               {round.awaitingFinal && (
                 <p className="admin-final-note">
                   {final
-                    ? `Finał do dodania: ${final.homeTeam} – ${final.awayTeam}`
+                    ? `Finał do dodania: ${final.homeTeam} – ${final.awayTeam}.${final.kickoffAt ? ` Dodaj go przed ${formatKickoff(final.kickoffAt)}, potem się nie da.` : ""}`
                     : "Zarezerwowano finał. Czekamy na spotkanie w terminarzu."}
                 </p>
               )}
@@ -62,7 +64,7 @@ export function SavedRounds({
                     <ConfirmAction
                       label="Opublikuj rundę"
                       description={
-                        `${workspace.season.name}. Opublikujesz rundę ${round.number}. Liczba spotkań w rundzie: ${round.matchCount}. Publikacji nie można cofnąć. ${publicationDeadline}` +
+                        `${workspace.season.name}. Opublikujesz rundę ${round.number}. Liczba spotkań w rundzie: ${round.matchCount}. Publikacji nie można cofnąć. ${publicationDeadline}${warnings}` +
                         (startedCount > 0
                           ? ` Według zegara urządzenia minął termin rozpoczęcia ${startedCount} z ${round.matchCount} ${round.matchCount === 1 ? "spotkania" : "spotkań"}. Jeśli serwer to potwierdzi, cała runda pozostanie szkicem.`
                           : "")

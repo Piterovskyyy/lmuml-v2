@@ -328,6 +328,32 @@ class RoundBuilderIT {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void saysThatNoKickoffIsConfirmedYet() {
+        catalog.update("UPDATE lmuml.matches SET provider_status = 'TBD' WHERE api_round = 'League Stage - 1'");
+        var proposal = builder.plan(SEASON).proposal();
+        assertThat(proposal.obstacle()).contains("potwierdzonej godziny");
+        assertThatThrownBy(() -> builder.approve(approval(proposal))).isInstanceOfSatisfying(RoundBuilder.Rejected.class,
+                error -> assertThat(error.failure).isEqualTo(RoundBuilder.Failure.NO_CONFIRMED_KICKOFF));
+        assertThat(rounds()).isZero();
+    }
+
+    @Test
+    void watchesTheImportOnlyOfTheActiveProviderSeason() {
+        String imported = "api-football-2-2026";
+        catalog.update("INSERT INTO lmuml.season_fixture_refresh_times (season_id, captured_at) VALUES (?, now() - interval '27 hours')", SEASON_ID);
+        catalog.update("INSERT INTO lmuml.active_season (singleton, season_id) VALUES (TRUE, ?)", SEASON_ID);
+        assertThat(builder.plan(SEASON).problems()).as("a demo season is never imported").isEmpty();
+
+        catalog.update("UPDATE lmuml.seasons SET code = ? WHERE id = ?", imported, SEASON_ID);
+        assertThat(builder.plan(imported).problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.message()).startsWith("Terminarz pobrano ostatnio");
+            assertThat(problem.urgent()).isTrue();
+        });
+        catalog.update("DELETE FROM lmuml.active_season");
+        assertThat(builder.plan(imported).problems()).isEmpty();
+    }
+
     private int rounds() {
         return catalog.queryForObject("SELECT count(*) FROM lmuml.betting_rounds", Integer.class);
     }

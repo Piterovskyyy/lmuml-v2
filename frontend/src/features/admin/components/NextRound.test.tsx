@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TestRoundsWorkspace } from "@/test/TestRoundsWorkspace";
-import type { RoundWorkspace } from "../api/admin-rounds";
+import { RoundStatus, type RoundWorkspace } from "../api/admin-rounds";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -42,6 +42,7 @@ function workspace(changes: Partial<RoundWorkspace> = {}): RoundWorkspace {
       obstacle: null,
     },
     noProposalReason: null,
+    problems: [],
     ...changes,
   };
 }
@@ -133,6 +134,72 @@ it("asks for a refresh when the schedule changed before the approval", async () 
   await waitFor(() =>
     expect(panel.getByRole("button", { name: "Zatwierdź rundę" })).toBeEnabled(),
   );
+});
+
+it("shows problems and repeats the warning of an incomplete block before the approval", async () => {
+  const warning = "Bez meczu w tej kolejce: Porto, Slavia.";
+  const data = workspace();
+  const [proposed, other] = data.groups;
+  const problem = "Nieznana nazwa etapu „Semi-Finals”, liczba meczów: 2.";
+  open(() => ({
+    ...data,
+    groups: [{ ...proposed!, warning }, other!],
+    problems: [{ message: problem, urgent: true }],
+  }));
+  const panel = await nextRound();
+  expect(
+    within(panel.getByRole("list", { name: "Do sprawdzenia" })).getByText(problem),
+  ).toBeInTheDocument();
+  expect(panel.getByText(warning)).toBeInTheDocument();
+  expect(
+    within(screen.getByRole("group", { name: "Bloki meczowe" })).getByText(warning),
+  ).toBeInTheDocument();
+  fireEvent.click(panel.getByRole("button", { name: "Zatwierdź rundę" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent(`Uwaga, Faza ligowa · kolejka 7: ${warning}`);
+  expect(within(dialog).getByRole("button", { name: "Zatwierdź rundę" })).toBeEnabled();
+});
+
+it("gives the real reason when no kickoff is confirmed", async () => {
+  open(
+    () => workspace(),
+    () => Response.json({ code: "NO_CONFIRMED_KICKOFF" }, { status: 409 }),
+  );
+  const panel = await nextRound();
+  fireEvent.click(panel.getByRole("button", { name: "Zatwierdź rundę" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Zatwierdź rundę" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("potwierdzonej godziny");
+});
+
+it("gives the deadline for adding the reserved final", async () => {
+  open(() =>
+    workspace({
+      rounds: [
+        {
+          id: draftId,
+          number: 9,
+          name: "Runda 9",
+          status: RoundStatus.Published,
+          groupKeys: ["final"],
+          matchCount: 0,
+          publishedAt: "2027-04-20T12:00:00Z",
+          awaitingFinal: true,
+          pendingFinalMatch: {
+            id: first,
+            kickoffAt: "2027-06-05T19:00:00Z",
+            homeTeam: "Inter",
+            awayTeam: "Arsenal",
+          },
+        },
+      ],
+    }),
+  );
+  expect(
+    await screen.findByText(
+      "Finał do dodania: Inter – Arsenal. Dodaj go przed 5.06.2027, 21:00, potem się nie da.",
+    ),
+  ).toBeInTheDocument();
 });
 
 it("explains a proposal that cannot be approved yet and a missing one", async () => {

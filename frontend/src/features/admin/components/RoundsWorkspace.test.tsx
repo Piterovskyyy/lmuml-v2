@@ -68,6 +68,7 @@ it("copies the selected cumulative ranking and offers manual copying if needed",
     season,
     nextNumber: 2,
     groups: [],
+    problems: [],
     calendar: [],
     rounds: [
       {
@@ -232,6 +233,7 @@ it("saves full blocks selected across phase filters and publishes only after con
       },
     ],
     rounds: [],
+    problems: [],
     calendar: [
       { tournamentRound: "Round of 16", label: "1/8 finału", dates: ["2025-03-04", "2025-03-11"] },
       { tournamentRound: "Quarter-finals", label: "Ćwierćfinały", dates: ["2025-04-08"] },
@@ -340,6 +342,7 @@ function savedRoundWorkspace(status: RoundStatus, kickoffs: (string | null)[]): 
   return {
     season: { code: "sample-2026", name: "Sezon testowy" },
     nextNumber: 2,
+    problems: [],
     calendar: [],
     groups: [
       group("other", null, ["2026-09-15T19:00:00Z"]),
@@ -426,6 +429,7 @@ it.each([
         season,
         nextNumber: discarded ? 1 : 2,
         rounds: discarded ? [] : [draft],
+        problems: [],
         calendar: [],
         groups: [
           {

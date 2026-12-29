@@ -22,6 +22,8 @@ import { SavedRounds } from "./SavedRounds";
 import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
 
 const conflictMessages: Record<RoundConflictCode, string> = {
+  [RoundConflictCode.NoConfirmedKickoff]:
+    "Żaden mecz tej rundy nie ma jeszcze potwierdzonej godziny. Opublikujesz ją, gdy terminarz poda choć jedną. Nic się nie zmieniło.",
   [RoundConflictCode.StaleDraft]:
     "Skład bloku zmienił się od zapisu. Odśwież dane, usuń szkic i wybierz aktualne bloki ponownie.",
   [RoundConflictCode.MatchStarted]:

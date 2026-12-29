@@ -79,7 +79,7 @@ final class AdminRoundsController {
         var status = switch (error.failure) {
             case INVALID -> HttpStatus.BAD_REQUEST;
             case MISSING -> HttpStatus.NOT_FOUND;
-            case CONFLICT, STALE_DRAFT, MATCH_STARTED -> HttpStatus.CONFLICT;
+            case CONFLICT, STALE_DRAFT, MATCH_STARTED, NO_CONFIRMED_KICKOFF -> HttpStatus.CONFLICT;
         };
         var problem = ProblemDetail.forStatusAndDetail(status, error.getMessage());
         if (status == HttpStatus.CONFLICT) problem.setProperty("code", error.failure.name());

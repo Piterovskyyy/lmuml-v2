@@ -21,6 +21,7 @@ export enum RoundStatus {
 export enum RoundConflictCode {
   StaleDraft = "STALE_DRAFT",
   MatchStarted = "MATCH_STARTED",
+  NoConfirmedKickoff = "NO_CONFIRMED_KICKOFF",
 }
 
 export enum SyncAttemptOutcome {
@@ -78,6 +79,7 @@ const groupSchema = z.object({
   tournamentRound: z.string().min(1),
   matches: z.array(fixtureSchema),
   assignedRoundId: z.guid().nullable(),
+  warning: z.string().nullish(),
 });
 const calendarPhaseSchema = z.object({
   tournamentRound: z.string().min(1),
@@ -110,6 +112,7 @@ const workspaceSchema = z.object({
   calendar: z.array(calendarPhaseSchema).default([]),
   proposal: proposalSchema.nullish(),
   noProposalReason: z.string().nullish(),
+  problems: z.array(z.object({ message: z.string().min(1), urgent: z.boolean() })).default([]),
 });
 
 export type AdminSession = z.infer<typeof sessionSchema>;
@@ -125,6 +128,13 @@ export type SaveDraft = {
   number: number;
   groups: GroupSelection[];
 };
+
+/** Warnings of the selected blocks, ready to be put after another sentence. */
+export function groupWarnings(groups: readonly MatchGroup[]): string {
+  return groups
+    .flatMap(({ label, warning }) => (warning ? [` Uwaga, ${label}: ${warning}`] : []))
+    .join("");
+}
 
 /** The server rejects a request whose matches differ from the current schedule. */
 export function selectGroups(groups: readonly MatchGroup[]): GroupSelection[] {

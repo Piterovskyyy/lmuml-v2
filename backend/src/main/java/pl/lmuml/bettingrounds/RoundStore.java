@@ -70,6 +70,22 @@ class RoundStore {
                 .single();
     }
 
+    /** The last schedule import of the season players see now. Other seasons are not refreshed, so they have none. */
+    Optional<Instant> lastActiveImport(UUID seasonId) {
+        return jdbc.sql("""
+                SELECT snapshot.captured_at
+                FROM lmuml.active_season a
+                JOIN lmuml.seasons s ON s.id = a.season_id
+                JOIN lmuml.competitions c ON c.id = s.competition_id
+                JOIN lmuml.fixture_snapshot_times snapshot
+                    ON snapshot.league_id = c.api_football_id AND snapshot.season = s.start_year
+                WHERE s.id = :seasonId AND s.code LIKE 'api-football-%'
+                """)
+                .param("seasonId", seasonId)
+                .query((row, index) -> instant(row, "captured_at"))
+                .optional();
+    }
+
     void lockSeasonFixtures(UUID seasonId) {
         SeasonFixturesLock.acquire(jdbc, seasonId);
     }

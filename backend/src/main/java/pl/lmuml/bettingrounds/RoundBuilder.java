@@ -62,7 +62,8 @@ final class RoundBuilder {
                     store.publicationTime().toInstant());
             var proposal = outlook.proposal(nextNumber);
             return new Plan(season.season(), nextNumber, groups, rounds, calendar, proposal,
-                    proposal == null ? outlook.noProposalReason() : null);
+                    proposal == null ? outlook.noProposalReason() : null,
+                    outlook.problems(proposal, store.lastActiveImport(season.id()).orElse(null)));
         });
     }
 
@@ -158,7 +159,8 @@ final class RoundBuilder {
                     + "lub minął jego termin. Żaden mecz nie trafił do typowania.");
         }
         if (included.stream().noneMatch(Fixture::confirmed)) {
-            throw conflict("Do publikacji potrzebny jest co najmniej jeden mecz z potwierdzonym terminem.");
+            throw new Rejected(Failure.NO_CONFIRMED_KICKOFF,
+                    "Do publikacji potrzebny jest co najmniej jeden mecz z potwierdzonym terminem.");
         }
         return store.publish(round, publishedAt);
     }
@@ -268,7 +270,7 @@ final class RoundBuilder {
 
     private static Rejected conflict(String detail) { return new Rejected(Failure.CONFLICT, detail); }
 
-    enum Failure { INVALID, MISSING, CONFLICT, STALE_DRAFT, MATCH_STARTED }
+    enum Failure { INVALID, MISSING, CONFLICT, STALE_DRAFT, MATCH_STARTED, NO_CONFIRMED_KICKOFF }
 
     static final class Rejected extends RuntimeException {
         final Failure failure;

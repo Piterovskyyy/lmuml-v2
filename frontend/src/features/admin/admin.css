@@ -325,6 +325,11 @@
   overflow-wrap: anywhere;
 }
 
+.admin-group-warning {
+  padding: 0 0.75rem 0.65rem;
+  color: var(--destructive);
+}
+
 .admin-builder-footer {
   position: sticky;
   bottom: 0;
