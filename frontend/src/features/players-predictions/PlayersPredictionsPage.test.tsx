@@ -1,5 +1,6 @@
 import { chooseOption } from "@/test/choose-option";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { mockWebSocket } from "@/test/mock-web-socket";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { FinishType, MatchState } from "@/features/matches/model/match-status";
@@ -480,14 +481,19 @@ it("opens a linked duel round and compares two players using that round's data",
 it("opens a duel with the linked player and forgets the link after another choice", async () => {
   const rival = { ...predictions.players[1], id: matchId(100), displayName: "Celina" };
   window.history.replaceState(null, "", `/${duelHash(roundId, rival.id)}`);
-  installFetch(async () =>
-    Response.json({ ...predictions, players: [...predictions.players, rival] }),
+  installFetch(async (path) =>
+    Response.json({
+      ...predictions,
+      roundId: path === endpoint(previousRoundId) ? previousRoundId : roundId,
+      players: [...predictions.players, rival],
+    }),
   );
   render(<PlayersPredictionsPage seasonCode={seasonCode} page={AppPage.PlayerDuel} />);
 
-  const right = await screen.findByRole("combobox", { name: "Drugi gracz" });
+  let right = await screen.findByRole("combobox", { name: "Drugi gracz" });
   expect(screen.getByRole("combobox", { name: "Pierwszy gracz" })).toHaveValue(playerId);
   expect(right).toHaveValue(rival.id);
+
   chooseOption(right, "Bartek");
   expect(right).toHaveValue(predictions.players[1].id);
   expect(window.location.hash).toBe(`#pojedynek?round=${roundId}`);
@@ -653,6 +659,68 @@ it("reveals picks during a match without a manual refresh", async () => {
   await act(async () => vi.advanceTimersByTimeAsync(matchdayRefreshIntervalMs));
   expect(player()).toHaveTextContent("Ujawnione typy: 2");
   expect(read).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ["#typy-graczy", "1 : 1", "2 : 1"],
+  ["#typy-graczy?view=matches", "Wstrzymany", "Zakończony"],
+  ["#pojedynek", "1 : 1", "2 : 1"],
+])("follows new results in %s with the same signal as the ranking", async (hash, before, after) => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const sockets = mockWebSocket();
+  // The match ends days after its kickoff, when nothing else refreshes the page.
+  const suspended = match(1, MatchState.Suspended);
+  suspended.scores.total = { home: 1, away: 1 };
+  const versions = [
+    { match: suspended, capturedAt: "2030-01-09T21:00:00Z", points: null },
+    { match: match(1), capturedAt: "2030-01-11T21:00:00Z", points: 10 },
+  ];
+  let current = versions[0];
+  let answerPicks = () => {};
+  let slow = false;
+  vi.stubGlobal("fetch", async (path: string) => {
+    const { points, capturedAt } = current;
+    if (path === roundsEndpoint) {
+      const [round] = rounds.rounds;
+      return Response.json({
+        ...rounds,
+        fixturesCapturedAt: capturedAt,
+        rounds: [{ ...round, matches: [current.match] }],
+      });
+    }
+    if (slow) await new Promise<void>((resolve) => (answerPicks = resolve));
+    const players = predictions.players.map((player) => ({
+      ...player,
+      predictions: [{ matchId: matchId(1), homeGoals: 2, awayGoals: 1, points }],
+    }));
+    return Response.json({ ...predictions, players });
+  });
+  window.history.replaceState(null, "", `/${hash}`);
+  const duel = hash === "#pojedynek";
+  render(
+    <PlayersPredictionsPage
+      seasonCode={seasonCode}
+      page={duel ? AppPage.PlayerDuel : AppPage.PlayerPredictions}
+    />,
+  );
+  if (hash === "#typy-graczy") {
+    fireEvent.click(await screen.findByRole("button", { name: /Żółw z trybun/ }));
+  }
+  const page = screen.getByRole("main");
+  await waitFor(() => expect(page).toHaveTextContent(before));
+
+  // The signal must not get lost while an earlier read is still on its way.
+  slow = true;
+  fireEvent.click(screen.getByRole("button", { name: "Odśwież" }));
+  slow = false;
+  current = versions[1];
+  await act(async () => {
+    sockets[0].open();
+    sockets[0].fixtures(current.capturedAt);
+  });
+  await waitFor(() => expect(page).toHaveTextContent(after));
+  if (hash !== "#typy-graczy?view=matches") expect(page).toHaveTextContent(/10\spkt|Punkty10/);
+  answerPicks();
 });
 
 it.each([

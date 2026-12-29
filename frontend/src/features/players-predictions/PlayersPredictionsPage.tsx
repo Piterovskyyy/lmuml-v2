@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { FieldSelect } from "@/components/ui/field-select";
 import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
+import { useSeasonUpdates } from "@/features/matches/model/use-season-updates";
 import { PORTFOLIO_SEASON_CODE } from "@/features/matches/model/season-selection";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
 import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
@@ -103,11 +104,20 @@ export function PlayersPredictionsPage({
   const linkedPlayerId = readPlayerRouteId(hash, PLAYER_PAGES[AppPage.PlayerDuel].href, "player");
   const linkedDuel = viewer && linkedPlayerId ? [viewer.id, linkedPlayerId] : undefined;
 
-  function refresh() {
-    if (loading) return;
+  function reload() {
     reloadRounds();
     reloadPicks();
   }
+
+  function refresh() {
+    if (!loading) reload();
+  }
+
+  useSeasonUpdates(seasonCode, reload, {
+    enabled: Boolean(season),
+    fixturesCapturedAt: season?.fixturesCapturedAt,
+    fixturesRevision: season?.fixturesRevision,
+  });
 
   // Without a chosen round the first kickoff of a later one changes the round on the page.
   const kickoffs = useMemo(
@@ -119,6 +129,7 @@ export function PlayersPredictionsPage({
       ),
     [season, selectedRound],
   );
+  // Picks are revealed at the kickoff, also without a new result.
   useMatchdayRefresh(kickoffs, refresh, {
     enabled: Boolean(data) && !loading,
   });
@@ -180,9 +191,7 @@ export function PlayersPredictionsPage({
                 value={round.id}
                 onChange={(next) =>
                   writePlayerHash(
-                    isDuel
-                      ? roundHash(AppPage.PlayerDuel, next)
-                      : playerPredictionsHash(next, view, ownComparison),
+                    isDuel ? roundHash(AppPage.PlayerDuel, next) : playerPredictionsHash(next, view, ownComparison),
                   )
                 }
                 options={rounds.map((item) => ({ value: item.id, label: item.name }))}
