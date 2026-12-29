@@ -12,6 +12,7 @@ import {
 import { fetchPlayerRanking, RankingSort } from "@/features/ranking/api/player-ranking";
 import { fetchRoundRecap } from "../api/round-recap";
 import { homeStage, HomeStage } from "./home-stage";
+import { seasonResult } from "./season-result";
 import { usePlayerRead } from "./use-player-read";
 import { useResultsDelay } from "./use-results-delay";
 
@@ -140,6 +141,12 @@ export function useHomeData(
     picks: picks.data,
     /** The time of the results on the page, set only when they are not current. */
     shownAt,
+    /** Set after the final, with the winner once the ranking counts it. */
+    seasonResult: seasonResult(
+      rounds.flatMap(({ matches }) => matches),
+      ranking.data,
+      published.data?.fixturesCapturedAt,
+    ),
     problem: findProblem(),
     refresh,
   };

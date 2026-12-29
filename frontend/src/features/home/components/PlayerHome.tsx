@@ -178,6 +178,7 @@ export function PlayerHome({
           standing={standing}
           recap={recap}
           shownAt={shownAt}
+          seasonResult={data.seasonResult}
           sinceLastVisit={visitSnapshot ? sinceLastVisit(visit, visitSnapshot, Date.now()) : ""}
         />
         {notice}

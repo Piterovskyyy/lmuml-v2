@@ -22,6 +22,8 @@ export type PlayerHeaderProps = {
   recap: RoundRecap | null | undefined;
   shownAt: string | undefined;
   sinceLastVisit: string;
+  /** Set after the final of the season. */
+  seasonResult: string | undefined;
 };
 
 function describeRound({ round, ranking, standing, recap }: PlayerHeaderProps) {
@@ -43,16 +45,19 @@ function describeRound({ round, ranking, standing, recap }: PlayerHeaderProps) {
 }
 
 function headerCopy(props: PlayerHeaderProps): { title: string; sentences: unknown[] } {
-  const { stage, round, ranking, rankingFailed, standing, recap, shownAt } = props;
+  const { stage, round, ranking, rankingFailed, standing, recap, shownAt, seasonResult } = props;
   if (!ranking) {
     return { title: "Start", sentences: [!rankingFailed && "Wczytuję Twoje miejsce…"] };
   }
-  const nothingToPick = stage === HomeStage.After && "Teraz nie ma meczów do typowania.";
+  const nothingToPick =
+    stage === HomeStage.After && (seasonResult ?? "Teraz nie ma meczów do typowania.");
   if (!standing) {
-    return {
-      title: "Nie masz jeszcze miejsca w rankingu",
-      sentences: ["Pojawi się po rozliczeniu pierwszego typu.", nothingToPick],
-    };
+    return seasonResult
+      ? { title: "Nie masz miejsca w rankingu", sentences: [seasonResult] }
+      : {
+          title: "Nie masz jeszcze miejsca w rankingu",
+          sentences: ["Pojawi się po rozliczeniu pierwszego typu.", nothingToPick],
+        };
   }
   const { position } = standing.player;
   if (stage === HomeStage.Live) {

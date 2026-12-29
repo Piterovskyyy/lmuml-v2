@@ -48,6 +48,7 @@ export function GuestHome({
           seasonCode={seasonCode}
           roundId={data.openRoundId}
           offerAccount={offerAccount}
+          seasonResult={data.seasonResult}
         />
         {notice}
         <IncompleteRoundsNotice rounds={rounds} />
