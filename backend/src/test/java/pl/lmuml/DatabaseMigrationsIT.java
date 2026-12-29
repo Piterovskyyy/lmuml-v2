@@ -119,7 +119,19 @@ class DatabaseMigrationsIT {
 
     @Test
     void createsEmptyTablesAndDoesNotRepeatMigrationOrRemoveExistingData() {
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(57);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(58);
+        assertThat(migrator.queryForObject("""
+                SELECT pg_get_indexdef(indexrelid) FROM pg_index
+                WHERE indexrelid = 'lmuml.player_predictions_match_idx'::regclass AND indisvalid
+                """, String.class)).endsWith("USING btree (match_id)");
+        // Replacing the view must keep the rights from V26: the reader needs its own access to the tables.
+        assertThat(migrator.queryForObject("""
+                SELECT 'security_invoker=true' = ANY (reloptions)
+                    AND has_table_privilege('lmuml_app_test', oid, 'SELECT')
+                    AND NOT has_table_privilege('lmuml_app_test', oid, 'INSERT, UPDATE, DELETE')
+                    AND NOT has_table_privilege('lmuml_importer_test', oid, 'SELECT')
+                FROM pg_class WHERE oid = 'lmuml.current_player_predictions'::regclass
+                """, Boolean.class)).isTrue();
         for (String table : new String[] {"competitions", "seasons", "teams", "matches",
                 "api_football_snapshots", "season_standings", "betting_rounds", "player_device_sessions",
                 "betting_round_groups", "betting_round_matches", "players", "player_predictions", "prediction_changes", "active_season",
@@ -149,7 +161,7 @@ class DatabaseMigrationsIT {
         assertThat(migrator.queryForObject("SELECT count(*) FROM lmuml.matches", Integer.class)).isEqualTo(3);
         assertThat(migrator.queryForObject(
                 "SELECT count(*) FROM lmuml.flyway_schema_history WHERE version IS NOT NULL AND success",
-                Integer.class)).isEqualTo(57);
+                Integer.class)).isEqualTo(58);
         assertThat(runtime.queryForObject(
                 "SELECT has_table_privilege(current_user, 'lmuml.match_model_forecasts', 'SELECT')",
                 Boolean.class)).isTrue();
@@ -718,7 +730,8 @@ class DatabaseMigrationsIT {
                 "V50__monitor_football_imports.sql", "V51__allow_negative_minutes_for_cards.sql",
                 "V52__add_player_device_sessions.sql", "V53__retain_prediction_deadlines.sql",
                 "V54__record_prediction_changes.sql", "V55__player_account_lifecycle.sql",
-                "V56__retain_last_score_correction.sql", "V57__add_team_league_positions.sql"}) {
+                "V56__retain_last_score_correction.sql", "V57__add_team_league_positions.sql",
+                "V58__speed_up_match_predictions.sql"}) {
             try (var input = new ClassPathResource("db/migration/" + name).getInputStream()) {
                 Files.copy(input, changedMigrations.resolve(name));
             }
