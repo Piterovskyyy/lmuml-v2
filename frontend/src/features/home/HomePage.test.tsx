@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
 import {
@@ -11,6 +11,7 @@ import {
   rankingEntry,
   roundId,
   serveHome,
+  signedIn,
   standings,
 } from "@/test/home-server";
 import { mockIntersectionObserver } from "@/test/mock-intersection-observer";
@@ -349,6 +350,29 @@ it("says which goal helps the most and what the other one costs", async () => {
   await receiveResults(1);
   expect(await region("Teraz grają")).toBeTruthy();
   expect(screen.queryByText(/Gol drużyny/)).toBeNull();
+});
+
+it.each([
+  { visitor: "a player", session: signedIn },
+  { visitor: "a guest", session: guest },
+])("announces only a changed score to $visitor", async ({ session }) => {
+  const { state } = serveHome({ rounds: [liveRound], session });
+  renderHome();
+  await screen.findByRole("button", { name: /Arsenal/ });
+  const announcement = document.querySelector("[data-score-announcement]");
+  expect(announcement).toBeEmptyDOMElement();
+
+  const [arsenal, barcelona] = liveRound.matches;
+  const kickoff = { ...barcelona, status: { ...arsenal.status } };
+  kickoff.scores = { ...barcelona.scores, total: { home: 0, away: 0 } };
+  state.rounds = [homeRound(4, [arsenal, kickoff])];
+  await receiveResults(2);
+  expect(announcement).toBeEmptyDOMElement();
+
+  const goal = homeMatch(2, "Arsenal", "2026-10-21T17:00:00Z", Live, [1, 1]);
+  state.rounds = [homeRound(4, [goal, kickoff])];
+  await receiveResults(3);
+  await waitFor(() => expect(announcement).toHaveTextContent("Arsenal 1 : 1 Milan"));
 });
 
 it("treats a match as live from kickoff, before the first result arrives", async () => {

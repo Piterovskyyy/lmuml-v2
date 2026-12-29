@@ -277,6 +277,25 @@ it("explains the latest change to the regulation score", async () => {
   );
 });
 
+it("announces a goal while the details are open, because the page behind them is silent", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  const match = createMatch(MatchState.Live);
+  const details = (shown: FootballMatch) => (
+    <MatchDetailsDialog match={shown}>
+      <button>Otwórz</button>
+    </MatchDetailsDialog>
+  );
+  const view = render(details(match));
+  fireEvent.click(screen.getByText("Otwórz"));
+  await screen.findByRole("tab", { name: "Przebieg" });
+  const announcement = document.querySelector("[data-score-announcement]");
+  expect(announcement).toBeEmptyDOMElement();
+
+  const scores = { ...match.scores, total: { home: 1, away: 1 } };
+  view.rerender(details({ ...match, scores }));
+  expect(announcement).toHaveTextContent("FC Północ 1 : 1 Goście");
+});
+
 async function selectStatistics() {
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Statystyki" }), { button: 0 });
 }

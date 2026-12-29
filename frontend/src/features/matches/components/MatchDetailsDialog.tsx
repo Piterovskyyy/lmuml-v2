@@ -20,6 +20,7 @@ import {
 } from "../model/match-presentation";
 import { roundLabel } from "../model/round-label";
 import { MatchState } from "../model/match-status";
+import { ScoreAnnouncement } from "./ScoreAnnouncement";
 import "./match-details.css";
 
 const kickoffDate = new Intl.DateTimeFormat("pl-PL", {
@@ -144,6 +145,7 @@ export function MatchDetailsDialog({
             )}{" "}
             · czas polski
           </DialogDescription>
+          <ScoreAnnouncement matches={[match]} />
         </DialogHeader>
         {open && (
           <DeferredContent

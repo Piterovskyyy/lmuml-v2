@@ -1,6 +1,7 @@
 import { lazy, useRef, useState, type ReactNode } from "react";
 import { DeferredContent } from "@/components/DeferredContent";
 import type { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
+import { ScoreAnnouncement } from "@/features/matches/components/ScoreAnnouncement";
 import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
 import { canEditPrediction } from "@/features/predictions/model/prediction-availability";
 import { RankingSort } from "@/features/ranking/api/player-ranking";
@@ -171,6 +172,7 @@ export function PlayerHome({
         )}
       </div>
       {cards}
+      <ScoreAnnouncement matches={rounds.flatMap(({ matches }) => matches)} />
     </div>
   );
 }
