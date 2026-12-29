@@ -192,6 +192,17 @@ input,
 .player-privacy-dialog [data-slot="dialog-title"] {
   padding-inline-end: 2.5rem;
 }
+/* The text in index.html before the app starts. A quick start never shows it. */
+.app-boot {
+  padding: 2rem;
+  line-height: 1.7;
+  animation: app-boot 1ms 2s backwards;
+}
+@keyframes app-boot {
+  from {
+    visibility: hidden;
+  }
+}
 .page-container {
   max-width: 1264px;
   padding-inline: 2rem;
