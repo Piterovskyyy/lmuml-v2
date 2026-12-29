@@ -383,6 +383,8 @@ it.each([
   const match = homeMatch(1, "Bayern", "2026-10-21T17:00:00Z", Live, [1, 0]);
   const server = serveHome({ session, rounds: [...later, homeRound(3, [match])] });
   renderHome();
+  const typed = later.length > 0 && (await screen.findByRole("textbox", { name: /Gole: Arsenal/ }));
+  if (typed) type(typed, "3");
   fireEvent.click(await screen.findByRole("button", { name: /Bayern.*Milan/ }));
   const dialog = await screen.findByRole("dialog", { name: "Bayern — Milan" });
 
@@ -396,6 +398,8 @@ it.each([
   fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(screen.queryByRole("button", { name: /Bayern.*Milan/ })).toBeNull());
+  if (typed) expect(goals("Arsenal", "Arsenal")).toBe(typed);
+  if (typed) expect(typed).toHaveValue("3");
 });
 
 it("treats a match as live from kickoff, before the first result arrives", async () => {
