@@ -285,6 +285,14 @@ async function selectLineups() {
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Składy" }), { button: 0 });
 }
 
+it("puts Close before the tabs, because Shift+Tab leaves them only for an earlier control", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  fireEvent.click(showMatch());
+  const tabs = await screen.findByRole("tablist");
+  const close = screen.getByRole("button", { name: "Zamknij" });
+  expect(tabs.compareDocumentPosition(close)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+});
+
 it("loads the venue only after opening its section", async () => {
   const venueUrl = `/api/v1/matches/${matchId}/venue`;
   const fetchMock = vi.fn(async (url: string) =>

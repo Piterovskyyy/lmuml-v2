@@ -176,8 +176,7 @@ input,
   right: 0.5rem;
 }
 /* Share the title row so the close control remains reachable during long reads. */
-:is(.club-dialog, .player-privacy-dialog) > :first-child,
-:is(.club-dialog, .player-privacy-dialog) > .dialog-close-icon {
+:is(.club-dialog, .player-privacy-dialog) > :is(.dialog-close-icon, .dialog-close-icon + *) {
   grid-area: 1 / 1;
 }
 :is(.club-dialog, .player-privacy-dialog) > .dialog-close-icon {

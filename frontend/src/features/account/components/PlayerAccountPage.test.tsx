@@ -296,6 +296,7 @@ it("closes only the current account and clears only its local drafts after confi
     fireEvent.click(await screen.findByRole("button", { name: "Usuń konto" }));
     const dialog = within(screen.getByRole("dialog"));
     expect(requests).toHaveBeenCalledOnce();
+    expect(dialog.getByLabelText("Obecne hasło")).toHaveFocus();
     fireEvent.change(dialog.getByLabelText("Obecne hasło"), { target: { value: testPassword } });
     fireEvent.click(dialog.getByRole("button", { name: "Usuń konto na zawsze" }));
     expect(await screen.findByText(/Konto zostało usunięte/)).toBeVisible();
