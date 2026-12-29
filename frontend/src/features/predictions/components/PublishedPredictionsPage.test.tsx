@@ -1379,6 +1379,97 @@ it("keeps the hidden editor in place while the session is checked on return", as
   expect(goals).toHaveValue("2");
 });
 
+it("quietly checks the session until the server answers, then returns to the editor", async () => {
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  let online = true;
+  let sessions = 0;
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    if (path === apiPath) return Response.json(editableRounds());
+    if (options?.method === "POST") online = false;
+    if (path === sessionPath) sessions++;
+    if (!online) throw new TypeError("Connection refused");
+    if (path === sessionPath)
+      return Response.json({ authenticated: true, player, csrfToken: "token" });
+    return Response.json({ serverNow, predictions: [] });
+  });
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  const show = async (visible: boolean) => {
+    hidden.mockReturnValue(!visible);
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  };
+  const view = render(<PublishedPredictionsPage seasonCode={season.code} />);
+  await wait(1);
+  // Nothing is asked while the session is known.
+  await wait(60_000);
+  expect(sessions).toBe(1);
+  for (const name of [/^Gole: Bayern/, /^Gole: Inter, mecz Bayern/])
+    fireEvent.change(screen.getByRole("textbox", { name }), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  await wait(1);
+  expect(screen.getByRole("alert")).toHaveTextContent("Brak połączenia z serwerem.");
+  expect(sessions).toBe(2);
+
+  // A check without an answer changes nothing on the page.
+  const alert = screen.getByRole("alert");
+  const refresh = screen.getByRole("button", { name: "Odśwież" });
+  refresh.focus();
+  await wait(20_000);
+  expect(sessions).toBe(3);
+  expect(screen.getByRole("alert")).toBe(alert);
+  expect(refresh).toHaveFocus();
+
+  await show(false);
+  await wait(60_000);
+  expect(sessions).toBe(3);
+  await show(true);
+  expect(sessions).toBe(4);
+  await wait(20_000);
+  expect(sessions).toBe(5);
+
+  online = true;
+  await wait(20_000);
+  expect(sessions).toBe(6);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("textbox", { name: /^Gole: Bayern/ })).toHaveValue("2");
+  expect(screen.getByText(/Tej zmiany nie ma w zapisanych typach/)).toBeVisible();
+  await wait(60_000);
+  expect(sessions).toBe(6);
+
+  online = false;
+  await show(false);
+  await show(true);
+  expect(sessions).toBe(7);
+  view.unmount();
+  await wait(60_000);
+  expect(sessions).toBe(7);
+});
+
+it("drops a quiet session check when the player retries first", async () => {
+  vi.useFakeTimers();
+  let online = false;
+  const checks: AbortSignal[] = [];
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    if (path === apiPath) return Response.json(editableRounds());
+    if (path !== sessionPath) return Response.json({ serverNow, predictions: [] });
+    checks.push(options!.signal!);
+    if (online) return Response.json({ authenticated: true, player, csrfToken: "token" });
+    if (checks.length === 1) throw new TypeError("Connection refused");
+    return new Promise<Response>(() => {});
+  });
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  await act(async () => vi.advanceTimersByTimeAsync(20_000));
+  expect(checks).toHaveLength(2);
+  expect(checks[1].aborted).toBe(false);
+
+  online = true;
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" })));
+  expect(checks[1].aborted).toBe(true);
+  expect(screen.getByRole("textbox", { name: /^Gole: Bayern/ })).toBeVisible();
+  expect(checks).toHaveLength(3);
+});
+
 it("does not mention unsaved scores when the connection drops without any edits", async () => {
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   let offline = false;
