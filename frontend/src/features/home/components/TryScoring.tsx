@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
+import { countedScore, scoreDetails } from "@/features/matches/model/match-presentation";
 import { selectScoreOnEntry } from "@/features/predictions/components/PredictionScoreInputs";
 import {
   isPredictionGoalDraft,
@@ -53,8 +54,11 @@ function chooseMatch(rounds: readonly HomeRound[]): Example {
   const result = match && resultForScoring(match);
   if (!match || !result) return sampleMatch;
   const live = isLiveMatch(match);
+  // After extra time this is not the score the player knows from the match.
+  const beyond90 = countedScore(match) !== undefined || scoreDetails(match).length > 0;
+  const detail = beyond90 ? "wynik po 90 min" : live && matchClock(match);
   return {
-    heading: live ? `Trwa, ${matchClock(match)}` : "Ostatni mecz",
+    heading: [live ? "Trwa" : "Ostatni mecz", detail].filter(Boolean).join(", "),
     live,
     homeTeam: match.homeTeam,
     awayTeam: match.awayTeam,

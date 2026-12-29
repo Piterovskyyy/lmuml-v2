@@ -6,6 +6,7 @@ import { SearchSelect } from "@/components/ui/search-select";
 import { commonCopy } from "@/lib/common-copy";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import {
+  countedScoreNote,
   formatScore,
   primaryScore,
   primaryScoreLabel,
@@ -313,6 +314,7 @@ function DuelPick({
 function DuelMatch({ row, standout }: { row: PlayerDuelRow; standout: boolean }) {
   const { match } = row;
   const { homeTeam, awayTeam } = match;
+  const counted = countedScoreNote(match);
   return (
     <li className="duel-match" data-standout={standout}>
       <div className="duel-match-result">
@@ -331,6 +333,7 @@ function DuelMatch({ row, standout }: { row: PlayerDuelRow; standout: boolean })
           <dd>{formatScore(primaryScore(match))}</dd>
         </dl>
         <p className="duel-match-state">{statusLabel(match)}</p>
+        {counted && <p className="duel-match-state">{counted}</p>}
       </div>
       <div className="duel-match-picks">
         {row.picks.map(({ player, prediction, provisionalPoints }) => (

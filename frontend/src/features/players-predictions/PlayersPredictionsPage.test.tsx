@@ -516,6 +516,34 @@ it("keeps the compared players when a signed-in player changes the round", async
   expect(screen.getByRole("combobox", { name: "Pierwszy gracz" })).toHaveValue(playerId);
 });
 
+it.each(["#typy-graczy", "#pojedynek"])(
+  "names the score that counts in extra time in %s",
+  async (hash) => {
+    const live = match(2, MatchState.Live);
+    live.status.elapsedMinutes = 105;
+    live.scores.regulationTime = { home: 1, away: 1 };
+    live.scores.total = { home: 2, away: 1 };
+    const [round] = rounds.rounds;
+    vi.stubGlobal("fetch", async (path: string) =>
+      Response.json(
+        path === roundsEndpoint
+          ? { ...rounds, rounds: [{ ...round, matches: [match(1), live] }] }
+          : predictions,
+      ),
+    );
+    window.history.replaceState(null, "", `/${hash}`);
+    const duel = hash === "#pojedynek";
+    render(
+      <PlayersPredictionsPage
+        seasonCode={seasonCode}
+        page={duel ? AppPage.PlayerDuel : AppPage.PlayerPredictions}
+      />,
+    );
+    if (!duel) fireEvent.click(await screen.findByRole("button", { name: /Żółw z trybun/ }));
+    expect(await screen.findByText("Punkty liczymy za wynik po 90 minutach: 1 : 1.")).toBeVisible();
+  },
+);
+
 it("remembers a group across rounds and remounts without putting names in storage", async () => {
   const group = [
     ...predictions.players,

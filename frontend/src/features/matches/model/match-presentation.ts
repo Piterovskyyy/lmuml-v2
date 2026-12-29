@@ -102,6 +102,25 @@ export function scoreDetails(match: FootballMatch): ScoreDetail[] {
   return details;
 }
 
+/**
+ * The score predictions count while the running total already includes extra time or penalties.
+ * The minute has to agree, because providers may send the regulation score early.
+ */
+export function countedScore({ status, scores }: FootballMatch): ScorePair | undefined {
+  const { regulationTime } = scores;
+  const minute = status.elapsedMinutes ?? 0;
+  const past90 =
+    (status.state === MatchState.Live && minute > 90) ||
+    (status.state === MatchState.Break && minute >= 90);
+  if (!past90 || regulationTime.home === null || regulationTime.away === null) return;
+  return regulationTime;
+}
+
+export function countedScoreNote(match: FootballMatch) {
+  const score = countedScore(match);
+  return score && `Punkty liczymy za wynik po 90 minutach: ${formatScore(score)}.`;
+}
+
 export function formatKickoffTime(kickoffAt: string | null, timeZone = DISPLAY_TIME_ZONE): string {
   if (!kickoffAt || !Number.isFinite(Date.parse(kickoffAt))) return "—";
   return new Intl.DateTimeFormat("pl-PL", {

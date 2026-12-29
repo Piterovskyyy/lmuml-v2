@@ -1,5 +1,5 @@
 import type { FootballMatch } from "@/features/matches/api/season-matches";
-import { formatScore } from "@/features/matches/model/match-presentation";
+import { countedScore, formatScore } from "@/features/matches/model/match-presentation";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import type {
   PlayersPredictions,
@@ -11,7 +11,8 @@ import { points, type StandingRow } from "../model/standing";
 import { GoalOutcomes } from "./GoalOutcomes";
 import { HomeFixtureRow } from "./HomeFixtureRow";
 
-function PickNote({ pick }: { pick: SharedPrediction }) {
+function PickNote({ match, pick }: { match: FootballMatch; pick: SharedPrediction }) {
+  const counted = countedScore(match);
   const earned = pick.points ?? pick.provisionalPoints;
   return (
     <>
@@ -19,6 +20,7 @@ function PickNote({ pick }: { pick: SharedPrediction }) {
       {earned !== undefined && (
         <>
           , <b>{points(earned)}</b>
+          {counted && ` za wynik po 90 min (${formatScore(counted)})`}
         </>
       )}
     </>
@@ -43,9 +45,10 @@ export function LiveMatches({
 }) {
   const picks = shared?.players.find((player) => player.isCurrentPlayer)?.predictions;
 
-  function note({ id, kickoffAt }: FootballMatch) {
+  function note(match: FootballMatch) {
+    const { id, kickoffAt } = match;
     const pick = picks?.find(({ matchId }) => matchId === id);
-    if (pick) return <PickNote pick={pick} />;
+    if (pick) return <PickNote match={match} pick={pick} />;
     // An answer from before the kickoff leaves the pick out, so it does not prove a missing one.
     const revealed = shared && kickoffAt && Date.parse(shared.serverNow) >= Date.parse(kickoffAt);
     return revealed ? predictionCopy.noPick : undefined;

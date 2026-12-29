@@ -7,6 +7,7 @@ import { MatchDetailsDialog } from "@/features/matches/components/MatchDetailsDi
 import { teamFormLegend } from "@/features/matches/components/TeamFormResults";
 import { isKnockoutMatch } from "@/features/matches/model/competition-stage";
 import {
+  countedScoreNote,
   primaryScore,
   primaryScoreLabel,
   scoreCorrectionLabel,
@@ -305,7 +306,7 @@ export function PlayerRoundPredictions({
                       live ||
                       match.status.state === MatchState.Finished ||
                       match.status.state === MatchState.Suspended,
-                    correction: scoreCorrectionLabel(match),
+                    scoreNote: scoreCorrectionLabel(match) ?? countedScoreNote(match),
                     halfTimeScore: completeScore(match.scores.halfTime),
                   }}
                   now={now}

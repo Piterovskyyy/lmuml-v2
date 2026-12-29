@@ -30,7 +30,8 @@ type PredictionCardMatch = ScoreboardMatch & {
   kickoffAt: string | null;
   context: readonly string[];
   statusLabel: string;
-  correction?: string;
+  /** Which score the points count, when the shown one does not say it. */
+  scoreNote?: string;
   halfTimeScore: PredictionScore | null;
 };
 
@@ -175,7 +176,7 @@ export function PredictionCard({
             pick={entry.saved}
           />
         )}
-        {match.correction && <p className="text-sm">{match.correction}</p>}
+        {match.scoreNote && <p className="text-sm">{match.scoreNote}</p>}
         <div className={cn("prediction-card-footer", scoreboard && "prediction-scoreboard-footer")}>
           <div
             className={cn(

@@ -6,6 +6,7 @@ import {
   homeMatch,
   homeRound,
   homeSeason,
+  inExtraTime,
   matchId,
   playerId,
   rankingEntry,
@@ -150,6 +151,28 @@ it("shows the live place next to the official one and leads to the missing picks
   expect(
     screen.getByRole("textbox", { name: "Gole: Barcelona, mecz Barcelona — Milan" }),
   ).toHaveFocus();
+});
+
+it("says which score gives the points in extra time", async () => {
+  const match = inExtraTime(liveRound.matches[0], [1, 1], [2, 1]);
+  serveHome({
+    rounds: [homeRound(4, [match]), played],
+    shared: [
+      {
+        id: playerId(1),
+        displayName: "Ala",
+        isCurrentPlayer: true,
+        predictions: [
+          { matchId: match.id, homeGoals: 2, awayGoals: 1, points: null, provisionalPoints: 4 },
+        ],
+      },
+    ],
+  });
+  renderHome();
+  const matches = await region("Teraz grają");
+  expect(await matches.findByText(/Twój typ/)).toHaveTextContent(
+    /^Twój typ 2 : 1, 4\spkt za wynik po 90 min \(1 : 1\)$/,
+  );
 });
 
 it("leads from the top of Start to saving once a pick is typed in", async () => {

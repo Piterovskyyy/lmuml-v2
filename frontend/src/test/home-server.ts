@@ -56,6 +56,20 @@ export function homeMatch(
   };
 }
 
+/** Extra time of a knockout match. Points still count the score after 90 minutes. */
+export function inExtraTime(
+  match: FootballMatch,
+  regulationTime: [number, number],
+  total: [number, number],
+): FootballMatch {
+  const pair = ([home, away]: [number, number]) => ({ home, away });
+  return {
+    ...match,
+    status: { ...match.status, state: MatchState.Live, elapsedMinutes: 105 },
+    scores: { ...match.scores, regulationTime: pair(regulationTime), total: pair(total) },
+  };
+}
+
 export function homeRound(number: number, matches: FootballMatch[]) {
   return {
     id: roundId(number),

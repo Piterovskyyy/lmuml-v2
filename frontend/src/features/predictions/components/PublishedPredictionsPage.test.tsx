@@ -2214,6 +2214,36 @@ it("shows points and pending results only for saved predictions", async () => {
   ).not.toBeInTheDocument();
 });
 
+it("names the score that counts while a match is in extra time", async () => {
+  const rounds = publishedRounds();
+  const [bayern, barcelona] = rounds.rounds[1].matches;
+  bayern.status = {
+    ...bayern.status,
+    state: MatchState.Live,
+    finishType: null,
+    elapsedMinutes: 105,
+  };
+  bayern.scores.regulationTime = { home: 1, away: 1 };
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === sessionPath) {
+      return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+    }
+    if (path !== predictionsPath) return Response.json(rounds);
+    const pick = { homeGoals: 2, awayGoals: 1, points: null, revision: originalRevision };
+    return Response.json({
+      predictions: [{ ...pick, matchId: bayern.id, provisionalPoints: 4 }],
+      serverNow: "2025-04-29T21:20:00Z",
+    });
+  });
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+
+  expect(await screen.findByText("4 pkt na żywo")).toBeVisible();
+  const card = within(screen.getByRole("article", { name: "Bayern — Inter" }));
+  expect(card.getByText("Punkty liczymy za wynik po 90 minutach: 1 : 1.")).toBeVisible();
+  const other = within(screen.getByRole("article", { name: `${barcelona.homeTeam.name} — Inter` }));
+  expect(other.queryByText(/Punkty liczymy/)).toBeNull();
+});
+
 it("retries an unavailable response and then shows the real empty state", async () => {
   vi.stubGlobal(
     "fetch",
