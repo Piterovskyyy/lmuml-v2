@@ -41,8 +41,8 @@ import {
   MatchOrder,
   orderMatchDays,
 } from "../model/match-presentation";
-import { MatchState } from "../model/match-status";
 import { roundLabel } from "../model/round-label";
+import { nextMatchesLabel, seasonEnded, stageBreak } from "../model/season-moment";
 import { readSeasonCode } from "../model/season-selection";
 import { ALL_MATCH_DAYS, useMatchDayFilter } from "../model/use-match-day-filter";
 import { MatchDaySelect } from "./MatchDaySelect";
@@ -119,11 +119,8 @@ export function MatchesPage({
   const seasonLabel = data
     ? `${data.season.startYear}/${String(data.season.startYear + 1).slice(-2)}`
     : "Sezon";
-  const isHistorical =
-    data &&
-    data.matches.length > 0 &&
-    data.matches.every((match) => match.status.state === MatchState.Finished) &&
-    data.matches.every((match) => match.kickoffAt && Date.parse(match.kickoffAt) < Date.now());
+  const ended = data !== undefined && seasonEnded(data.matches);
+  const pause = data && stageBreak(data.matches, Date.now());
   const refreshButton = (
     <Button
       variant="ghost"
@@ -155,18 +152,26 @@ export function MatchesPage({
       </header>
 
       <div className="page-container">
-        {isHistorical && (
+        {(ended || pause) && (
           <div className="archive-notice">
             <span className="archive-icon">
               <Clock3 aria-hidden="true" size={17} />
             </span>
-            <p>
-              <strong>Sezon {seasonLabel} — archiwum.</strong> Przeglądasz historyczne mecze i
-              wyniki.
-            </p>
-            <Badge variant="outline">
-              <Check aria-hidden="true" size={12} /> Zakończony sezon
-            </Badge>
+            {pause ? (
+              <p>
+                <strong>Sezon {seasonLabel} trwa.</strong> {nextMatchesLabel(pause.nextMatch)}
+              </p>
+            ) : (
+              <>
+                <p>
+                  <strong>Sezon {seasonLabel} — archiwum.</strong> Przeglądasz historyczne mecze i
+                  wyniki.
+                </p>
+                <Badge variant="outline">
+                  <Check aria-hidden="true" size={12} /> Zakończony sezon
+                </Badge>
+              </>
+            )}
           </div>
         )}
         {availableViews.length > 1 && (

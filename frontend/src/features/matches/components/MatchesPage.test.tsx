@@ -2,6 +2,7 @@ import { FinishType, MatchState } from "../model/match-status";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { domAnimation, LazyMotion } from "motion/react";
+import { seasonSchedule } from "@/test/season-schedule";
 import { MatchPlayerPosition } from "../model/match-player-position";
 import { FormResult, type FootballMatch, type SeasonMatchesResponse } from "../api/season-matches";
 import { TournamentStage } from "../model/competition-stage";
@@ -66,6 +67,7 @@ function matchWithState(index: number, state: MatchState): FootballMatch {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
 });
@@ -102,6 +104,25 @@ it("opens a shared match outside the visible page and closes onto the match list
   expect(
     screen.queryByRole("article", { name: "FC Północ 28 — Goście 28" }),
   ).not.toBeInTheDocument();
+});
+
+it.each([
+  ["2027-01-28T09:00:00Z", TournamentStage.League, /trwa\. Terminów następnych meczów jeszcze nie/],
+  ["2027-01-30T09:00:00Z", TournamentStage.KnockoutPlayOff, /trwa\. Następne mecze 16 lutego/],
+  ["2027-06-06T09:00:00Z", TournamentStage.Final, /archiwum/],
+])("calls the season over only after the final (%s)", async (now, drawnUntil, notice) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(now));
+  const data = season(seasonSchedule(now, drawnUntil));
+  vi.stubGlobal("fetch", async () => Response.json(data));
+
+  render(<MatchesPage seasonCode={data.season.code} />);
+
+  expect(await screen.findByText(/^Sezon 2026\/27/)).toBeVisible();
+  expect(screen.getByText(/^Sezon 2026\/27/).parentElement).toHaveTextContent(notice);
+  expect(screen.queryAllByText("Zakończony sezon")).toHaveLength(
+    drawnUntil === TournamentStage.Final ? 1 : 0,
+  );
 });
 
 it("loads a club profile only after opening it and keeps the table available on failure", async () => {
