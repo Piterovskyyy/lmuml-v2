@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
+import { selectScoreOnEntry } from "@/features/predictions/components/PredictionScoreInputs";
 import {
   isPredictionGoalDraft,
   PREDICTION_GOAL_DIGITS,
@@ -89,7 +90,7 @@ export function TryScoring({ rounds }: { rounds: readonly HomeRound[] }) {
         autoComplete="off"
         aria-label={`Typ na próbę, gole: ${name}`}
         value={draft[side]}
-        onFocus={({ target }) => target.select()}
+        ref={selectScoreOnEntry}
         onChange={({ target }) => {
           if (isPredictionGoalDraft(target.value)) setDraft({ ...draft, [side]: target.value });
         }}
