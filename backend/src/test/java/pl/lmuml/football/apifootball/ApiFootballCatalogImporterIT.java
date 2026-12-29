@@ -1397,6 +1397,26 @@ class ApiFootballCatalogImporterIT {
     }
 
     @Test
+    void completesTheTimelineOfAResultSavedWithoutMatchDetails() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        importerSql.update("""
+                INSERT INTO lmuml.match_event_snapshots (match_id, captured_at, home_team_id, away_team_id)
+                SELECT id, ?, home_team_id, away_team_id FROM lmuml.matches
+                """, LATE.minusSeconds(30).atOffset(ZoneOffset.UTC));
+        for (int minutesAfterKickoff : List.of(118, 181)) {
+            owner.update("UPDATE lmuml.matches SET kickoff_at = ?, provider_observed_at = ?",
+                    LATE.minusSeconds(minutesAfterKickoff * 60L).atOffset(ZoneOffset.UTC), LATE.atOffset(ZoneOffset.UTC));
+
+            assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(299))).isEmpty();
+            assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(300))).containsExactly(7001L);
+        }
+
+        importerSql.update("UPDATE lmuml.match_event_snapshots SET captured_at = ?", LATE.atOffset(ZoneOffset.UTC));
+        assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(3000))).isEmpty();
+    }
+
+    @Test
     void putsMatchesInPlayAheadOfOtherFixturesWhenMoreThanOneBatchIsDue() {
         run(2024, 7001, EARLY, "Catalog");
         var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);

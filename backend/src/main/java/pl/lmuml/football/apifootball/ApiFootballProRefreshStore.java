@@ -75,7 +75,12 @@ final class ApiFootballProRefreshStore {
                     OR (provider_status IN ('FT', 'AET', 'PEN')
                         AND (provider_observed_at IS NULL
                              OR (provider_observed_at <= :now - interval '30 minutes'
-                                 AND provider_observed_at < kickoff_at + interval '3 hours')))
+                                 AND provider_observed_at < kickoff_at + interval '3 hours')
+                             -- A full schedule import saved the result without its timeline.
+                             OR (provider_observed_at <= :now - interval '5 minutes'
+                                 AND EXISTS (SELECT 1 FROM lmuml.match_event_snapshots events
+                                     WHERE events.match_id = matches.id
+                                       AND events.captured_at < matches.provider_observed_at))))
                   )
                 ORDER BY (kickoff_at <= :now) IS TRUE DESC, provider_observed_at ASC NULLS FIRST, kickoff_at, api_football_id
                 LIMIT 20
