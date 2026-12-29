@@ -36,7 +36,8 @@ import "@/features/predictions/predictions.css";
 import "./quick-picks.css";
 
 export type QuickPicksHandle = { showMissing: () => void };
-export type MissingPicks = { count: number; kickoff: string };
+/** What the server does not have yet. Unsaved picks are already typed in on this device. */
+export type MissingPicks = { count: number; kickoff: string; unsaved: boolean };
 
 type Props = {
   ref?: Ref<QuickPicksHandle>;
@@ -72,6 +73,7 @@ export function QuickPicks({
 }: Props) {
   const titleId = useId();
   const card = useRef<HTMLElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const [chosenKickoff, setChosenKickoff] = useState<string>();
   const predictions = useRoundPredictions(
     playerId,
@@ -93,18 +95,28 @@ export function QuickPicks({
   const selected =
     groups.find(({ kickoff }) => kickoff === chosenKickoff) ?? firstMissing ?? groups.at(0);
 
-  const missingCount = pending || editor.loadError ? 0 : missingMatches.length;
-  const missingKickoff = firstMissing?.kickoff;
+  const unsaved = changed.length > 0;
+  // After a failed refresh a pick that looks missing may be saved. A typed one still is not.
+  const missingUnknown = pending || (editor.loadError && !unsaved);
+  const missingCount = missingUnknown ? 0 : (unsaved ? changed : missingMatches).length;
+  const missingKickoff = unsaved
+    ? groups.find(({ matches }) => matches.some((match) => changed.includes(match)))?.kickoff
+    : firstMissing?.kickoff;
   useEffect(() => {
     onMissingChange(
       missingCount > 0 && missingKickoff
-        ? { count: missingCount, kickoff: missingKickoff }
+        ? { count: missingCount, kickoff: missingKickoff, unsaved }
         : undefined,
     );
-  }, [missingCount, missingKickoff, onMissingChange]);
+  }, [missingCount, missingKickoff, unsaved, onMissingChange]);
 
   useImperativeHandle(ref, () => ({
     showMissing() {
+      if (ready.length > 0) {
+        saveButton.current?.scrollIntoView({ block: "center", behavior: "instant" });
+        saveButton.current?.focus({ preventScroll: true });
+        return;
+      }
       // Phones open the keyboard only when the field gains focus within the tap itself.
       flushSync(() => setChosenKickoff(missingKickoff));
       card.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
@@ -127,8 +139,9 @@ export function QuickPicks({
   }
 
   if (!selected && tooLate.length === 0) return null;
-  const heading =
-    missingMatches.length > 0
+  const heading = unsaved
+    ? predictionCopy.unsavedCount(changed.length)
+    : missingMatches.length > 0
       ? `Brakuje ${polishCount(missingMatches.length, "typu", "typów", "typów")}`
       : tooLate.length > 0
         ? "Nie wszystkie typy są zapisane"
@@ -263,7 +276,7 @@ export function QuickPicks({
                 <p role="alert">Szkic tylko w tej karcie. Zapisz typy przed jej zamknięciem.</p>
               )}
             </div>
-            <Button type="submit" disabled={editor.saving || ready.length === 0}>
+            <Button ref={saveButton} type="submit" disabled={editor.saving || ready.length === 0}>
               <Check aria-hidden="true" /> {predictionCopy.save}
               {ready.length > 0 && ` (${ready.length})`}
             </Button>

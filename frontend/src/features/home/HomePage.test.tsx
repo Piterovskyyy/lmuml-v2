@@ -141,6 +141,53 @@ it("shows the live place next to the official one and leads to the missing picks
   ).toHaveFocus();
 });
 
+it("leads from the top of Start to saving once a pick is typed in", async () => {
+  const round = homeRound(4, [
+    ...liveRound.matches,
+    homeMatch(4, "Celtic", "2026-10-22T19:00:00Z"),
+  ]);
+  serveHome({ rounds: [round, played], saved: { [matchId(3)]: [1, 1] } });
+  renderHome();
+  const field = (team: string) =>
+    screen.getByRole("textbox", { name: `Gole: ${team}, mecz ${team} — Milan` });
+  const shortcut = async (action: string) =>
+    (await screen.findByRole("button", { name: action })).parentElement;
+
+  expect(await shortcut("Wpisz typy")).toHaveTextContent(
+    /Brakuje 1 typuTypuj do 22 października, 21:00/,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /21:00.*1 z 1/ }));
+  fireEvent.change(field("Barcelona"), { target: { value: "" } });
+  expect(await shortcut("Przejdź do zapisu")).toHaveTextContent(
+    /Niezapisane typy: 1Typuj do 21:00/,
+  );
+  // An incomplete score cannot be saved yet, so the empty field comes first.
+  fireEvent.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
+  expect(field("Barcelona")).toHaveFocus();
+
+  fireEvent.change(field("Barcelona"), { target: { value: "4" } });
+  fireEvent.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
+  const save = screen.getByRole("button", { name: "Zapisz typy (1)" });
+  expect(save).toHaveFocus();
+  fireEvent.click(save);
+  expect(await shortcut("Wpisz typy")).toHaveTextContent(/Brakuje 1 typu/);
+});
+
+it("keeps pointing to an unsaved pick after a failed refresh, but not to a missing one", async () => {
+  const server = serveHome({ rounds: [liveRound, played] });
+  renderHome();
+  expect(await screen.findByRole("button", { name: "Wpisz typy" })).toBeVisible();
+  server.state.failing = ["picks"];
+  await receiveResults(1);
+  expect(await screen.findByText("Nie udało się odświeżyć Twoich typów.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Wpisz typy" })).toBeNull();
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Gole: Barcelona, mecz Barcelona — Milan" }),
+    { target: { value: "2" } },
+  );
+  expect(screen.getByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
+});
+
 it("says which goal helps the most and what the other one costs", async () => {
   const live = [
     ...standings.slice(0, 3),

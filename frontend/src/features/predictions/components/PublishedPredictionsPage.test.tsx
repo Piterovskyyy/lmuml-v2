@@ -428,7 +428,7 @@ it("keeps a postponed draft separate from the saved pick until the new kickoff i
   expect(screen.getByRole("textbox", { name: /Gole: Bayern/ })).toHaveValue("4");
   expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toBeEnabled();
   expect(screen.getByText("Gotowe do zapisania: 1.")).toBeInTheDocument();
-  expect(screen.getByText("Niezapisane zmiany: 1").closest("p")).toHaveAttribute(
+  expect(screen.getByText("Niezapisane typy: 1").closest("p")).toHaveAttribute(
     "data-repeats-status",
     "true",
   );

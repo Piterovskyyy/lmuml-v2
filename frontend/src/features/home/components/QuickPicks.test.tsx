@@ -108,6 +108,36 @@ it("explains the state of each pick", async () => {
   expect(goals("Bayern", "Bayern")).toHaveAccessibleDescription("Niezapisany");
 });
 
+it("names unsaved picks before it calls any missing or all of them saved", async () => {
+  serveHome({ rounds: [closest], saved: { [matchId(1)]: [2, 1], [matchId(3)]: [0, 0] } });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 1 typu" });
+  type(goals("Arsenal", "Arsenal"), "5");
+  expect(screen.getByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
+  pick("Bayern", ["1", "0"]);
+  expect(screen.getByRole("heading", { name: "Niezapisane typy: 2" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (2)" }));
+  expect(await screen.findByRole("heading", { name: "Masz wszystkie typy" })).toBeVisible();
+  type(goals("Bayern", "Bayern"), "3");
+  expect(screen.queryByRole("heading", { name: "Masz wszystkie typy" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
+});
+
+it("counts unsaved picks with the same words in My Picks", async () => {
+  serveHome({ rounds: [closest] });
+  const home = renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  pick("Bayern", ["2", "2"]);
+  expect(screen.getByText("Niezapisane typy: 1")).toBeVisible();
+  expect(screen.getByText("Gotowe do zapisania: 1.")).toBeVisible();
+  home.unmount();
+
+  render(<PublishedPredictionsPage seasonCode={homeSeason} />);
+  expect(await screen.findByText("Niezapisane typy: 1")).toBeInTheDocument();
+  expect(screen.getByText("Gotowe do zapisania: 1.")).toBeVisible();
+});
+
 it("keeps the round being typed in and its draft when some of its matches kick off", async () => {
   vi.useRealTimers();
   vi.useFakeTimers();
@@ -237,6 +267,11 @@ it("shows the whole message to a player who loses the server while saving", asyn
   expect(alert).toHaveTextContent("Brak połączenia z serwerem.");
   expect(screen.getByRole("button", { name: "Spróbuj ponownie" })).toHaveFocus();
   expect(scroll.mock.contexts).toEqual([alert.parentElement]);
+
+  server.state.failing = [];
+  fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+  expect(await screen.findByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
+  expect(goals("Bayern", "Bayern")).toHaveValue("2");
 });
 
 it("does not take focus from another part of the page when the connection drops", async () => {

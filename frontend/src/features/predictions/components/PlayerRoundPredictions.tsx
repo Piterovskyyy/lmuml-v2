@@ -215,7 +215,7 @@ export function PlayerRoundPredictions({
               {changed.length > 0 && (
                 <p data-repeats-status={editing && ready.length === changed.length}>
                   <span className={incomplete > 0 ? "prediction-unsaved-partial" : undefined}>
-                    Niezapisane zmiany: {changed.length}
+                    {predictionCopy.unsavedCount(changed.length)}
                   </span>
                   {incomplete > 0 && (
                     <span className="prediction-incomplete-hint">Uzupełnij oba pola</span>
