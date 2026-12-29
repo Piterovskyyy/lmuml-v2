@@ -7,3 +7,6 @@ spring:
   datasource:
     hikari:
       maximum-pool-size: 2
+      # Imports wait for one another. One that stalls inside a transaction must not keep its locks.
+      data-source-properties:
+        options: -c lock_timeout=0 -c idle_in_transaction_session_timeout=30s
