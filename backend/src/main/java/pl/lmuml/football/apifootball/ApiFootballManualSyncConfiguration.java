@@ -1,6 +1,7 @@
 package pl.lmuml.football.apifootball;
 
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
 import org.slf4j.Logger;
@@ -73,7 +74,11 @@ class ApiFootballManualSyncConfiguration {
                 var leagues = snapshot(job, Endpoint.LEAGUES, metadata);
                 var fixtures = client.fetchFixtures(job.leagueId(), job.season());
                 var prepared = catalog.prepare(leagues, snapshot(job, Endpoint.FIXTURES, fixtures));
-                queue.completeImport(job, () -> catalog.importPrepared(prepared));
+                var skipped = new AtomicInteger();
+                if (queue.completeImport(job, () -> skipped.set(catalog.importPrepared(prepared).skipped()))
+                        && skipped.get() > 0) {
+                    client.recordImportError(ApiFootballCatalogImporter.SKIPPED_FIXTURES);
+                }
             }
         }
 

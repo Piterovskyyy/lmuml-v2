@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import pl.lmuml.football.CatalogLogo;
 import pl.lmuml.football.apifootball.dto.ApiFootballFixture;
 import pl.lmuml.football.apifootball.dto.ApiFootballLeague;
@@ -21,6 +23,7 @@ import static pl.lmuml.football.apifootball.ApiFootballImportBatch.*;
 
 final class ApiFootballImportMapper {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ApiFootballImportMapper.class);
     private final JsonMapper json;
 
     ApiFootballImportMapper(JsonMapper json) {
@@ -34,10 +37,8 @@ final class ApiFootballImportMapper {
                 && leagues.leagueId() == fixtures.leagueId() && leagues.season() == fixtures.season(),
                 "Import requires matching league metadata and fixture scopes.");
         List<ApiFootballLeague> leagueItems;
-        List<ApiFootballFixture> fixtureItems;
         try {
             leagueItems = json.convertValue(leagues.payload().get("response"), new TypeReference<>() {});
-            fixtureItems = json.convertValue(fixtures.payload().get("response"), new TypeReference<>() {});
         } catch (JacksonException | IllegalArgumentException invalid) {
             throw new IllegalArgumentException("API-Football sample fields do not match the expected types.");
         }
@@ -63,16 +64,32 @@ final class ApiFootballImportMapper {
         var seasonData = new Season(season.year(), season.start(), season.end(), season.current(), coverage);
         Map<Long, Team> teams = new TreeMap<>();
         var matches = new ArrayList<Match>();
+        var skipped = new ArrayList<Long>();
         var ids = new HashSet<Long>();
-        for (ApiFootballFixture value : fixtureItems) {
-            var match = match(value);
-            require(ids.add(match.providerId()), "Duplicate provider fixture ID in one response.");
-            team(value.teams().home(), teams);
-            team(value.teams().away(), teams);
-            matches.add(match);
+        var response = fixtures.payload().get("response");
+        // One invalid fixture must not hold back the other kickoffs. A repeated ID means the response cannot be
+        // trusted at all.
+        for (JsonNode raw : response) {
+            long id = Math.max(UNREADABLE_ID, raw.path("fixture").path("id").asLong(UNREADABLE_ID));
+            require(id == UNREADABLE_ID || ids.add(id), "Duplicate provider fixture ID in one response.");
+            try {
+                var value = json.convertValue(raw, ApiFootballFixture.class);
+                var match = match(value);
+                var home = team(value.teams().home());
+                var away = team(value.teams().away());
+                keepFirst(home, teams);
+                keepFirst(away, teams);
+                matches.add(match);
+            } catch (JacksonException | IllegalArgumentException invalid) {
+                skipped.add(id);
+            }
         }
+        require(skipped.isEmpty() || !matches.isEmpty(), "The response has no usable fixtures.");
+        require(skipped.size() <= Math.max(1, response.size() / 10), "Over a tenth of the fixtures are invalid.");
+        if (!skipped.isEmpty()) LOG.warn("Skipped API-Football catalog fixtures {}", skipped);
         matches.sort(java.util.Comparator.comparingLong(Match::providerId));
-        return new ApiFootballImportBatch(competition, seasonData, new ArrayList<>(teams.values()), matches, leagues, fixtures);
+        return new ApiFootballImportBatch(competition, seasonData, new ArrayList<>(teams.values()), matches, skipped,
+                leagues, fixtures);
     }
 
     static Match match(ApiFootballFixture value) {
@@ -103,12 +120,16 @@ final class ApiFootballImportMapper {
                 goals(scores == null ? null : scores.penalty()));
     }
 
-    private static Team team(ApiFootballFixture.Team value, Map<Long, Team> teams) {
-        require(value != null, "Both fixture participants are required.");
-        var team = new Team(positive(value.id()), name(value.name()), CatalogLogo.normalize(value.logo()));
-        Team previous = teams.putIfAbsent(team.providerId(), team);
-        require(previous == null || previous.equals(team), "Conflicting metadata for one team in the same response.");
-        return team;
+    private static Team team(ApiFootballFixture.Team value) {
+        return new Team(positive(value.id()), name(value.name()), CatalogLogo.normalize(value.logo()));
+    }
+
+    // Two names or logos for one team are not a reason to lose a kickoff.
+    private static void keepFirst(Team team, Map<Long, Team> teams) {
+        var previous = teams.putIfAbsent(team.providerId(), team);
+        if (previous != null && !previous.equals(team)) {
+            LOG.warn("API-Football team {} has conflicting names or logos in one response", team.providerId());
+        }
     }
 
     private static Goals goals(ApiFootballFixture.ScorePair value) {

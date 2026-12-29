@@ -27,6 +27,7 @@ const operations = new Map([
   ["fixture_details", "Szczegóły meczu"],
   ["fixtures", "Terminarz"],
   ["results", "Wyniki"],
+  ["skipped_fixtures", "Pominięte mecze w terminarzu"],
   ["standings", "Tabela"],
   ["sync", "Synchronizacja"],
 ]);
@@ -208,7 +209,10 @@ function Requests({ data }: { data: FootballMonitor }) {
                 </b>
                 <span className={row.outcome === "OK" ? "admin-success" : "admin-error"}>
                   {row.retry ? "Ponowienie · " : ""}
-                  {outcomes[row.outcome]} {row.httpStatus}
+                  {row.endpoint === "skipped_fixtures"
+                    ? "Pozostałe zapisano"
+                    : outcomes[row.outcome]}{" "}
+                  {row.httpStatus}
                 </span>
               </li>
             ))}

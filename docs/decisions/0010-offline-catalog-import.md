@@ -6,7 +6,7 @@ Status: przyjęta 2 listopada 2026 r. Użytkownik zaakceptował import zapisanyc
 
 `ApiFootballSampleReader` czyta z jawnie wskazanego katalogu `leagues.json`, `fixtures.json` i dwa pliki `*.metadata.json`. Wymaga ograniczonych rozmiarów zwykłych plików, kompletnego JSON-a, zgodności metadanych i zakresu oraz oryginalnego `capturedAt`. Nie odczytuje klucza i nie pobiera danych przez HTTP.
 
-`ApiFootballImportMapper` zamienia kontrakty dostawcy na osobny `ApiFootballImportBatch`. Przed otwarciem transakcji sprawdza wymagane identyfikatory/nazwy/statusy, daty, nieujemne wyniki/minuty, różne drużyny, duplikaty meczów i sprzeczne metadane tej samej drużyny. Zachowuje nullable wartości, niezależne pary bramek i oryginalne wskazanie zwycięzcy. Coverage pochodzi z pełnego źródłowego JSON-a, więc nieznane flagi nie giną przy konwersji DTO.
+`ApiFootballImportMapper` zamienia kontrakty dostawcy na osobny `ApiFootballImportBatch`. Przed otwarciem transakcji sprawdza wymagane identyfikatory/nazwy/statusy, daty, nieujemne wyniki/minuty, różne drużyny i duplikaty meczów. Pojedynczy błędny mecz pomija ([zasady z 29 grudnia](#pominięty-mecz)). Zachowuje nullable wartości, niezależne pary bramek i oryginalne wskazanie zwycięzcy. Coverage pochodzi z pełnego źródłowego JSON-a, więc nieznane flagi nie giną przy konwersji DTO.
 
 `ApiFootballCatalogImporter` otwiera jedną transakcję: snapshot rozgrywek → snapshot meczów → zapis katalogu. Błąd lub konflikt wycofuje cały zakres. `ApiFootballCatalogWriter` wykonuje SQL przez JdbcClient, bez kontrolera, JPA lub dodatkowej warstwy interfejsów.
 
@@ -29,6 +29,19 @@ Profil `api-football-import` uruchamia zadanie jednorazowo bez serwera HTTP, Fly
 [V5](../../backend/src/main/resources/db/migration/V5__grant_catalog_import_access.sql) dodaje źródłowe czasy wspólnych obiektów oraz SELECT/INSERT/UPDATE katalogu i snapshotów dla roli importera. Ta rola nie ma DELETE/TRUNCATE, DDL ani odczytu historii Flyway. Provisioning tworzy rolę, CONNECT i USAGE; właściciel migracji nadaje prawa do tabel. Rola runtime pozostaje tylko do odczytu katalogu, bez snapshotów i sekretów importera.
 
 Lokalnie: przygotowanie środowiska i ról → budowa/testy → migracje → jawna komenda importu. W przyszłym pobieraniu te same mapper, writer i transakcja mogą obsłużyć odpowiedzi klienta HTTP; pierwszy etap korzysta z zachowanych próbek bez kolejnego zużycia API.
+
+## Uzupełnienie z 29 grudnia 2026 r.
+
+Przyjęte przed startem aplikacji. Dotyczy każdego importu pełnego terminarza: codziennego, ręcznego „Pobierz wyniki” i z zapisanych plików.
+
+### Pominięty mecz
+
+Wcześniej jeden mecz z błędnym polem odrzucał cały terminarz, więc zmiana godziny innego spotkania nie trafiała do aplikacji.
+
+- Mecz z brakującym lub nieprawidłowym polem jest pomijany, a pozostałe się zapisują. Jeśli był już w katalogu, zostaje z ostatnimi dobrymi danymi. Wraca sam przy pierwszym imporcie, w którym dostawca poda go poprawnie.
+- Całą odpowiedź odrzucamy, gdy błędna jest ponad jedna dziesiąta meczów (jeden wolno pominąć zawsze) albo nie ma żadnego poprawnego. Powtórzony numer meczu oraz obca liga lub sezon też odrzucają całość, bo podważają zakres odpowiedzi.
+- Gdy odpowiedź podaje dwie nazwy lub dwa herby jednej drużyny, zostaje pierwszy wariant.
+- Numery pominiętych meczów są w dzienniku serwera. W „Centrum API-Football” pojawia się zdarzenie „Pominięte mecze w terminarzu” z dopiskiem „Pozostałe zapisano”.
 
 ## Weryfikacja i ograniczenia
 

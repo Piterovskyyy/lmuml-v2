@@ -255,9 +255,10 @@ final class ApiFootballProRefreshWorker {
         var league = request(RequestKind.LEAGUES, () -> client.fetchLeagues(season.leagueId(), season.year()));
         if (league.isEmpty()) return;
         var metadata = snapshot(Endpoint.LEAGUES, season, capturedAt, league.orElseThrow());
-        request(RequestKind.FIXTURES, () -> client.fetchFixtures(season.leagueId(), season.year()))
-                .ifPresent(fixtures -> catalog.importSnapshots(metadata,
-                        snapshot(Endpoint.FIXTURES, season, capturedAt, fixtures)));
+        request(RequestKind.FIXTURES, () -> client.fetchFixtures(season.leagueId(), season.year())).ifPresent(fixtures -> {
+            var result = catalog.importSnapshots(metadata, snapshot(Endpoint.FIXTURES, season, capturedAt, fixtures));
+            if (result.skipped() > 0) client.recordImportError(ApiFootballCatalogImporter.SKIPPED_FIXTURES);
+        });
     }
 
     private void refreshStandings(Season season) {
