@@ -70,7 +70,7 @@ final class ApiFootballFixtureEventsImporter {
 
     private UUID lockMatch(long fixtureId) {
         // Serialize imports and keep the catalog participants stable until commit.
-        return jdbc.sql("SELECT id FROM lmuml.matches WHERE api_football_id = :fixtureId FOR UPDATE")
+        return jdbc.sql("SELECT id FROM lmuml.matches WHERE api_football_id = :fixtureId FOR NO KEY UPDATE")
                 .param("fixtureId", fixtureId)
                 .query(UUID.class)
                 .optional()

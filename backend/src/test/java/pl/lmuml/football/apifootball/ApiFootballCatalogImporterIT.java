@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
@@ -19,6 +20,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -1726,6 +1728,42 @@ class ApiFootballCatalogImporterIT {
         assertThat(lineupPlayers()).containsExactly("Replacement keeper", "Starter", "Substitute", "Visiting keeper");
         assertThat(statisticShotsBySide()).containsExactly(3, 15);
         assertThat(statisticPlayers()).containsExactly("Replacement keeper", "Second home player", "New away keeper");
+    }
+
+    @Test
+    void importsFixtureDetailsWhileAPredictionForTheSameMatchIsBeingSaved() {
+        run(2024, 7001, EARLY, "Original");
+        var source = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "lmuml_importer_test", "test-only-importer-password");
+        var impatient = new Properties();
+        impatient.setProperty("options", "-c lock_timeout=1s");
+        source.setConnectionProperties(impatient);
+        var concurrent = new ApiFootballFixtureDetailsImporter(source, new JdbcTransactionManager(source));
+        var goal = new Event(12, null, 201L, GOAL, "Scorer", null, 11L, null);
+        var sample = details(EARLY, goal, "Home keeper", 9, "Away keeper");
+        var otherSession = new TransactionTemplate(new JdbcTransactionManager(owner.getDataSource()));
+
+        otherSession.executeWithoutResult(uncommitted -> {
+            uncommitted.setRollbackOnly();
+            var player = UUID.randomUUID();
+            owner.update("""
+                    INSERT INTO lmuml.players (id, email, display_name, password_hash)
+                    VALUES (?, 'saving@example.test', 'Saving player', repeat('0', 96))
+                    """, player);
+            // The history row references the match, as in every saved prediction.
+            owner.update("""
+                    INSERT INTO lmuml.prediction_changes (player_id, match_id, home_team_id, away_team_id,
+                        home_goals, away_goals, revision, action, recorded_at)
+                    SELECT ?, id, home_team_id, away_team_id, 2, 1, gen_random_uuid(), 'SAVED', now() FROM lmuml.matches
+                    """, player);
+            assertThat(concurrent.importSample(sample).imported())
+                    .containsExactly("events", "lineups", "statistics", "players");
+        });
+        otherSession.executeWithoutResult(uncommitted -> {
+            uncommitted.setRollbackOnly();
+            owner.update("UPDATE lmuml.matches SET away_team_id = away_team_id");
+            assertThatThrownBy(() -> concurrent.importSample(sample))
+                    .isInstanceOf(DataAccessException.class).hasMessageContaining("lock timeout");
+        });
     }
 
     @Test
