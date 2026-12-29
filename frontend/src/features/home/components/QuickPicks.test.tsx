@@ -433,6 +433,35 @@ it("shows the whole message to a player who loses the server while saving", asyn
   expect(goals("Bayern", "Bayern")).toHaveValue("2");
 });
 
+it.each([
+  { place: "near the top", scrolled: 200, scrolls: 1 },
+  { place: "far below", scrolled: 2_000, scrolls: 0 },
+])("shows the top of Start to a player $place when the server returns", async (example) => {
+  const scrollTo = vi.fn();
+  vi.stubGlobal("scrollTo", scrollTo);
+  vi.stubGlobal("scrollY", example.scrolled);
+  const server = serveHome({ rounds: [closest] });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  pick("Bayern", ["2", "2"]);
+  server.state.failing = ["save", "session"];
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  await screen.findByRole("alert");
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  server.state.failing = [];
+  act(() => void window.dispatchEvent(new Event("online")));
+  expect(await screen.findByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
+  expect(scrollTo).toHaveBeenCalledTimes(example.scrolls);
+
+  // Another check of the session changes nothing above the fields, so the page stays still.
+  type(goals("Bayern", "Bayern"), "3");
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+  expect(scrollTo).toHaveBeenCalledTimes(example.scrolls);
+});
+
 it("does not call a pick unsaved or missing while Start checks a save that lost its answer", async () => {
   vi.useRealTimers();
   vi.useFakeTimers();

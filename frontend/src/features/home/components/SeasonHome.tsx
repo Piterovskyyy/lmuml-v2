@@ -5,6 +5,7 @@ import {
 } from "@/features/predictions/components/PredictionInterruption";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { useHomeData } from "../model/use-home-data";
+import { useTopAfterInterruption } from "../model/use-top-after-interruption";
 import { GuestHome } from "./GuestHome";
 import { HomeNotice } from "./HomeNotice";
 import { PlayerHome } from "./PlayerHome";
@@ -14,6 +15,7 @@ export function SeasonHome({ seasonCode }: { seasonCode: string }) {
   const { state, player, refresh: refreshSession } = usePredictionSession(true);
   const sessionFailed = state.status === "error";
   const checking = state.status === "checking";
+  useTopAfterInterruption(player?.player.id, state.status);
   const data = useHomeData(seasonCode, {
     checking,
     playerId: sessionFailed ? undefined : player?.player.id,
