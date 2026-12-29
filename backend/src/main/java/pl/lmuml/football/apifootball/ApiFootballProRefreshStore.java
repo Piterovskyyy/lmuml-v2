@@ -51,21 +51,33 @@ final class ApiFootballProRefreshStore {
                         row.getBoolean(6), row.getBoolean(7), row.getBoolean(8), row.getBoolean(9))).optional();
     }
 
+    // The provider can correct a postponed, abandoned or unknown status, or a missing kickoff, the same evening.
+    // An earlier kickoff announced during the day must reach the prediction deadline before the next daily catalog.
+    // Fixtures outside the last hour join one request per quarter of an hour, so that they cannot use up the daily limit.
     List<Long> fixturesToRefresh(UUID season, Instant now) {
         return jdbc.sql("""
                 SELECT api_football_id FROM lmuml.matches
                 WHERE season_id = :season AND api_football_id IS NOT NULL
-                  AND kickoff_at BETWEEN :now - interval '4 hours' AND :now + interval '60 minutes'
+                  AND (kickoff_at BETWEEN :now - interval '4 hours' AND :now + interval '24 hours'
+                    OR (kickoff_at IS NULL AND id IN (
+                        SELECT match_id FROM lmuml.betting_round_matches
+                        JOIN lmuml.betting_round_groups USING (season_id, group_key)
+                        JOIN lmuml.betting_rounds round ON round.id = betting_round_id
+                        WHERE round.published_at IS NOT NULL)))
                   AND (
                     (provider_status IN ('NS', '1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE', 'INT', 'SUSP')
-                        AND (kickoff_at <= :now OR provider_observed_at IS NULL
-                             OR provider_observed_at <= :now - interval '5 minutes'))
+                        AND kickoff_at <= :now)
+                    OR (provider_status NOT IN ('FT', 'AET', 'PEN', 'CANC', 'AWD', 'WO')
+                        AND (provider_observed_at IS NULL OR provider_observed_at <= :now - interval '5 minutes')
+                        AND (kickoff_at <= :now + interval '60 minutes' OR NOT EXISTS (
+                            SELECT 1 FROM lmuml.api_football_pro_usage WHERE kind = 'FIXTURE_DETAILS'
+                              AND last_reserved_at >= date_bin('15 minutes', :now, TIMESTAMPTZ '2000-01-01 00:00Z'))))
                     OR (provider_status IN ('FT', 'AET', 'PEN')
                         AND (provider_observed_at IS NULL
                              OR (provider_observed_at <= :now - interval '30 minutes'
                                  AND provider_observed_at < kickoff_at + interval '3 hours')))
                   )
-                ORDER BY provider_observed_at ASC NULLS FIRST, kickoff_at, api_football_id
+                ORDER BY (kickoff_at <= :now) IS TRUE DESC, provider_observed_at ASC NULLS FIRST, kickoff_at, api_football_id
                 LIMIT 20
                 """).param("season", season).param("now", now.atOffset(ZoneOffset.UTC))
                 .query(Long.class).list();

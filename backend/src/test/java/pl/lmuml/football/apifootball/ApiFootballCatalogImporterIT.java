@@ -1300,6 +1300,7 @@ class ApiFootballCatalogImporterIT {
 
     @Test
     void checksForLineupsEveryFiveMinutesInTheHourBeforeKickoffAndResultsTwiceAMinute() {
+        var details = ApiFootballProRefreshStore.RequestKind.FIXTURE_DETAILS;
         run(2024, 7001, EARLY, "Catalog");
         var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
         var kickoff = LATE.plusSeconds(3600);
@@ -1311,13 +1312,120 @@ class ApiFootballCatalogImporterIT {
         assertThat(proStore.fixturesToRefresh(seasonId, kickoff)).containsExactly(7001L);
         owner.update("UPDATE lmuml.matches SET provider_observed_at = ?",
                 LATE.minusSeconds(3600).atOffset(ZoneOffset.UTC));
+        // Before the last hour, a fixture has to wait for the next quarter of an hour.
+        assertThat(proStore.reserve(details, LATE.minusSeconds(60))).isTrue();
         assertThat(proStore.fixturesToRefresh(seasonId, LATE.minusSeconds(1))).isEmpty();
         assertThat(proStore.fixturesToRefresh(seasonId, LATE)).containsExactly(7001L);
 
-        var details = ApiFootballProRefreshStore.RequestKind.FIXTURE_DETAILS;
         assertThat(proStore.reserve(details, kickoff)).isTrue();
         assertThat(proStore.reserve(details, kickoff.plusSeconds(29))).isFalse();
         assertThat(proStore.reserve(details, kickoff.plusSeconds(30))).isTrue();
+    }
+
+    @Test
+    void looksForKickoffChangesOncePerQuarterOfAnHourDuringTheDayBeforeAMatch() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var noon = Instant.parse("2026-11-02T12:00:00Z");
+        owner.update("UPDATE lmuml.matches SET kickoff_at = ?, provider_status = 'NS'",
+                noon.plusSeconds(24 * 3600).atOffset(ZoneOffset.UTC));
+
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.minusSeconds(1))).isEmpty();
+        assertThat(proStore.fixturesToRefresh(seasonId, noon)).containsExactly(7001L);
+        // The provider may keep sending an unusable fixture, so the pace cannot depend on a saved observation.
+        assertThat(proStore.reserve(ApiFootballProRefreshStore.RequestKind.FIXTURE_DETAILS, noon)).isTrue();
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.plusSeconds(899))).isEmpty();
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.plusSeconds(900))).containsExactly(7001L);
+    }
+
+    @Test
+    void putsMatchesInPlayAheadOfUpcomingOnesWhenMoreThanOneBatchIsDue() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var inPlay = java.util.stream.LongStream.rangeClosed(7101, 7118).boxed().toList();
+        inPlay.forEach(id -> addAutomaticDetailMatch(id, "2H", LATE.minusSeconds(4000)));
+        for (long id = 7201; id <= 7218; id++) addAutomaticDetailMatch(id, "NS", LATE.plusSeconds(20 * 3600));
+        // Upcoming fixtures have waited longest and would otherwise fill the batch.
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = ?", LATE.minusSeconds(3600).atOffset(ZoneOffset.UTC));
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = ? WHERE provider_status = '2H'",
+                LATE.minusSeconds(30).atOffset(ZoneOffset.UTC));
+
+        assertThat(proStore.fixturesToRefresh(seasonId, LATE)).hasSize(20).containsAll(inPlay);
+    }
+
+    @Test
+    void keepsCheckingFixturesWithAnUnsettledOrUnknownStatusEveryFiveMinutes() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var kickoff = LATE.plusSeconds(1800);
+        for (var status : List.of("PST", "TBD", "ABD", "NEW")) {
+            owner.update("UPDATE lmuml.matches SET kickoff_at = ?, provider_status = ?, provider_observed_at = ?",
+                    kickoff.atOffset(ZoneOffset.UTC), status, LATE.atOffset(ZoneOffset.UTC));
+            assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(299))).as(status).isEmpty();
+            assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(300))).as(status).containsExactly(7001L);
+            // A real postponement must not use the pace of a match in play.
+            owner.update("UPDATE lmuml.matches SET provider_observed_at = ?", kickoff.atOffset(ZoneOffset.UTC));
+            assertThat(proStore.fixturesToRefresh(seasonId, kickoff.plusSeconds(299))).as(status).isEmpty();
+            assertThat(proStore.fixturesToRefresh(seasonId, kickoff.plusSeconds(300))).as(status).containsExactly(7001L);
+        }
+        for (var status : List.of("FT", "AET", "PEN", "CANC", "AWD", "WO")) {
+            owner.update("UPDATE lmuml.matches SET provider_status = ?, provider_observed_at = ?",
+                    status, kickoff.atOffset(ZoneOffset.UTC));
+            assertThat(proStore.fixturesToRefresh(seasonId, kickoff.plusSeconds(300))).as(status).isEmpty();
+        }
+    }
+
+    @Test
+    void checksAPublishedFixtureWithoutAKickoffOncePerQuarterOfAnHour() {
+        run(2024, 7001, EARLY, "Catalog");
+        run(2024, 7002, EARLY.plusSeconds(1), "Unpublished");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var noon = Instant.parse("2026-11-02T12:00:00Z");
+        owner.update("UPDATE lmuml.matches SET kickoff_at = NULL, provider_status = 'NS'");
+        publishRoundWith(seasonId, 7001);
+
+        assertThat(proStore.fixturesToRefresh(seasonId, noon)).containsExactly(7001L);
+        // The provider may keep omitting the fixture, so the pace cannot depend on a saved observation.
+        assertThat(proStore.reserve(ApiFootballProRefreshStore.RequestKind.FIXTURE_DETAILS, noon)).isTrue();
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.plusSeconds(899))).isEmpty();
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.plusSeconds(900))).containsExactly(7001L);
+        owner.update("UPDATE lmuml.matches SET provider_status = 'CANC'");
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.plusSeconds(900))).isEmpty();
+    }
+
+    @Test
+    void putsMatchesInPlayAheadOfOtherFixturesWhenMoreThanOneBatchIsDue() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var inPlay = java.util.stream.LongStream.rangeClosed(7101, 7118).boxed().toList();
+        inPlay.forEach(id -> addAutomaticDetailMatch(id, "2H", LATE.minusSeconds(4000)));
+        for (long id = 7201; id <= 7212; id++) addAutomaticDetailMatch(id, "PST", LATE.plusSeconds(1800));
+        for (long id = 7301; id <= 7312; id++) addAutomaticDetailMatch(id, "NS", LATE.plusSeconds(1800));
+        owner.update("UPDATE lmuml.matches SET kickoff_at = NULL WHERE api_football_id > 7300");
+        owner.update("DELETE FROM lmuml.matches WHERE api_football_id = 7001");
+        publishRoundWith(seasonId, java.util.stream.LongStream.rangeClosed(7301, 7312).toArray());
+        // The other fixtures have waited longest and would otherwise fill the batch.
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = ?", LATE.minusSeconds(3600).atOffset(ZoneOffset.UTC));
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = ? WHERE provider_status = '2H'",
+                LATE.minusSeconds(30).atOffset(ZoneOffset.UTC));
+
+        assertThat(proStore.fixturesToRefresh(seasonId, LATE)).hasSize(20).containsAll(inPlay);
+    }
+
+    private void publishRoundWith(UUID seasonId, long... fixtures) {
+        var round = UUID.randomUUID();
+        owner.update("INSERT INTO lmuml.betting_rounds (id, season_id, number, published_at) VALUES (?, ?, 1, ?)",
+                round, seasonId, EARLY.atOffset(ZoneOffset.UTC));
+        owner.update("""
+                INSERT INTO lmuml.betting_round_groups (season_id, group_key, tournament_round, betting_round_id)
+                VALUES (?, 'published-round', 'League Stage - 1', ?)
+                """, seasonId, round);
+        for (long fixture : fixtures) {
+            owner.update("""
+                    INSERT INTO lmuml.betting_round_matches (match_id, season_id, group_key)
+                    SELECT id, season_id, 'published-round' FROM lmuml.matches WHERE api_football_id = ?
+                    """, fixture);
+        }
     }
 
     @Test
