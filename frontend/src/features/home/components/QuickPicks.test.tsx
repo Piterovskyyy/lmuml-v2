@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
 import { PublishedPredictionsPage } from "@/features/predictions/components/PublishedPredictionsPage";
 import {
+  guest,
   homeMatch,
   homeRound,
   homeSeason,
@@ -272,6 +273,29 @@ it("shows the whole message to a player who loses the server while saving", asyn
   fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
   expect(await screen.findByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
   expect(goals("Bayern", "Bayern")).toHaveValue("2");
+});
+
+it("tells a player on Start that the session ended and that the typed scores are kept", async () => {
+  const server = serveHome({ rounds: [closest] });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  pick("Bayern", ["2", "2"]);
+  const scroll = vi.mocked(HTMLElement.prototype.scrollIntoView);
+  scroll.mockClear();
+  server.state.failing = ["save"];
+  server.state.session = guest;
+  screen.getByRole("main").focus();
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(
+    "Sesja zakończona. Zaloguj się ponownie, aby wrócić do swoich typów. Wpisane wyniki są nadal na tym urządzeniu.",
+  );
+  const signIn = screen.getByRole("link", { name: "Zaloguj się" });
+  expect(signIn).toHaveAttribute("href", `#konto?round=${roundId(4)}`);
+  expect(signIn).toHaveFocus();
+  expect(scroll.mock.contexts).toEqual([alert.parentElement]);
+  expect(screen.queryByRole("link", { name: "Załóż konto" })).toBeNull();
 });
 
 it("does not take focus from another part of the page when the connection drops", async () => {

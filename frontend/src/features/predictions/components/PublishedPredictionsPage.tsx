@@ -30,7 +30,7 @@ import { IncompleteRoundsNotice } from "./IncompleteRoundsNotice";
 import { PracticeNotice } from "@/features/account/components/PracticeNotice";
 import { PredictionHistoryDialog } from "./PredictionHistoryDialog";
 import { PlayerRoundPredictions } from "./PlayerRoundPredictions";
-import { KeptDraftsNote, PredictionInterruption } from "./PredictionInterruption";
+import { PredictionInterruption, SessionEnded } from "./PredictionInterruption";
 import { PublishedRoundMatches } from "./PublishedRoundMatches";
 import "../published-rounds.css";
 
@@ -195,31 +195,20 @@ export function PublishedPredictionsPage({
                   {sessionState.status === "ready" && sessionState.session.readOnly && (
                     <PracticeNotice />
                   )}
-                  {sessionState.status === "ready" && !sessionState.session.readOnly && (
-                    <div
-                      className={cn(
-                        "published-sign-in",
-                        sessionState.endedPlayerId && "prediction-interruption",
-                      )}
-                    >
-                      {sessionState.endedPlayerId ? (
-                        <p role="alert">
-                          Sesja zakończona. Zaloguj się ponownie, aby wrócić do swoich typów.
-                          <KeptDraftsNote
-                            playerId={sessionState.endedPlayerId}
-                            roundId={round.id}
-                          />
-                        </p>
-                      ) : (
+                  {sessionState.status === "ready" &&
+                    !sessionState.session.readOnly &&
+                    (sessionState.endedPlayerId ? (
+                      <SessionEnded playerId={sessionState.endedPlayerId} roundId={round.id} />
+                    ) : (
+                      <div className="published-sign-in">
                         <p>Zaloguj się, aby zapisywać i zmieniać swoje typy.</p>
-                      )}
-                      <Button asChild>
-                        <a href={predictionSignInHref(round.id)}>
-                          <UserRound aria-hidden="true" /> {predictionCopy.signIn}
-                        </a>
-                      </Button>
-                    </div>
-                  )}
+                        <Button asChild>
+                          <a href={predictionSignInHref(round.id)}>
+                            <UserRound aria-hidden="true" /> {predictionCopy.signIn}
+                          </a>
+                        </Button>
+                      </div>
+                    ))}
                   {sessionState.status === "checking" && (
                     <p
                       className={cn("published-message", player && "prediction-interruption")}

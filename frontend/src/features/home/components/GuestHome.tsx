@@ -19,12 +19,12 @@ const VISIBLE_FIXTURES = 4;
 export function GuestHome({
   data,
   notice,
-  sessionKnown,
+  offerAccount,
 }: {
   data: HomeData;
   notice: ReactNode;
-  /** False when the server could not say who is signed in. Then nothing here is personal. */
-  sessionKnown: boolean;
+  /** False when the server could not say who is signed in, or the notice asks to sign in again. */
+  offerAccount: boolean;
 }) {
   const { seasonCode, stage, round, rounds, now, picks } = data;
   const live = stage === HomeStage.Live;
@@ -42,7 +42,7 @@ export function GuestHome({
         <GuestHeader
           seasonCode={seasonCode}
           roundId={data.openRoundId}
-          offerAccount={sessionKnown}
+          offerAccount={offerAccount}
         />
         {notice}
         <IncompleteRoundsNotice rounds={rounds} />

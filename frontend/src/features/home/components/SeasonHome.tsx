@@ -1,5 +1,8 @@
 import { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
-import { PredictionInterruption } from "@/features/predictions/components/PredictionInterruption";
+import {
+  PredictionInterruption,
+  SessionEnded,
+} from "@/features/predictions/components/PredictionInterruption";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { useHomeData } from "../model/use-home-data";
 import { GuestHome } from "./GuestHome";
@@ -39,7 +42,7 @@ export function SeasonHome({ seasonCode }: { seasonCode: string }) {
     return (
       <GuestHome
         data={data}
-        sessionKnown={false}
+        offerAccount={false}
         notice={
           player && data.openRoundId ? (
             <PredictionInterruption
@@ -68,6 +71,17 @@ export function SeasonHome({ seasonCode }: { seasonCode: string }) {
       refreshSession={refreshSession}
     />
   ) : (
-    <GuestHome data={data} sessionKnown notice={dataNotice} />
+    <GuestHome
+      data={data}
+      offerAccount={!state.endedPlayerId}
+      notice={
+        <>
+          {state.endedPlayerId && (
+            <SessionEnded playerId={state.endedPlayerId} roundId={data.openRoundId} />
+          )}
+          {dataNotice}
+        </>
+      }
+    />
   );
 }
