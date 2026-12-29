@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppPage } from "@/lib/player-routes";
@@ -370,6 +370,21 @@ describe("App navigation", () => {
     expect(screen.getByRole("main")).toHaveFocus();
     expect(window.location.hash).toBe("#ranking");
   });
+
+  it.each(["#start", "#ranking", "#konto"])(
+    "opens the privacy policy from the footer of %s and closes it with Back",
+    async (hash) => {
+      window.history.replaceState(null, "", "/" + hash);
+      render(<App />);
+      const footer = within(await screen.findByRole("contentinfo"));
+      fireEvent.click(footer.getByRole("button", { name: "Polityka prywatności" }));
+      expect(screen.getByRole("dialog", { name: "Prywatność w LMuML" })).toBeVisible();
+
+      act(() => window.history.back());
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(window.location.hash).toBe(hash);
+    },
+  );
 
   it("keeps readability settings across navigation", async () => {
     render(<App />);

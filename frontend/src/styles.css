@@ -720,6 +720,16 @@ input,
   letter-spacing: -0.04em;
   color: var(--foreground);
 }
+.footer-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1.25rem;
+}
+.footer-notes > .ui-button {
+  padding-inline: 0;
+  font-size: inherit;
+}
 .loading-state,
 .empty-state,
 .error-state {

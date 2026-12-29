@@ -1,0 +1,19 @@
+.player-privacy-dialog[data-slot="dialog-content"] {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.player-privacy-details {
+  display: grid;
+  gap: 1rem;
+}
+
+.player-privacy-details h3 {
+  margin-block-end: 0.25rem;
+  font-weight: 600;
+}
+
+.player-privacy-details p {
+  color: var(--muted-foreground);
+  line-height: 1.55;
+}
