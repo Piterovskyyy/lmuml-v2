@@ -385,7 +385,7 @@ class ApiFootballCatalogImporterIT {
         var calendar = new ApiFootballFixtureRoundCalendarImporter(importerSql.getDataSource(), JSON);
         var kind = ApiFootballProRefreshStore.RequestKind.ROUND_CALENDAR;
         var initial = calendarPayload("""
-                {"round":"Round of 16","dates":["2025-03-11","2025-03-04","2025-03-04"]},
+                {"round":"Round Of 16 ","dates":["2025-03-11","2025-03-04","2025-03-04"]},
                 {"round":"Final","dates":[]}
                 """, 2);
 

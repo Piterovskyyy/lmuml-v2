@@ -61,9 +61,9 @@ final class ApiFootballFixtureRoundCalendarImporter {
         var seen = new HashSet<String>();
         var rounds = new ArrayList<RoundDates>();
         for (var item : json.convertValue(response, ROUNDS)) {
-            if (item == null || item.round() == null || item.dates() == null) throw invalidCalendar();
-            var name = item.round().strip();
-            if (name.isBlank() || name.length() > 200 || !seen.add(name)) throw invalidCalendar();
+            if (item == null || item.dates() == null) throw invalidCalendar();
+            var name = ApiFootballRoundName.normalize(item.round());
+            if (name == null || name.length() > 200 || !seen.add(name)) throw invalidCalendar();
 
             var dates = new TreeSet<String>();
             for (var date : item.dates()) {

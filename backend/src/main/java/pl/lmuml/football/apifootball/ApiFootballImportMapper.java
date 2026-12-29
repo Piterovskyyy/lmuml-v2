@@ -112,7 +112,7 @@ final class ApiFootballImportMapper {
         nonnegative(fixture.status().extra());
         var scores = value.score();
         return new Match(id, home, away, kickoff,
-                name(fixture.status().shortCode()), optional(value.league().round()), optional(fixture.referee()),
+                name(fixture.status().shortCode()), ApiFootballRoundName.normalize(value.league().round()), optional(fixture.referee()),
                 venueId, venue == null ? null : optional(venue.name()), venue == null ? null : optional(venue.city()),
                 fixture.status().elapsed(), fixture.status().extra(), value.teams().home().winner(),
                 value.teams().away().winner(), goals(value.goals()), goals(scores == null ? null : scores.halftime()),

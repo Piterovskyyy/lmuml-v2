@@ -51,6 +51,13 @@ class ApiFootballImportMapperTest {
     }
 
     @Test
+    void storesOneSpellingOfTheRoundName() {
+        var batch = map(VALID.replace("\"season\":2026", "\"season\":2026,\"round\":\"Semi-Finals \""));
+
+        assertThat(batch.matches()).extracting(ApiFootballImportBatch.Match::apiRound).containsExactly("Semi-finals");
+    }
+
+    @Test
     void rejectsARepeatedFixtureAndAResponseWithoutUsableFixtures() {
         var invalid = VALID.replace("\"short\":\"NS\"", "\"short\":null");
         assertThatThrownBy(() -> map(VALID, VALID)).hasMessageContaining("Duplicate");
