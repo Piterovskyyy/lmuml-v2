@@ -2,11 +2,12 @@ import { ArrowDown, ChevronRight, ListFilter } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
-import type { ScorePair } from "@/features/matches/api/season-matches";
+import type { FootballMatch, ScorePair } from "@/features/matches/api/season-matches";
 import { MatchDetailsDialog } from "@/features/matches/components/MatchDetailsDialog";
 import { teamFormLegend } from "@/features/matches/components/TeamFormResults";
 import { isKnockoutMatch } from "@/features/matches/model/competition-stage";
 import {
+  countedScoreNote,
   primaryScore,
   primaryScoreLabel,
   scoreCorrectionLabel,
@@ -61,7 +62,7 @@ export function PlayerRoundPredictions({
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [missingRoundId, setMissingRoundId] = useState<string | null>(null);
-  const [openMatchId, setOpenMatchId] = useState<string | null>(null);
+  const [openedMatch, setOpenedMatch] = useState<FootballMatch | null>(null);
   const [focusMatch, setFocusMatch] = useState<{
     roundId: string;
     matchId: string;
@@ -115,7 +116,9 @@ export function PlayerRoundPredictions({
   const closedWithoutPick = countedCount - savedCount - missingMatches.length;
   const showMissing = missingRoundId === round.id;
   const visibleMatches = showMissing
-    ? round.matches.filter((match) => match.id === openMatchId || missingMatches.includes(match))
+    ? round.matches.filter(
+        (match) => match.id === openedMatch?.id || missingMatches.includes(match),
+      )
     : round.matches;
   const previewSummaries = new Map(
     round.previewSummaries?.map((summary) => [summary.matchId, summary]),
@@ -280,6 +283,7 @@ export function PlayerRoundPredictions({
             key={`${round.id}-${showMissing}`}
             matches={visibleMatches}
             openMatches={openMatches}
+            openedMatch={openedMatch}
             focusRequest={focusMatch?.roundId === round.id ? focusMatch : undefined}
             onMatchFocused={() => setFocusMatch(undefined)}
             renderMatch={(match) => {
@@ -305,7 +309,7 @@ export function PlayerRoundPredictions({
                       live ||
                       match.status.state === MatchState.Finished ||
                       match.status.state === MatchState.Suspended,
-                    correction: scoreCorrectionLabel(match),
+                    scoreNote: scoreCorrectionLabel(match) ?? countedScoreNote(match),
                     halfTimeScore: completeScore(match.scores.halfTime),
                   }}
                   now={now}
@@ -376,7 +380,7 @@ export function PlayerRoundPredictions({
                       <MatchDetailsDialog
                         match={match}
                         seasonCode={seasonCode}
-                        onOpenMatchChange={setOpenMatchId}
+                        onOpenMatchChange={setOpenedMatch}
                       >
                         <Button
                           type="button"

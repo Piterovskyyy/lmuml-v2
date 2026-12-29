@@ -1,10 +1,12 @@
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 import { ChartNoAxesColumn, Clock, RefreshCw, UserRound } from "lucide-react";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
 import { FieldSelect } from "@/components/ui/field-select";
 import { commonCopy } from "@/lib/common-copy";
 import { cn } from "@/lib/utils";
+import { useFrozen } from "@/lib/use-frozen";
+import { usePageLeave } from "@/lib/use-page-leave";
 import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
 import {
   AppPage,
@@ -18,15 +20,18 @@ import {
 } from "@/lib/player-routes";
 import { predictionCopy } from "../model/prediction-copy";
 import { canEditPrediction } from "../model/prediction-availability";
+import { useDefaultRound } from "../model/use-default-round";
 import {
   EMPTY_PREDICTION_ROUNDS,
   useOpenPredictionRound,
 } from "../model/use-open-prediction-round";
+import { useOtherOpenRounds } from "../model/use-other-open-rounds";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { useSeasonUpdates } from "@/features/matches/model/use-season-updates";
 import { usePredictionSession } from "../api/use-prediction-session";
 import { usePublishedRounds } from "../api/use-published-rounds";
 import { IncompleteRoundsNotice } from "./IncompleteRoundsNotice";
+import { OtherOpenRounds } from "./OtherOpenRounds";
 import { PracticeNotice } from "@/features/account/components/PracticeNotice";
 import { PredictionHistoryDialog } from "./PredictionHistoryDialog";
 import { PlayerRoundPredictions } from "./PlayerRoundPredictions";
@@ -55,10 +60,22 @@ export function PublishedPredictionsPage({
   );
   const { next, now } = useOpenPredictionRound(rounds);
   const selectedRound = rounds.find(({ id }) => id === selectedId);
-  const round = selectedRound ?? rounds.find(({ id }) => id === next?.round.id) ?? rounds[0];
+  const defaultRoundId = useDefaultRound(data, next?.round.id ?? rounds[0]?.id, {
+    active,
+    chosen: Boolean(selectedRound),
+  });
+  const round = selectedRound ?? rounds.find(({ id }) => id === defaultRoundId);
   const { state: sessionState, player, refresh } = usePredictionSession(active && Boolean(round));
   const canShowPredictions = active && sessionState.status === "ready" && Boolean(player);
   const checkingSession = active && sessionState.status === "checking" && Boolean(player);
+  const otherRounds = useOtherOpenRounds(rounds, round?.id, now, {
+    playerId: player?.player.id,
+    checking: !canShowPredictions,
+  });
+  const [editedRoundId, setEditedRoundId] = useState<string>();
+  usePageLeave(active, () => setEditedRoundId(undefined));
+  if (editedRoundId !== undefined && editedRoundId !== round?.id) setEditedRoundId(undefined);
+  const listedRounds = useFrozen(otherRounds, editedRoundId !== undefined);
   const kickoffs = useMemo(
     () => round?.matches.flatMap(({ kickoffAt }) => (kickoffAt ? [kickoffAt] : [])),
     [round],
@@ -184,6 +201,11 @@ export function PublishedPredictionsPage({
                 )}
               </div>
               <IncompleteRoundsNotice rounds={rounds} />
+              {(canShowPredictions || checkingSession) && listedRounds.length > 0 && (
+                <div className="published-other-rounds">
+                  <OtherOpenRounds rounds={listedRounds} />
+                </div>
+              )}
               {round.awaitingFinal && (
                 <p className="published-message published-final">
                   <Clock size={18} aria-hidden="true" />
@@ -253,11 +275,12 @@ export function PublishedPredictionsPage({
                   csrfToken={player.csrfToken}
                   refreshSession={refresh}
                   refreshFixtures={reload}
-                  onEdit={
-                    selectedRound
-                      ? undefined
-                      : () => writePlayerHash(roundHash(AppPage.Predictions, round.id), true)
-                  }
+                  onEdit={() => {
+                    setEditedRoundId(round.id);
+                    if (!selectedRound) {
+                      writePlayerHash(roundHash(AppPage.Predictions, round.id), true);
+                    }
+                  }}
                 />
               )}
             </>

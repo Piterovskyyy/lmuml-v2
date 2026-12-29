@@ -296,6 +296,21 @@ it("announces a goal while the details are open, because the page behind them is
   expect(announcement).toHaveTextContent("FC Północ 1 : 1 Goście");
 });
 
+it("shows the score that counts while extra time is on", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  const match = createMatch(MatchState.Live);
+  match.status.elapsedMinutes = 105;
+  match.scores.total = { home: 2, away: 0 };
+  render(
+    <MatchDetailsDialog match={match}>
+      <button>Otwórz</button>
+    </MatchDetailsDialog>,
+  );
+  fireEvent.click(screen.getByText("Otwórz"));
+  expect((await screen.findByText("Po 90 minutach")).nextSibling).toHaveTextContent("1 : 0");
+  expect(screen.getByText(/Punkty w grze liczymy za wynik po 90 minutach/)).toBeVisible();
+});
+
 async function selectStatistics() {
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Statystyki" }), { button: 0 });
 }

@@ -56,6 +56,20 @@ export function homeMatch(
   };
 }
 
+/** Extra time of a knockout match. Points still count the score after 90 minutes. */
+export function inExtraTime(
+  match: FootballMatch,
+  regulationTime: [number, number],
+  total: [number, number],
+): FootballMatch {
+  const pair = ([home, away]: [number, number]) => ({ home, away });
+  return {
+    ...match,
+    status: { ...match.status, state: MatchState.Live, elapsedMinutes: 105 },
+    scores: { ...match.scores, regulationTime: pair(regulationTime), total: pair(total) },
+  };
+}
+
 export function homeRound(number: number, matches: FootballMatch[]) {
   return {
     id: roundId(number),
@@ -103,6 +117,8 @@ type HomeState = {
   shared: PlayersPredictions["players"];
   /** The signed-in player's saved picks, by match. */
   saved: Record<string, [number, number]>;
+  /** When the provider last answered. By default a minute ago. */
+  capturedAt?: string;
   failing: ("session" | "rounds" | "ranking" | "recap" | "shared" | "picks" | "save")[];
 };
 
@@ -130,12 +146,13 @@ export function serveHome(initial: Partial<HomeState> = {}) {
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     requests.push({ path, init });
     const now = new Date().toISOString();
+    const fixturesCapturedAt = state.capturedAt ?? new Date(Date.now() - 60_000).toISOString();
     if (path === "/api/v1/player/session") return respond("session", state.session);
     if (/\/seasons\/[^/]+\/betting-rounds$/.test(path)) {
       return respond("rounds", {
         season: { id: id(1, 1), code: homeSeason, name: "Sezon testowy", startYear: 2026 },
         competition: { id: id(2, 1), code: "sample", name: "Liga Mistrzów", logoUrl: null },
-        fixturesCapturedAt: "2026-10-21T17:21:00Z",
+        fixturesCapturedAt,
         fixturesRevision: 1,
         rounds: state.rounds,
       });
@@ -146,7 +163,7 @@ export function serveHome(initial: Partial<HomeState> = {}) {
         seasonName: "Sezon testowy",
         rounds: [],
         roundId: null,
-        fixturesCapturedAt: "2026-10-21T17:21:00Z",
+        fixturesCapturedAt,
         ...state.ranking,
         entries: state.session.authenticated
           ? entries

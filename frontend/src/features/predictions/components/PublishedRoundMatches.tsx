@@ -1,8 +1,13 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { MatchDaySelect } from "@/features/matches/components/MatchDaySelect";
 import { MatchRow } from "@/features/matches/components/MatchRow";
-import { groupMatchesByDate } from "@/features/matches/model/match-presentation";
+import {
+  groupMatchesByDate,
+  type MatchDateGroup,
+  MatchOrder,
+  orderMatchDays,
+} from "@/features/matches/model/match-presentation";
 import { ALL_MATCH_DAYS, useMatchDayFilter } from "@/features/matches/model/use-match-day-filter";
 
 export function PublishedRoundMatches({
@@ -10,25 +15,31 @@ export function PublishedRoundMatches({
   seasonCode,
   renderMatch,
   openMatches,
+  openedMatch,
   focusRequest,
   onMatchFocused,
 }: {
   matches: readonly FootballMatch[];
   seasonCode?: string;
   renderMatch?: (match: FootballMatch) => ReactNode;
+  /** Matches that still take picks. */
   openMatches?: readonly FootballMatch[];
+  /** The match whose details are open in a row from `renderMatch`. */
+  openedMatch?: FootballMatch | null;
   focusRequest?: { matchId: string; review?: boolean };
   onMatchFocused?: () => void;
 }) {
   const headingPrefix = useId();
   const targetSection = useRef<HTMLElement>(null);
-  const days = groupMatchesByDate(matches);
-  if (openMatches?.length) {
-    const open = new Set(openMatches.map((match) => match.id));
-    const closedDay = (day: (typeof days)[number]) =>
-      Number(!day.matches.some((match) => open.has(match.id)));
-    days.sort((a, b) => closedDay(a) - closedDay(b));
+  const [openedRow, setOpenedRow] = useState<FootballMatch | null>(null);
+  const open = new Set(openMatches?.map((match) => match.id));
+  const openDays: MatchDateGroup[] = [];
+  const closedDays: MatchDateGroup[] = [];
+  for (const day of groupMatchesByDate(matches, openedMatch ?? openedRow)) {
+    (day.matches.some((match) => open.has(match.id)) ? openDays : closedDays).push(day);
   }
+  // A final can share its round with semi-finals from a month earlier.
+  const days = [...openDays, ...orderMatchDays(closedDays, MatchOrder.Nearest, new Date())];
   const { day, selectDay, visibleDays } = useMatchDayFilter(days);
   const targetDay =
     focusRequest &&
@@ -84,7 +95,12 @@ export function PublishedRoundMatches({
               renderMatch ? (
                 renderMatch(match)
               ) : (
-                <MatchRow key={match.id} match={match} seasonCode={seasonCode} />
+                <MatchRow
+                  key={match.id}
+                  match={match}
+                  seasonCode={seasonCode}
+                  onOpenMatchChange={setOpenedRow}
+                />
               ),
             )}
           </div>

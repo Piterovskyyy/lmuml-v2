@@ -27,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ApiError, type SeasonMatchesResponse } from "../api/season-matches";
+import { ApiError, type FootballMatch, type SeasonMatchesResponse } from "../api/season-matches";
 import { SeasonMatchesStatus, useSeasonMatches } from "../api/use-season-matches";
 import { competitionPhase, CompetitionPhase } from "../model/competition-stage";
 import { buildKnockoutBracket } from "../model/knockout-bracket";
@@ -41,8 +41,8 @@ import {
   MatchOrder,
   orderMatchDays,
 } from "../model/match-presentation";
-import { MatchState } from "../model/match-status";
 import { roundLabel } from "../model/round-label";
+import { nextMatchesLabel, seasonEnded, stageBreak } from "../model/season-moment";
 import { readSeasonCode } from "../model/season-selection";
 import { ALL_MATCH_DAYS, useMatchDayFilter } from "../model/use-match-day-filter";
 import { MatchDaySelect } from "./MatchDaySelect";
@@ -119,11 +119,8 @@ export function MatchesPage({
   const seasonLabel = data
     ? `${data.season.startYear}/${String(data.season.startYear + 1).slice(-2)}`
     : "Sezon";
-  const isHistorical =
-    data &&
-    data.matches.length > 0 &&
-    data.matches.every((match) => match.status.state === MatchState.Finished) &&
-    data.matches.every((match) => match.kickoffAt && Date.parse(match.kickoffAt) < Date.now());
+  const ended = data !== undefined && seasonEnded(data.matches);
+  const pause = data && stageBreak(data.matches, Date.now());
   const refreshButton = (
     <Button
       variant="ghost"
@@ -155,18 +152,26 @@ export function MatchesPage({
       </header>
 
       <div className="page-container">
-        {isHistorical && (
+        {(ended || pause) && (
           <div className="archive-notice">
             <span className="archive-icon">
               <Clock3 aria-hidden="true" size={17} />
             </span>
-            <p>
-              <strong>Sezon {seasonLabel} — archiwum.</strong> Przeglądasz historyczne mecze i
-              wyniki.
-            </p>
-            <Badge variant="outline">
-              <Check aria-hidden="true" size={12} /> Zakończony sezon
-            </Badge>
+            {pause ? (
+              <p>
+                <strong>Sezon {seasonLabel} trwa.</strong> {nextMatchesLabel(pause.nextMatch)}
+              </p>
+            ) : (
+              <>
+                <p>
+                  <strong>Sezon {seasonLabel} — archiwum.</strong> Przeglądasz historyczne mecze i
+                  wyniki.
+                </p>
+                <Badge variant="outline">
+                  <Check aria-hidden="true" size={12} /> Zakończony sezon
+                </Badge>
+              </>
+            )}
           </div>
         )}
         {availableViews.length > 1 && (
@@ -259,7 +264,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
   const [round, setRound] = useState(ALL_TOURNAMENT_ROUNDS);
   const [order, setOrder] = useState(MatchOrder.Nearest);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [openMatchId, setOpenMatchId] = useState<string | null>(null);
+  const [openedMatch, setOpenedMatch] = useState<FootballMatch | null>(null);
   const rounds = [
     ...new Set(
       data.matches
@@ -271,8 +276,8 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
     const result = filterMatches(data.matches, query, status).filter(
       (match) => round === ALL_TOURNAMENT_ROUNDS || match.tournamentRound === round,
     );
-    const openMatch = data.matches.find(({ id }) => id === openMatchId);
-    if (openMatch && !result.includes(openMatch)) result.push(openMatch);
+    const opened = data.matches.find(({ id }) => id === openedMatch?.id);
+    if (opened && !result.includes(opened)) result.push(opened);
     return result.sort((a, b) => {
       if (a.kickoffAt === null) return b.kickoffAt === null ? a.id.localeCompare(b.id) : 1;
       if (b.kickoffAt === null) return -1;
@@ -281,14 +286,14 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
           (Date.parse(a.kickoffAt) - Date.parse(b.kickoffAt)) || a.id.localeCompare(b.id)
       );
     });
-  }, [data.matches, query, status, round, order, openMatchId]);
-  const allDays = useMemo(() => groupMatchesByDate(filtered), [filtered]);
+  }, [data.matches, query, status, round, order, openedMatch]);
+  const allDays = useMemo(() => groupMatchesByDate(filtered, openedMatch), [filtered, openedMatch]);
   const { day, selectDay, visibleDays } = useMatchDayFilter(allDays);
   const matchCount = visibleDays.reduce((count, group) => count + group.matches.length, 0);
   const orderedDays = orderMatchDays(visibleDays, order, new Date());
   const openIndex = orderedDays
     .flatMap((group) => group.matches)
-    .findIndex((match) => match.id === openMatchId);
+    .findIndex((match) => match.id === openedMatch?.id);
   // Newly finished matches must not push the open one off the visible page.
   const shownCount = Math.max(visibleCount, openIndex + 1);
   const groups = [];
@@ -476,7 +481,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
                     key={match.id}
                     match={match}
                     seasonCode={data.season.code}
-                    onOpenMatchChange={setOpenMatchId}
+                    onOpenMatchChange={setOpenedMatch}
                   />
                 ))}
               </div>

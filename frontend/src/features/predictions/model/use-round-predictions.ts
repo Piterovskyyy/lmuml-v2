@@ -118,6 +118,11 @@ function savedScores(predictions: ScoredPlayerPrediction[]): Record<string, Save
   );
 }
 
+/** Whether the answer has a pick for the current teams of this match. */
+export function hasCurrentPick(predictions: ScoredPlayerPrediction[], match: FootballMatch) {
+  return currentSaved(savedScores(predictions)[match.id], match) !== null;
+}
+
 export function currentRejection(editor: RoundEditor, match: FootballMatch) {
   const rejection = editor.rejected[match.id];
   return rejection?.kickoffAt === match.kickoffAt && matchesParticipants(rejection, match)

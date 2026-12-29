@@ -4,13 +4,16 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type Dispatch,
   type FormEvent,
   type Ref,
+  type SetStateAction,
 } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { isKnockoutMatch } from "@/features/matches/model/competition-stage";
+import { OtherOpenRounds } from "@/features/predictions/components/OtherOpenRounds";
 import { PredictionScoreInputs } from "@/features/predictions/components/PredictionScoreInputs";
 import {
   picksPending,
@@ -24,10 +27,12 @@ import {
   roundSaveStatus,
   summarizeRoundPicks,
 } from "@/features/predictions/model/round-picks";
+import type { OpenRound } from "@/features/predictions/model/use-other-open-rounds";
 import { useRoundPredictions } from "@/features/predictions/model/use-round-predictions";
 import { commonCopy } from "@/lib/common-copy";
 import { AppPage, roundHash } from "@/lib/player-routes";
 import { polishCount } from "@/lib/polish-count";
+import { useFrozen } from "@/lib/use-frozen";
 import type { HomeRound } from "../model/home-stage";
 import { kickoffGroups } from "../model/kickoff-groups";
 import { useEditingHold } from "../model/use-editing-hold";
@@ -47,12 +52,14 @@ type Props = {
   ref?: Ref<QuickPicksHandle>;
   playerId: string;
   round: HomeRound;
+  /** Other open rounds with missing picks. */
+  otherRounds: readonly OpenRound[];
   active: boolean;
   csrfToken: string;
   refreshSession: () => void;
   refreshFixtures: () => void;
   onEdit: (roundId: string) => void;
-  onMissingChange: (missing: MissingPicks | undefined) => void;
+  onMissingChange: Dispatch<SetStateAction<MissingPicks | undefined>>;
 };
 
 const checkingSave = "Sprawdzam zapis…";
@@ -70,6 +77,7 @@ export function QuickPicks({
   ref,
   playerId,
   round,
+  otherRounds,
   active,
   csrfToken,
   refreshSession,
@@ -78,8 +86,9 @@ export function QuickPicks({
   onMissingChange,
 }: Props) {
   const titleId = useId();
-  const { card, cardRef, held, hold, release } = useEditingHold<MissingPicks | undefined>();
+  const { card, cardRef, fieldsRef, held, hold } = useEditingHold<MissingPicks | undefined>();
   const saveButton = useRef<HTMLButtonElement>(null);
+  const listedRounds = useFrozen(otherRounds, Boolean(held)).filter(({ id }) => id !== round.id);
   const [chosenKickoff, setChosenKickoff] = useState<string>();
   const predictions = useRoundPredictions(
     playerId,
@@ -109,27 +118,30 @@ export function QuickPicks({
     !unknown && !editor.loadError && firstMissing
       ? { count: missingMatches.length, kickoff: firstMissing.kickoff, unsaved: false }
       : undefined;
-  const unsavedKickoff = groups.find(({ matches }) =>
-    matches.some((match) => changed.includes(match)),
-  )?.kickoff;
-  let shortcut: MissingPicks | undefined =
-    !unknown && unsavedKickoff
-      ? { count: changed.length, kickoff: unsavedKickoff, unsaved: true }
-      : missingShortcut;
+  const unsavedKickoffs = groups
+    .filter(({ matches }) => matches.some((match) => changed.includes(match)))
+    .map(({ kickoff }) => kickoff);
   // The shortcut is above the fields and WebKit does not make up for a change of its height, so the
-  // next tap would land in another match. Typing must not add, remove or replace it.
-  const heldKickoff = held?.value?.unsaved ? held.value.kickoff : undefined;
-  if (held && !heldKickoff) {
-    shortcut = missingShortcut;
-  } else if (heldKickoff && !unknown && groups.some(({ kickoff }) => kickoff === heldKickoff)) {
-    shortcut = { count: changed.length, kickoff: heldKickoff, unsaved: true };
+  // next tap would land in another match. Until the player leaves the card it keeps its kind, and
+  // its place once that is no longer true.
+  const heldKickoff = unsavedKickoffs.find((kickoff) => kickoff === held?.value?.kickoff);
+  const unsavedShortcut: MissingPicks | undefined =
+    !unknown && unsaved
+      ? { count: changed.length, kickoff: heldKickoff ?? unsavedKickoffs[0], unsaved }
+      : undefined;
+  let shortcut = unsavedShortcut ?? missingShortcut;
+  if (held) {
+    shortcut = held.value && (held.value.unsaved ? unsavedShortcut : missingShortcut);
   }
   const { count, kickoff, unsaved: shortcutToSaving = false } = shortcut ?? {};
+  const keepPlace = Boolean(held);
   useEffect(() => {
-    onMissingChange(
-      count !== undefined && kickoff ? { count, kickoff, unsaved: shortcutToSaving } : undefined,
-    );
-  }, [count, kickoff, shortcutToSaving, onMissingChange]);
+    onMissingChange((shown) => {
+      if (count && kickoff) return { count, kickoff, unsaved: shortcutToSaving };
+      return keepPlace && shown ? { ...shown, count: 0 } : undefined;
+    });
+  }, [count, kickoff, shortcutToSaving, keepPlace, onMissingChange]);
+  const startTyping = () => hold(shortcut);
 
   useImperativeHandle(ref, () => ({
     showMissing() {
@@ -142,7 +154,7 @@ export function QuickPicks({
           );
       const toSave = !toType && ready.length > 0;
       // Phones open the keyboard only when the field gains focus within the tap itself.
-      if (!toSave) flushSync(() => setChosenKickoff(toType?.kickoff ?? unsavedKickoff));
+      if (!toSave) flushSync(() => setChosenKickoff(toType?.kickoff ?? unsavedKickoffs[0]));
       const nextStep = toSave
         ? saveButton.current
         : !toType && card.current?.querySelector<HTMLButtonElement>("[data-review-draft]");
@@ -215,7 +227,7 @@ export function QuickPicks({
           draft={draft}
           describedBy={stateId}
           onChange={(next) => {
-            hold(shortcut);
+            startTyping();
             setChosenKickoff(selected?.kickoff);
             onEdit(round.id);
             updateDraft(match, next);
@@ -253,6 +265,7 @@ export function QuickPicks({
           </span>
         )}
       </header>
+      <OtherOpenRounds rounds={listedRounds} />
       {editor.loadError && (
         <div className="home-picks-problem">
           <p role="alert">Nie udało się odświeżyć Twoich typów.</p>
@@ -273,12 +286,12 @@ export function QuickPicks({
           inert={Boolean(editor.recovering)}
           aria-label="Szybkie typowanie"
           noValidate
+          onFocus={startTyping}
           onInput={focusNextEmpty}
           onSubmit={(event) => {
             event.preventDefault();
+            startTyping();
             setChosenKickoff(selected.kickoff);
-            // A save can remove the shortcut to unsaved picks at once, but must not add one.
-            if (heldKickoff) release();
             void save(ready);
           }}
         >
@@ -306,7 +319,9 @@ export function QuickPicks({
             <Deadline kickoff={selected.kickoff} />
           </p>
           {selected.matches.some(isKnockoutMatch) && <p>{predictionCopy.regulationTimeOnly}</p>}
-          <div className="home-pick-list">{selected.matches.map(pickRow)}</div>
+          <div ref={fieldsRef} className="home-pick-list">
+            {selected.matches.map(pickRow)}
+          </div>
           <div className="home-picks-save">
             <div>
               <p role="status">

@@ -6,11 +6,14 @@ export function GuestHeader({
   seasonCode,
   roundId,
   offerAccount,
+  seasonResult,
 }: {
   seasonCode?: string;
   /** The round to open after signing in. */
   roundId?: string;
   offerAccount: boolean;
+  /** Set after the final of the season. */
+  seasonResult?: string;
 }) {
   return (
     <header>
@@ -19,6 +22,7 @@ export function GuestHeader({
       </h1>
       <p className="home-lead">
         Wpisujesz wynik przed meczem. Im bliżej prawdziwego, tym więcej punktów, najwyżej 10.
+        {seasonResult && ` ${seasonResult}`}
       </p>
       {!offerAccount ? null : seasonCode === PORTFOLIO_SEASON_CODE ? (
         <div className="home-actions">

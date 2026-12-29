@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { formatKickoffTime } from "@/features/matches/model/match-presentation";
 import { useSeasonUpdates } from "@/features/matches/model/use-season-updates";
@@ -11,13 +12,17 @@ import {
 import { fetchPlayerRanking, RankingSort } from "@/features/ranking/api/player-ranking";
 import { fetchRoundRecap } from "../api/round-recap";
 import { homeStage, HomeStage } from "./home-stage";
+import { seasonResult } from "./season-result";
 import { usePlayerRead } from "./use-player-read";
+import { useResultsDelay } from "./use-results-delay";
 
 export type HomeProblem = {
   text: string;
   /** Older data is still on the page. */
   hasData: boolean;
 };
+
+const NO_MATCHES: readonly FootballMatch[] = [];
 
 /** Everything Start shows about one season, refreshed together when results change. */
 export function useHomeData(
@@ -66,7 +71,11 @@ export function useHomeData(
   const capturedAt = ranking.data?.fixturesCapturedAt ?? published.data?.fixturesCapturedAt;
   const outdated =
     (published.failed && Boolean(published.data)) || (ranking.failed && Boolean(ranking.data));
-  const shownAt = outdated && capturedAt ? formatKickoffTime(capturedAt) : undefined;
+  const delayed = useResultsDelay(
+    stage === HomeStage.Live && round ? round.matches : NO_MATCHES,
+    capturedAt,
+  );
+  const shownAt = (outdated || delayed) && capturedAt ? formatKickoffTime(capturedAt) : undefined;
 
   const streaming = useSeasonUpdates(seasonCode, refresh, {
     enabled: Boolean(published.data),
@@ -130,7 +139,14 @@ export function useHomeData(
     recap: recap.data,
     loadingRecap: recapExpected && recap.data === undefined && !recap.failed,
     picks: picks.data,
+    /** The time of the results on the page, set only when they are not current. */
     shownAt,
+    /** Set after the final, with the winner once the ranking counts it. */
+    seasonResult: seasonResult(
+      rounds.flatMap(({ matches }) => matches),
+      ranking.data,
+      published.data?.fixturesCapturedAt,
+    ),
     problem: findProblem(),
     refresh,
   };

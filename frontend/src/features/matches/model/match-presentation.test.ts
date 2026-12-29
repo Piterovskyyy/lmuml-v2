@@ -2,6 +2,8 @@ import { FinishType, MatchState } from "./match-status";
 import { describe, expect, it } from "vitest";
 import type { FootballMatch } from "../api/season-matches";
 import {
+  countedScore,
+  countedScoreNote,
   filterMatches,
   MatchFilter,
   formatKickoffTime,
@@ -38,6 +40,8 @@ function match(overrides: Partial<FootballMatch> = {}): FootballMatch {
     ...overrides,
   };
 }
+
+const emptyScore = { home: null, away: null };
 
 describe("score presentation", () => {
   it("distinguishes 0:0, absent scores and a partially known score", () => {
@@ -87,6 +91,26 @@ describe("score presentation", () => {
     expect(primaryScore(fixture)).toEqual({ home: 2, away: 1 });
     expect(primaryScoreLabel(fixture)).toBe("Wynik meczu");
     expect(scoreDetails(fixture)).toEqual([]);
+  });
+
+  it.each([
+    ["the second half", MatchState.Live, 90, { home: null, away: null }, false],
+    ["the second half with an early score", MatchState.Live, 90, { home: 1, away: 1 }, false],
+    ["the break before extra time", MatchState.Break, 90, { home: 1, away: 1 }, true],
+    ["extra time", MatchState.Live, 105, { home: 1, away: 1 }, true],
+    ["penalties", MatchState.Live, 120, { home: 1, away: 1 }, true],
+    ["extra time without the regulation score", MatchState.Live, 105, emptyScore, false],
+    ["the end", MatchState.Finished, 120, { home: 1, away: 1 }, false],
+  ])("names the counted score during %s", (_, state, elapsedMinutes, regulationTime, named) => {
+    const fixture = match({
+      status: { state, finishType: null, elapsedMinutes, extraMinutes: null },
+    });
+    fixture.scores.regulationTime = regulationTime;
+    fixture.scores.total = { home: 2, away: 1 };
+    expect(countedScore(fixture)).toEqual(named ? regulationTime : undefined);
+    expect(countedScoreNote(fixture)).toBe(
+      named ? "Punkty liczymy za wynik po 90 minutach: 1 : 1." : undefined,
+    );
   });
 
   it("gives an unknown status a safe label", () => {

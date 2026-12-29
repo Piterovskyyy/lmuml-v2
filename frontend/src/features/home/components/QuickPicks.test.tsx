@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
 import { PublishedPredictionsPage } from "@/features/predictions/components/PublishedPredictionsPage";
 import {
@@ -267,6 +267,84 @@ it("keeps the round being typed in and its draft when some of its matches kick o
   expect(screen.queryByRole("textbox", { name: /mecz Dinamo/ })).toBeNull();
 });
 
+describe.each(screens)("another open round on $name", ({ Page }) => {
+  // The new date of a postponed match keeps an old round closer than the new one.
+  const postponed = homeRound(3, [homeMatch(1, "Arsenal", "2026-10-21T18:45:00Z")]);
+  const next = homeRound(5, [
+    homeMatch(2, "Bayern", "2026-10-21T18:50:00Z"),
+    homeMatch(3, "Celtic", "2026-10-22T19:00:00Z"),
+    homeMatch(4, "Dinamo", "2026-10-22T19:00:00Z"),
+  ]);
+  const reminder = () => screen.queryByRole("link", { name: /^W rundzie/ });
+  const saved = (...numbers: number[]) =>
+    Object.fromEntries(
+      numbers.map((number): [string, [number, number]] => [matchId(number), [2, 1]]),
+    );
+
+  it("is named with the number of its missing picks", async () => {
+    serveHome({ rounds: [next, postponed], saved: saved(1, 3) });
+    render(<Page seasonCode={homeSeason} />);
+    expect(await screen.findByText("Wszystkie typy zapisane.")).toBeVisible();
+    const link = await screen.findByRole("link", { name: "W rundzie 5 brakuje 2 typów" });
+    expect(link).toHaveAttribute("href", `#typy?round=${roundId(5)}`);
+  });
+
+  it("is not named without missing picks or without an answer", async () => {
+    const server = serveHome({ rounds: [next, postponed], saved: saved(1, 2, 3, 4) });
+    const view = render(<Page seasonCode={homeSeason} />);
+    expect(await screen.findByText("Wszystkie typy zapisane.")).toBeVisible();
+    await waitFor(() => expect(server.countRequests("/predictions")).toBe(2));
+    expect(reminder()).toBeNull();
+    view.unmount();
+
+    server.state.saved = {};
+    server.state.failing = ["picks"];
+    render(<Page seasonCode={homeSeason} />);
+    await waitFor(() => expect(server.countRequests("/predictions")).toBeGreaterThan(3));
+    expect(reminder()).toBeNull();
+  });
+
+  it("does not come or go above the fields while the player types", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+    const later = { ...postponed.matches[0], kickoffAt: "2026-10-21T19:30:00Z" };
+    const single = homeRound(5, [homeMatch(2, "Bayern", "2026-10-21T18:45:00Z")]);
+    const server = serveHome({ rounds: [homeRound(3, [later])], saved: saved(1) });
+    render(<Page seasonCode={homeSeason} />);
+    const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+    await wait(1);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const turnAway = async () => {
+      for (const value of [true, false]) {
+        hidden.mockReturnValue(value);
+        await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+      }
+      await wait(1);
+    };
+
+    // The organiser publishes a round while the player corrects a pick.
+    window.history.replaceState(null, "", `#typy?round=${roundId(3)}`);
+    act(() => void window.dispatchEvent(new HashChangeEvent("hashchange")));
+    type(goals("Arsenal", "Arsenal"), "4");
+    server.state.rounds = [homeRound(3, [later]), single];
+    await wait(66 * 60_000);
+    expect(goals("Arsenal", "Arsenal")).toHaveValue("4");
+    expect(reminder()).toBeNull();
+    await turnAway();
+    expect(goals("Arsenal", "Arsenal")).toHaveValue("4");
+    expect(reminder()).toHaveTextContent("W rundzie 5 brakuje 1 typu");
+
+    // Its only match kicks off during the next correction.
+    type(goals("Arsenal", "Arsenal"), "5");
+    await wait(20 * 60_000);
+    expect(goals("Arsenal", "Arsenal")).toHaveValue("5");
+    expect(reminder()).toHaveTextContent("W rundzie 5 brakuje 1 typu");
+    await turnAway();
+    expect(reminder()).toBeNull();
+  });
+});
+
 it("reports a pick that was not saved before the last kickoff of the round", async () => {
   vi.useRealTimers();
   vi.useFakeTimers();
@@ -497,7 +575,9 @@ it("does not call a pick unsaved or missing while Start checks a save that lost 
   expect(screen.getByRole("heading", { name: "Twoje typy" })).toBeVisible();
   const row = within(screen.getByRole("group", { name: "Twój typ: Bayern – Milan" }));
   expect(row.getByText("Sprawdzam zapis…")).toBeVisible();
-  expect(screen.queryByText(/Niezapisan|Brakuje \d+ typ/)).toBeNull();
+  for (const claim of screen.queryAllByText(/Niezapisan|Brakuje \d+ typ/)) {
+    expect(claim).not.toBeVisible();
+  }
   expect(screen.queryByRole("button", { name: /Przejdź do zapisu|Wpisz typy/ })).toBeNull();
 
   // The match kicks off before the stored picks are known.

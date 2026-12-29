@@ -2,6 +2,7 @@ import { FinishType, MatchState } from "../model/match-status";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { domAnimation, LazyMotion } from "motion/react";
+import { seasonSchedule } from "@/test/season-schedule";
 import { MatchPlayerPosition } from "../model/match-player-position";
 import { FormResult, type FootballMatch, type SeasonMatchesResponse } from "../api/season-matches";
 import { TournamentStage } from "../model/competition-stage";
@@ -66,6 +67,7 @@ function matchWithState(index: number, state: MatchState): FootballMatch {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
 });
@@ -102,6 +104,25 @@ it("opens a shared match outside the visible page and closes onto the match list
   expect(
     screen.queryByRole("article", { name: "FC Północ 28 — Goście 28" }),
   ).not.toBeInTheDocument();
+});
+
+it.each([
+  ["2027-01-28T09:00:00Z", TournamentStage.League, /trwa\. Terminów następnych meczów jeszcze nie/],
+  ["2027-01-30T09:00:00Z", TournamentStage.KnockoutPlayOff, /trwa\. Następne mecze 16 lutego/],
+  ["2027-06-06T09:00:00Z", TournamentStage.Final, /archiwum/],
+])("calls the season over only after the final (%s)", async (now, drawnUntil, notice) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(now));
+  const data = season(seasonSchedule(now, drawnUntil));
+  vi.stubGlobal("fetch", async () => Response.json(data));
+
+  render(<MatchesPage seasonCode={data.season.code} />);
+
+  expect(await screen.findByText(/^Sezon 2026\/27/)).toBeVisible();
+  expect(screen.getByText(/^Sezon 2026\/27/).parentElement).toHaveTextContent(notice);
+  expect(screen.queryAllByText("Zakończony sezon")).toHaveLength(
+    drawnUntil === TournamentStage.Final ? 1 : 0,
+  );
 });
 
 it("loads a club profile only after opening it and keeps the table available on failure", async () => {
@@ -652,6 +673,30 @@ describe("MatchBrowser", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(24));
     expect(screen.getByText("Wyświetlono 24 z 39 meczów")).toBeInTheDocument();
+  });
+
+  it("keeps the open match when its date moves to another day", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+    const browser = (kickoffAt: string) => (
+      <MatchBrowser
+        data={season([
+          { ...matchWithState(1, MatchState.Scheduled), kickoffAt },
+          { ...matchWithState(2, MatchState.Scheduled), kickoffAt: "2026-10-22T19:00:00Z" },
+        ])}
+      />
+    );
+    const { rerender } = render(browser("2026-10-21T19:00:00Z"));
+    fireEvent.click(screen.getByRole("button", { name: "Szczegóły: FC Północ 1 — Goście 1" }));
+    const dialog = await screen.findByRole("dialog", { name: "FC Północ 1 — Goście 1" });
+
+    rerender(browser("2026-10-22T19:00:00Z"));
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(dialog).toHaveTextContent("22 października 2026");
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: /21 października/ })).not.toBeInTheDocument(),
+    );
   });
 
   it("reveals the next matches within active filters and starts from the first page when the search changes", () => {

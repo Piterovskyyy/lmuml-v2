@@ -8,6 +8,7 @@ import { MatchDetailsDialog } from "@/features/matches/components/MatchDetailsDi
 import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchDayFilter } from "@/features/matches/model/use-match-day-filter";
 import {
+  countedScoreNote,
   formatKickoffTime,
   formatScore,
   groupMatchesByDate,
@@ -41,6 +42,7 @@ function SharedPredictionMatch({
       ? prediction?.provisionalPoints
       : undefined;
   const points = prediction?.points ?? provisionalPoints;
+  const counted = countedScoreNote(match);
   return (
     <article
       className="shared-prediction-match"
@@ -88,6 +90,7 @@ function SharedPredictionMatch({
           </div>
         </dl>
       )}
+      {counted && <p className="shared-match-note">{counted}</p>}
       {isExcludedFromScoring(match) ? (
         <p className="shared-match-note">
           {match.status.state === MatchState.Awarded
