@@ -10,6 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { focusPageOnClose, useDialogHistory } from "@/lib/use-dialog-history";
 import { fetchClubProfile, type ClubProfileResponse } from "../api/club-profile";
 import type { PlayerCareer } from "../api/player-career";
 import type { LeagueTableModel } from "../model/league-table";
@@ -195,18 +196,23 @@ export function ClubProfileDialog({
   seasonCode: string;
   competitionLabel: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const { open, changeOpen, openedAt } = useDialogHistory();
   const { team } = row;
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <button type="button" className="club-profile-trigger" aria-label={`Profil: ${team.name}`}>
           <span>{team.name}</span>
           <ChevronRight aria-hidden="true" size={14} />
         </button>
       </DialogTrigger>
-      <DialogContent className="club-profile-dialog">
+      <DialogContent
+        className="club-profile-dialog"
+        onCloseAutoFocus={(event) => {
+          if (openedAt.current !== window.location.hash) focusPageOnClose(event);
+        }}
+      >
         <DialogHeader className="club-profile-header">
           <TeamCrest name={team.name} logoUrl={team.logoUrl} />
           <div>

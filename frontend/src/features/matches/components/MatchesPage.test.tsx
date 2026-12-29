@@ -176,6 +176,7 @@ it("loads a club profile only after opening it and keeps the table available on 
 
   fireEvent.keyDown(modal.getByRole("button", { name: "Zamknij" }), { key: "Escape" });
   await waitFor(() => expect(trigger).toHaveFocus());
+  await waitFor(() => expect(window.history.state?.dialogs).toBeUndefined());
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(profileAttempts).toBe(2);
 });
