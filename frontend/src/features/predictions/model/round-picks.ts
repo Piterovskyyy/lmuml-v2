@@ -1,5 +1,6 @@
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { MatchState } from "@/features/matches/model/match-status";
+import { isUnderway } from "@/features/matches/model/match-underway";
 import { isExcludedFromScoring } from "./prediction-availability";
 import { formatPredictionFeedback, predictionCopy } from "./prediction-copy";
 import { draftChanged, scoreFromDraft } from "./prediction-score";
@@ -20,10 +21,11 @@ export function summarizeRoundPicks(
 ) {
   const openMatches = matches.filter((match) => editableMatch(editor, match, now));
   const missingMatches = openMatches.filter((match) => entry(match).saved === null);
-  const changed = openMatches.filter((match) => {
+  const unsaved = matches.filter((match) => {
     const { draft, saved } = entry(match);
     return draftChanged(draft, saved);
   });
+  const changed = unsaved.filter((match) => openMatches.includes(match));
   const ready = changed.flatMap((match) => {
     const { draft, expectedRevision, needsReview } = entry(match);
     const score = scoreFromDraft(draft);
@@ -44,6 +46,8 @@ export function summarizeRoundPicks(
     openMatches,
     missingMatches,
     changed,
+    // The draft stays on the device, so report it only while that match is on.
+    tooLate: unsaved.filter((match) => !openMatches.includes(match) && isUnderway(match, now)),
     ready,
     incompleteCount: changed.filter((match) => !scoreFromDraft(entry(match).draft)).length,
     countedCount: counted.length,
@@ -55,16 +59,19 @@ export type RoundPicks = ReturnType<typeof summarizeRoundPicks>;
 
 export function roundSaveStatus(
   editor: RoundPredictions["editor"],
-  { ready, missingMatches, changed, incompleteCount }: RoundPicks,
+  { ready, missingMatches, changed, tooLate, incompleteCount }: RoundPicks,
   unavailableMatchCount = 0,
 ) {
   const incomplete = incompleteCount > 0 ? " Uzupełnij oba pola w pozostałych typach." : "";
   if (editor.withdrawing) return "Wycofuję typy…" + incomplete;
   if (editor.saving) return "Zapisuję typy…" + incomplete;
   if (editor.loading) return "Odświeżam Twoje typy…" + incomplete;
+  const missedKickoff = tooLate.length > 0 ? predictionCopy.missedKickoff(tooLate.length) : "";
   const feedback = editor.feedback ? formatPredictionFeedback(editor.feedback) : "";
-  if (feedback) return feedback + incomplete;
-  if (ready.length > 0) return predictionCopy.readyToSave(ready.length) + incomplete;
+  const current = feedback || (ready.length > 0 ? predictionCopy.readyToSave(ready.length) : "");
+  if (current || missedKickoff) {
+    return [current, missedKickoff].filter(Boolean).join(" ") + incomplete;
+  }
   if (missingMatches.length || changed.length) return "Wpisz wynik i zapisz typy." + incomplete;
   return unavailableMatchCount ? "Typy dostępnych meczów zapisane." : "Wszystkie typy zapisane.";
 }

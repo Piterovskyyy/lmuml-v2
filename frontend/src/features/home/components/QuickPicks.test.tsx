@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MatchState } from "@/features/matches/model/match-status";
 import { PublishedPredictionsPage } from "@/features/predictions/components/PublishedPredictionsPage";
 import {
   homeMatch,
@@ -141,6 +142,61 @@ it("reports a pick that was not saved before the last kickoff of the round", asy
   expect(screen.getByRole("heading", { name: "Nie wszystkie typy są zapisane" })).toBeVisible();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button", { name: "Wpisz typy" })).toBeNull();
+});
+
+const screens = [
+  { name: "Start", Page: HomePage },
+  { name: "My Picks", Page: PublishedPredictionsPage },
+];
+
+it.each(screens)(
+  "says on $name that a change missed the kickoff, for as long as that match is on",
+  async ({ Page }) => {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+    const saved = Object.fromEntries(
+      closest.matches.map(({ id }): [string, [number, number]] => [id, [2, 1]]),
+    );
+    const server = serveHome({ rounds: [closest], saved });
+    const open = async () => {
+      const view = render(<Page seasonCode={homeSeason} />);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      return view;
+    };
+    const view = await open();
+    expect(screen.getByText("Wszystkie typy zapisane.")).toBeVisible();
+    type(goals("Bayern", "Bayern"), "9");
+
+    await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
+    expect(screen.getByText("Nie zapisano przed meczem: 1.")).toBeVisible();
+    expect(screen.queryByText("Wszystkie typy zapisane.")).toBeNull();
+    type(goals("Celtic", "Celtic"), "0");
+    expect(screen.getByText("Gotowe do zapisania: 1. Nie zapisano przed meczem: 1.")).toBeVisible();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" })));
+    expect(screen.getByText("Zapisano teraz: 1. Nie zapisano przed meczem: 1.")).toBeVisible();
+
+    view.unmount();
+    const [arsenal, , celtic] = closest.matches;
+    const bayern = homeMatch(2, "Bayern", "2026-10-21T18:45:00Z", MatchState.Finished, [1, 0]);
+    server.state.rounds = [homeRound(4, [arsenal, bayern, celtic])];
+    await open();
+    expect(screen.getByText("Wszystkie typy zapisane.")).toBeVisible();
+  },
+);
+
+it("says in My Picks that a change missed the last kickoff of the round", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  serveHome({ rounds: [homeRound(4, closest.matches.slice(0, 2))] });
+  await act(async () => render(<PublishedPredictionsPage seasonCode={homeSeason} />));
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  pick("Bayern", ["2", "2"]);
+
+  await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
+  expect(screen.getByText("Nie zapisano przed meczem: 1.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /^Zapisz typy/ })).toBeNull();
 });
 
 it("keeps the draft when moving from Start to My Picks", async () => {

@@ -205,7 +205,7 @@ export function PlayerRoundPredictions({
             )}
           </div>
         )}
-        {(openMatches.length > 0 || editor.saving || feedback) && (
+        {(openMatches.length > 0 || picks.tooLate.length > 0 || editor.saving || feedback) && (
           <div className="prediction-save-bar">
             <div className="prediction-save-copy" data-editing={editing}>
               <p role="status">{roundSaveStatus(editor, picks, round.unavailableMatchCount)}</p>

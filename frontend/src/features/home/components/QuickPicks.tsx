@@ -28,7 +28,7 @@ import { useRoundPredictions } from "@/features/predictions/model/use-round-pred
 import { commonCopy } from "@/lib/common-copy";
 import { AppPage, roundHash } from "@/lib/player-routes";
 import { polishCount } from "@/lib/polish-count";
-import { isUnderway, type HomeRound } from "../model/home-stage";
+import type { HomeRound } from "../model/home-stage";
 import { kickoffGroups } from "../model/kickoff-groups";
 import { Deadline } from "./Deadline";
 import { HomeTeam } from "./HomeFixtureRow";
@@ -82,10 +82,10 @@ export function QuickPicks({
     refreshSession,
     refreshFixtures,
   );
-  const { editor, entry, now, updateDraft, confirmDraft, temporary, save } = predictions;
+  const { editor, entry, updateDraft, confirmDraft, temporary, save } = predictions;
   const pending = picksPending(editor);
   const picks = summarizeRoundPicks(predictions, round.matches);
-  const { openMatches, missingMatches, changed, ready, savedCount } = picks;
+  const { openMatches, missingMatches, changed, tooLate, ready, savedCount } = picks;
   const groups = kickoffGroups(openMatches);
   const missingIn = (matches: readonly FootballMatch[]) =>
     matches.filter((match) => missingMatches.includes(match)).length;
@@ -126,11 +126,6 @@ export function QuickPicks({
     ) : null;
   }
 
-  // A pick typed at the last moment stays on the device. Say so while that match is on.
-  const tooLate = round.matches.filter((match) => {
-    const { draft, saved } = entry(match);
-    return !openMatches.includes(match) && isUnderway(match, now) && draftChanged(draft, saved);
-  });
   if (!selected && tooLate.length === 0) return null;
   const heading =
     missingMatches.length > 0
