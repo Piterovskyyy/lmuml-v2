@@ -22,15 +22,19 @@ export function PredictionInterruption({
   message: string;
   onRetry: () => void;
 }) {
+  const notice = useRef<HTMLDivElement>(null);
   const retry = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    // Hiding the editor drops focus from its fields and Save button.
-    if (document.activeElement === document.body) retry.current?.focus();
+    // Hiding the editor drops focus from its fields and Save button to the page or the view.
+    if (!document.activeElement?.contains(retry.current)) return;
+    retry.current?.focus({ preventScroll: true });
+    // Scrolling to the button alone can leave the text above the screen.
+    notice.current?.scrollIntoView({ block: "nearest" });
   }, []);
 
   return (
-    <div className="published-message prediction-interruption">
+    <div ref={notice} className="published-message prediction-interruption">
       <p role="alert">
         {message}
         <KeptDraftsNote playerId={playerId} roundId={roundId} />

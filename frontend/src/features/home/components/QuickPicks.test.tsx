@@ -164,3 +164,42 @@ it("offers a retry when the player's picks cannot be read", async () => {
   fireEvent.click(retry);
   expect(await screen.findByRole("heading", { name: "Brakuje 3 typów" })).toBeVisible();
 });
+
+it("shows the whole message to a player who loses the server while saving", async () => {
+  const server = serveHome({ rounds: [closest] });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  pick("Bayern", ["2", "2"]);
+  const scroll = vi.mocked(HTMLElement.prototype.scrollIntoView);
+  scroll.mockClear();
+  server.state.failing = ["save", "session"];
+  // WebKit does not focus a tapped button. The view around it gets focus instead.
+  screen.getByRole("main").focus();
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Brak połączenia z serwerem.");
+  expect(screen.getByRole("button", { name: "Spróbuj ponownie" })).toHaveFocus();
+  expect(scroll.mock.contexts).toEqual([alert.parentElement]);
+});
+
+it("does not take focus from another part of the page when the connection drops", async () => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const server = serveHome({ rounds: [closest] });
+  render(
+    <>
+      <a href="#konto">Konto</a>
+      <HomePage seasonCode={homeSeason} />
+    </>,
+  );
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  const link = screen.getByRole("link", { name: "Konto" });
+  link.focus();
+  server.state.failing = ["session"];
+  for (const away of [true, false]) {
+    hidden.mockReturnValue(away);
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  }
+  expect(await screen.findByRole("alert")).toHaveTextContent("Brak połączenia z serwerem.");
+  expect(link).toHaveFocus();
+});
