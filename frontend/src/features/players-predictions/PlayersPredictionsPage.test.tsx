@@ -627,6 +627,45 @@ it("reveals picks during a match without a manual refresh", async () => {
   expect(read).toHaveBeenCalledTimes(2);
 });
 
+it.each([
+  ["during the match", "2030-01-09T20:30:00Z", "2030-01-09T21:00:00Z"],
+  ["after a correction the next day", "2030-01-10T10:00:00Z", "2030-01-10T14:00:00Z"],
+])("reads a result and its points once each on return %s", async (_, openedAt, returnedAt) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(openedAt));
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const [first] = matches;
+  let goals = { home: 1, away: 1 };
+  let points = 2;
+  const fetchMock = vi.fn(async (path: string) => {
+    const scores = { ...first.scores, total: goals, regulationTime: goals };
+    const pick = { ...predictions.players[0].predictions[0], points };
+    return Response.json(
+      path === roundsEndpoint
+        ? { ...rounds, rounds: [{ ...rounds.rounds[0], matches: [{ ...first, scores }] }] }
+        : { ...predictions, players: [{ ...predictions.players[0], predictions: [pick] }] },
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PlayersPredictionsPage seasonCode={seasonCode} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Żółw z trybun/ }));
+  expect(screen.getByRole("article")).toHaveTextContent(/1 : 1.*Punkty2$/);
+
+  fetchMock.mockClear();
+  for (const away of [true, false]) {
+    hidden.mockReturnValue(away);
+    if (!away) vi.setSystemTime(new Date(returnedAt));
+    goals = { home: 2, away: 1 };
+    points = 9;
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  }
+  expect(screen.getByRole("article")).toHaveTextContent(/Po 90 min2 : 1.*Punkty9$/);
+  expect(fetchMock.mock.calls.map(([path]) => path).sort()).toEqual([
+    endpoint(roundId),
+    roundsEndpoint,
+  ]);
+});
+
 it("clears displayed picks when the server denies a refresh", async () => {
   let privateReads = 0;
   installFetch(async () =>
