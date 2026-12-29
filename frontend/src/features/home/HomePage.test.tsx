@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
 import {
@@ -12,6 +12,7 @@ import {
   rankingEntry,
   roundId,
   serveHome,
+  signedIn,
   standings,
 } from "@/test/home-server";
 import { mockIntersectionObserver } from "@/test/mock-intersection-observer";
@@ -372,6 +373,29 @@ it("says which goal helps the most and what the other one costs", async () => {
   await receiveResults(1);
   expect(await region("Teraz grają")).toBeTruthy();
   expect(screen.queryByText(/Gol drużyny/)).toBeNull();
+});
+
+it.each([
+  { who: "a player", session: signedIn, later: [] },
+  { who: "a player with open picks", session: signedIn, later: [upcoming] },
+  { who: "a guest", session: guest, later: [] },
+])("keeps the open match after full time until $who closes it", async ({ session, later }) => {
+  const match = homeMatch(1, "Bayern", "2026-10-21T17:00:00Z", Live, [1, 0]);
+  const server = serveHome({ session, rounds: [...later, homeRound(3, [match])] });
+  renderHome();
+  fireEvent.click(await screen.findByRole("button", { name: /Bayern.*Milan/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Bayern — Milan" });
+
+  const finished = homeMatch(1, "Bayern", "2026-10-21T17:00:00Z", Finished, [2, 0]);
+  server.state.rounds = [...later, homeRound(3, [finished])];
+  await receiveResults(2);
+  await waitFor(() => expect(dialog).toHaveTextContent("Zakończony"));
+  expect(screen.getByRole("dialog")).toBe(dialog);
+  expect(dialog).toHaveTextContent("2 : 0");
+
+  fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Bayern.*Milan/ })).toBeNull());
 });
 
 it("treats a match as live from kickoff, before the first result arrives", async () => {

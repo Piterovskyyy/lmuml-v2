@@ -675,6 +675,30 @@ describe("MatchBrowser", () => {
     expect(screen.getByText("Wyświetlono 24 z 39 meczów")).toBeInTheDocument();
   });
 
+  it("keeps the open match when its date moves to another day", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+    const browser = (kickoffAt: string) => (
+      <MatchBrowser
+        data={season([
+          { ...matchWithState(1, MatchState.Scheduled), kickoffAt },
+          { ...matchWithState(2, MatchState.Scheduled), kickoffAt: "2026-10-22T19:00:00Z" },
+        ])}
+      />
+    );
+    const { rerender } = render(browser("2026-10-21T19:00:00Z"));
+    fireEvent.click(screen.getByRole("button", { name: "Szczegóły: FC Północ 1 — Goście 1" }));
+    const dialog = await screen.findByRole("dialog", { name: "FC Północ 1 — Goście 1" });
+
+    rerender(browser("2026-10-22T19:00:00Z"));
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(dialog).toHaveTextContent("22 października 2026");
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: /21 października/ })).not.toBeInTheDocument(),
+    );
+  });
+
   it("reveals the next matches within active filters and starts from the first page when the search changes", () => {
     const upcoming = Array.from({ length: 50 }, (_, index) =>
       matchWithState(index + 1, MatchState.Scheduled),

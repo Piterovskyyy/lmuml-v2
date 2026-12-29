@@ -2,7 +2,8 @@ import { Button } from "@/components/ui/button";
 import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
 import { canEditPrediction } from "@/features/predictions/model/prediction-availability";
 import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
-import type { ReactNode } from "react";
+import type { FootballMatch } from "@/features/matches/api/season-matches";
+import { useState, type ReactNode } from "react";
 import { HomeStage, isUnderway } from "../model/home-stage";
 import { byKickoff } from "../model/kickoff-groups";
 import { standingRows } from "../model/standing";
@@ -32,6 +33,10 @@ export function GuestHome({
   const underway = matches.filter((match) => isUnderway(match, now));
   const open = matches.filter((match) => canEditPrediction(match, now));
   const fixtures = [...underway, ...open].slice(0, VISIBLE_FIXTURES);
+  // The details close with their row, so a finished match stays until the guest closes them.
+  const [openedMatch, setOpenedMatch] = useState<FootballMatch | null>(null);
+  const opened = matches.find(({ id }) => id === openedMatch?.id);
+  if (opened && !fixtures.includes(opened)) fixtures.unshift(opened);
   const rows =
     data.ranking.data &&
     standingRows(data.ranking.data, live).map((row) => ({ ...row, isCurrentPlayer: false }));
@@ -83,6 +88,7 @@ export function GuestHome({
                 match={match}
                 seasonCode={seasonCode}
                 shownAt={underway.includes(match) ? shownAt : undefined}
+                onOpenMatchChange={setOpenedMatch}
               />
             ))}
           </div>

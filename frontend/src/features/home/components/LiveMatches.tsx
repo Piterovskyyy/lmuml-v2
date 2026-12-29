@@ -34,6 +34,7 @@ export function LiveMatches({
   nextGoals = [],
   shownAt,
   seasonCode,
+  onOpenMatchChange,
 }: {
   matches: readonly FootballMatch[];
   /** Picks of all players, revealed match by match at kickoff. */
@@ -45,6 +46,7 @@ export function LiveMatches({
   /** The time of the last results when they are delayed. Advice needs the current score. */
   shownAt: string | undefined;
   seasonCode: string;
+  onOpenMatchChange: (match: FootballMatch | null) => void;
 }) {
   const picks = shared?.players.find((player) => player.isCurrentPlayer)?.predictions;
 
@@ -82,6 +84,7 @@ export function LiveMatches({
               seasonCode={seasonCode}
               note={note(match)}
               shownAt={shownAt}
+              onOpenMatchChange={onOpenMatchChange}
             />
             {player && outcomes.length > 0 && <GoalOutcomes outcomes={outcomes} player={player} />}
           </div>

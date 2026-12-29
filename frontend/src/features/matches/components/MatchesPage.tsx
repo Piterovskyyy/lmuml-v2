@@ -27,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ApiError, type SeasonMatchesResponse } from "../api/season-matches";
+import { ApiError, type FootballMatch, type SeasonMatchesResponse } from "../api/season-matches";
 import { SeasonMatchesStatus, useSeasonMatches } from "../api/use-season-matches";
 import { competitionPhase, CompetitionPhase } from "../model/competition-stage";
 import { buildKnockoutBracket } from "../model/knockout-bracket";
@@ -264,7 +264,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
   const [round, setRound] = useState(ALL_TOURNAMENT_ROUNDS);
   const [order, setOrder] = useState(MatchOrder.Nearest);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [openMatchId, setOpenMatchId] = useState<string | null>(null);
+  const [openedMatch, setOpenedMatch] = useState<FootballMatch | null>(null);
   const rounds = [
     ...new Set(
       data.matches
@@ -276,8 +276,8 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
     const result = filterMatches(data.matches, query, status).filter(
       (match) => round === ALL_TOURNAMENT_ROUNDS || match.tournamentRound === round,
     );
-    const openMatch = data.matches.find(({ id }) => id === openMatchId);
-    if (openMatch && !result.includes(openMatch)) result.push(openMatch);
+    const opened = data.matches.find(({ id }) => id === openedMatch?.id);
+    if (opened && !result.includes(opened)) result.push(opened);
     return result.sort((a, b) => {
       if (a.kickoffAt === null) return b.kickoffAt === null ? a.id.localeCompare(b.id) : 1;
       if (b.kickoffAt === null) return -1;
@@ -286,14 +286,14 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
           (Date.parse(a.kickoffAt) - Date.parse(b.kickoffAt)) || a.id.localeCompare(b.id)
       );
     });
-  }, [data.matches, query, status, round, order, openMatchId]);
-  const allDays = useMemo(() => groupMatchesByDate(filtered), [filtered]);
+  }, [data.matches, query, status, round, order, openedMatch]);
+  const allDays = useMemo(() => groupMatchesByDate(filtered, openedMatch), [filtered, openedMatch]);
   const { day, selectDay, visibleDays } = useMatchDayFilter(allDays);
   const matchCount = visibleDays.reduce((count, group) => count + group.matches.length, 0);
   const orderedDays = orderMatchDays(visibleDays, order, new Date());
   const openIndex = orderedDays
     .flatMap((group) => group.matches)
-    .findIndex((match) => match.id === openMatchId);
+    .findIndex((match) => match.id === openedMatch?.id);
   // Newly finished matches must not push the open one off the visible page.
   const shownCount = Math.max(visibleCount, openIndex + 1);
   const groups = [];
@@ -481,7 +481,7 @@ export function MatchBrowser({ data }: { data: SeasonMatchesResponse }) {
                     key={match.id}
                     match={match}
                     seasonCode={data.season.code}
-                    onOpenMatchChange={setOpenMatchId}
+                    onOpenMatchChange={setOpenedMatch}
                   />
                 ))}
               </div>

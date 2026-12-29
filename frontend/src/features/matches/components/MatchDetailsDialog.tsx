@@ -1,4 +1,4 @@
-import { lazy, useEffect, useRef, type ReactElement } from "react";
+import { lazy, useEffect, useEffectEvent, useRef, type ReactElement } from "react";
 import { DeferredContent } from "@/components/DeferredContent";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import {
@@ -62,7 +62,7 @@ export function MatchDetailsDialog({
 } & (
   | {
       children: ReactElement;
-      onOpenMatchChange?: (matchId: string | null) => void;
+      onOpenMatchChange?: (match: FootballMatch | null) => void;
       onClose?: never;
       restoreFocus?: never;
     }
@@ -79,12 +79,15 @@ export function MatchDetailsDialog({
   const hasDetailsTabs = matchDetailStates.has(match.status.state);
   const scheduled = match.status.state === MatchState.Scheduled;
 
-  // The dialog lives in a list row, so a filtered list must keep that row while it is open.
+  // The dialog lives in a list row, so the list must keep that row in its place while it is open.
+  // It gets the match as it was then, because a new result or date can move the row.
+  const reportOpened = useEffectEvent(() => onOpenMatchChange?.(match));
+  const reportClosed = useEffectEvent(() => onOpenMatchChange?.(null));
   useEffect(() => {
-    if (!triggeredOpen || !onOpenMatchChange) return;
-    onOpenMatchChange(match.id);
-    return () => onOpenMatchChange(null);
-  }, [match.id, onOpenMatchChange, triggeredOpen]);
+    if (!triggeredOpen) return;
+    reportOpened();
+    return () => reportClosed();
+  }, [match.id, triggeredOpen]);
 
   return (
     <Dialog

@@ -714,6 +714,34 @@ it("shows editable days before completed days and includes the date for future p
   expect(form.queryByText(/Możesz zmienić typ/)).not.toBeInTheDocument();
 });
 
+it.each([
+  { who: "a player", session: { authenticated: true, player, csrfToken: "token" } },
+  { who: "a guest", session: { authenticated: false, player: null, csrfToken: "guest" } },
+])("keeps the match opened by $who when its date moves to another day", async ({ session }) => {
+  const rounds = editableRounds();
+  const [bayern] = rounds.rounds[1].matches;
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === sessionPath) return Response.json(session);
+    if (path === apiPath) return Response.json(rounds);
+    if (path === predictionsPath) return Response.json({ predictions: [], serverNow });
+    return new Response(null, { status: 404 });
+  });
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+  if (session.authenticated) await screen.findByRole("form", { name: "Typy w kolejce" });
+  fireEvent.click(await screen.findByRole("button", { name: /^Szczegóły.*: Bayern — Inter$/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Bayern — Inter" });
+  expect(dialog).toHaveTextContent("29 kwietnia 2025");
+
+  bayern.kickoffAt = "2025-05-01T19:00:00Z";
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(dialog).toHaveTextContent("1 maja 2025"));
+  expect(screen.getByRole("dialog")).toBe(dialog);
+
+  fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await screen.findByRole("heading", { name: /1 maja 2025/ })).toBeVisible();
+});
+
 it("moves to the next missing score across match days and focuses its first empty field", async () => {
   const rounds = editableRounds();
   vi.stubGlobal(

@@ -159,10 +159,12 @@ export function predictionDeadline(kickoff: string | null, now: number) {
   return localDay(date) === localDay(new Date(now)) ? time : `${deadlineDay.format(date)}, ${time}`;
 }
 
+/** A match with open details stays on the day it was opened on, also after its date moves. */
 export function groupMatchesByDate(
   matches: readonly FootballMatch[],
-  timeZone = DISPLAY_TIME_ZONE,
+  openedMatch?: FootballMatch | null,
 ): MatchDateGroup[] {
+  const timeZone = DISPLAY_TIME_ZONE;
   const dayKey = dayKeyFormatter(timeZone);
   const labelFormatter = new Intl.DateTimeFormat("pl-PL", {
     timeZone,
@@ -173,7 +175,8 @@ export function groupMatchesByDate(
   });
   const groups = new Map<string, MatchDateGroup>();
   for (const match of matches) {
-    const date = match.kickoffAt ? new Date(match.kickoffAt) : null;
+    const { kickoffAt } = match.id === openedMatch?.id ? openedMatch : match;
+    const date = kickoffAt ? new Date(kickoffAt) : null;
     const hasDate = date !== null && Number.isFinite(date.getTime());
     const key = hasDate ? dayKey(date) : UNKNOWN_MATCH_DAY;
     const group = groups.get(key) ?? {
