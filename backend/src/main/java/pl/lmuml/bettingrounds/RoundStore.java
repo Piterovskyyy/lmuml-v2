@@ -70,6 +70,11 @@ class RoundStore {
                 .single();
     }
 
+    Optional<String> activeSeason() {
+        return jdbc.sql("SELECT s.code FROM lmuml.active_season a JOIN lmuml.seasons s ON s.id = a.season_id")
+                .query(String.class).optional();
+    }
+
     /** The last schedule import of the season players see now. Other seasons are not refreshed, so they have none. */
     Optional<Instant> lastActiveImport(UUID seasonId) {
         return jdbc.sql("""

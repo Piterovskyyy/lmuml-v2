@@ -32,9 +32,11 @@ import static pl.lmuml.bettingrounds.AdminRoundModels.*;
 final class AdminRoundsController {
 
     private final RoundBuilder rounds;
+    private final RoundReminderMail reminders;
 
-    AdminRoundsController(RoundBuilder rounds) {
+    AdminRoundsController(RoundBuilder rounds, RoundReminderMail reminders) {
         this.rounds = rounds;
+        this.reminders = reminders;
     }
 
     @GetMapping("/seasons")
@@ -43,8 +45,8 @@ final class AdminRoundsController {
     }
 
     @GetMapping
-    Plan plan(@RequestParam String season) {
-        return rounds.plan(season);
+    Workspace plan(@RequestParam String season) {
+        return new Workspace(rounds.plan(season), reminders.enabled());
     }
 
     @PostMapping

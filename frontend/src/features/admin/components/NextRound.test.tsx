@@ -206,14 +206,21 @@ it("explains a proposal that cannot be approved yet and a missing one", async ()
   const data = workspace();
   let current: RoundWorkspace = {
     ...data,
+    remindersEnabled: false,
     proposal: { ...data.proposal!, obstacle: "Żaden mecz nie ma jeszcze potwierdzonej godziny." },
   };
   open(() => current);
   const panel = await nextRound();
+  expect(panel.getByText(/Przypomnienia e-mail są wyłączone/)).toBeInTheDocument();
   expect(panel.getByText(/potwierdzonej godziny/)).toBeInTheDocument();
   expect(panel.queryByRole("button")).not.toBeInTheDocument();
 
-  current = workspace({ proposal: null, noProposalReason: "Baraże: w terminarzu nie ma pary." });
+  current = workspace({
+    remindersEnabled: true,
+    proposal: null,
+    noProposalReason: "Baraże: w terminarzu nie ma pary.",
+  });
   fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
   expect(await panel.findByText("Baraże: w terminarzu nie ma pary.")).toBeInTheDocument();
+  expect(panel.queryByText(/Przypomnienia e-mail/)).not.toBeInTheDocument();
 });

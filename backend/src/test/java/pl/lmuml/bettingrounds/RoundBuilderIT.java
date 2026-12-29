@@ -31,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -310,9 +311,11 @@ class RoundBuilderIT {
 
     @Test
     void exposesTheProposalAndItsApprovalOverHttp() throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new AdminRoundsController(builder)).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new AdminRoundsController(builder, mock(RoundReminderMail.class))).build();
         var match = group(builder, "round:League Stage - 1").matches().getFirst().id();
         mvc.perform(get("/api/admin/rounds").param("season", SEASON)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.season.code").value(SEASON))
+                .andExpect(jsonPath("$.remindersEnabled").value(false))
                 .andExpect(jsonPath("$.proposal.number").value(1))
                 .andExpect(jsonPath("$.proposal.groupKeys[0]").value("round:League Stage - 1"));
         String body = """
@@ -346,6 +349,7 @@ class RoundBuilderIT {
         assertThat(builder.plan(SEASON).problems()).as("a demo season is never imported").isEmpty();
 
         catalog.update("UPDATE lmuml.seasons SET code = ? WHERE id = ?", imported, SEASON_ID);
+        assertThat(builder.activeSeason()).contains(imported);
         assertThat(builder.plan(imported).problems()).singleElement().satisfies(problem -> {
             assertThat(problem.message()).startsWith("Terminarz pobrano ostatnio");
             assertThat(problem.urgent()).isTrue();

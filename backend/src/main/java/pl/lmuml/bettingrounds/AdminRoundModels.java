@@ -1,6 +1,7 @@
 package pl.lmuml.bettingrounds;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -42,6 +43,8 @@ final class AdminRoundModels {
 
     record Plan(Season season, int nextNumber, List<Group> groups, List<Round> rounds,
                 List<CalendarEntry> calendar, Proposal proposal, String noProposalReason, List<Problem> problems) {}
+
+    record Workspace(@JsonUnwrapped Plan plan, boolean remindersEnabled) {}
 
     @JsonIgnoreProperties("name")
     record DraftRequest(String seasonCode, Integer number, List<GroupSelection> groups) {}

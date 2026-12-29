@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -41,6 +42,10 @@ final class RoundBuilder {
 
     List<Season> seasons() {
         return store.seasons();
+    }
+
+    Optional<String> activeSeason() {
+        return store.activeSeason();
     }
 
     Plan plan(String seasonCode) {

@@ -107,7 +107,7 @@ final class RoundOutlook {
     List<Problem> problems(Proposal proposal, Instant lastImportAt) {
         var problems = new ArrayList<Problem>();
         if (lastImportAt != null && lastImportAt.plus(IMPORT_EVERY).isBefore(now) && !finalStarted()) {
-            problems.add(new Problem("Terminarz pobrano ostatnio " + TIME.format(lastImportAt) + ", a powinien odświeżać się "
+            problems.add(new Problem("Terminarz pobrano ostatnio " + format(lastImportAt) + ", a powinien odświeżać się "
                     + "codziennie. Naciśnij „Pobierz wyniki”. Jeśli to nie pomoże, sprawdź serwer.", true));
         }
         draftProblems(proposal, problems);
@@ -133,7 +133,7 @@ final class RoundOutlook {
             var matches = fixturesOf(List.of(group));
             var first = firstKickoff(matches);
             if (first != null && first.isBefore(proposal.firstKickoffAt()) && matches.stream().noneMatch(this::started)) {
-                problems.add(new Problem(group.label() + ": pierwszy mecz " + TIME.format(first) + ", wcześniej niż w szkicu "
+                problems.add(new Problem(group.label() + ": pierwszy mecz " + format(first) + ", wcześniej niż w szkicu "
                         + "rundy " + proposal.number() + ", a blok nie jest w żadnej rundzie. Zapisz go w nowej rundzie poniżej.",
                         soon(matches)));
             }
@@ -208,7 +208,7 @@ final class RoundOutlook {
                     + ". Nie da się go już dodać.", false));
         } else if (fixture.confirmed()) {
             problems.add(new Problem("Finału " + teams(fixture) + " nie ma jeszcze w rundzie " + number
-                    + ". Dodaj go w „Zapisanych rundach” przed " + TIME.format(fixture.match().kickoffAt())
+                    + ". Dodaj go w „Zapisanych rundach” przed " + format(fixture.match().kickoffAt())
                     + ", potem się nie da.", soon(finals)));
         }
     }
@@ -236,6 +236,10 @@ final class RoundOutlook {
 
     static boolean soon(Instant kickoff, Instant now) {
         return kickoff != null && !kickoff.isAfter(now.plus(SOON));
+    }
+
+    static String format(Instant kickoff) {
+        return TIME.format(kickoff);
     }
 
     private static String teams(Fixture fixture) {
