@@ -104,7 +104,7 @@ export async function playRound(browser, origin, width, observe) {
   await dialog.waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
-  await page.waitForFunction(() => !history.state?.matchDialog);
+  await page.waitForFunction(() => !history.state?.dialogs);
   assert.equal(page.url(), roundUrl);
   console.log(width, "px: match details Back, Forward and Escape preserve the draft");
   await goals(later).first().fill("2");
