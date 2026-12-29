@@ -43,3 +43,18 @@ Jeśli finał jeszcze czeka na parę, administrator może zarezerwować jego blo
 Panel działa pod `/admin/`. Spring Security kontroluje rolę `ADMIN` dla odczytu i zmian w `/api/admin/`, utrzymuje sesję w ciasteczku i sprawdza token CSRF dla operacji zmieniających stan. Konto administracyjne jest konfigurowane skrótem hasła i służy temu panelowi. Mechanizm kont graczy pozostaje osobnym etapem. [Ochrona CSRF w Spring Security](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html)
 
 [Propozycja mapowania](../planning/football-data-model.md).
+
+## Uzupełnienie z 29 grudnia 2026 r. — propozycja następnej rundy
+
+Status: przyjęte 29 grudnia 2026 r.
+
+Runda przepadała, gdy nikt nie ułożył jej i nie opublikował przed pierwszym gwizdkiem. Od teraz aplikacja sama wskazuje następną rundę, a administrator ją zatwierdza. **Aplikacja nigdy nie publikuje rundy sama.**
+
+- Propozycję wylicza serwer przy każdym odczycie panelu i nigdzie jej nie zapisuje, więc nie może się zestarzeć. Jest to najwcześniejszy blok, którego nie ma w żadnej rundzie i w którym nie rozpoczął się żaden mecz. Pierwsze mecze, rewanże i finał to osobne rundy.
+- Zapisany szkic ma pierwszeństwo: panel proponuje wtedy jego publikację. Jeśli wcześniej zaczyna się blok spoza szkicu, panel o tym ostrzega.
+- „Zatwierdź rundę” wysyła identyfikatory meczów widocznych na ekranie. Serwer w jednej transakcji, pod blokadą sezonu, tworzy i publikuje rundę z dokładnie tych meczów albo nie zmienia nic. Obowiązują te same kontrole co przy szkicu. Powtórzone żądanie zwraca rundę, która już powstała.
+- Panel pokazuje, co może zatrzymać mecz poza rundą: niepełny blok z nazwami drużyn, nieznaną nazwę etapu, zarezerwowany finał, który nie został dodany, i terminarz starszy niż 26 godzin. Niepełny blok fazy ligowej jest ostrzeżeniem, nie blokadą.
+- Mecz odwołany (`CANC`), którego nie ma w żadnej rundzie, nie liczy się do bloku, jeśli terminarz podaje obok nowy mecz tej samej pary w tym samym etapie. Mecz z opublikowanej rundy zostaje w niej, a jego nowa wersja nie tworzy drugiego spotkania w bloku.
+- Rano, tylko gdy coś czeka, administrator może dostać krótki e-mail. Aplikacja nie zapisuje historii wysyłek. [Konfiguracja](../operations/deployment-plan.md#przypomnienia-dla-organizatora).
+
+Układanie rund z bloków, szkice i rezerwacja finału działają jak wcześniej.

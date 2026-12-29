@@ -456,6 +456,10 @@ mise exec -- node scripts/run-backend.mjs
 
 W otwartym frontendzie przejdź do `/admin/`. Login to `admin`, a hasło jest w ignorowanym przez Git pliku `.local/admin-password.txt`. Skrypt tworzy ten plik tylko raz. Launcher przekazuje Springowi skrót PBKDF2. Po publikacji lub odrzuceniu szkicu panel odświeża bloki. Konflikt oznacza, że przed zapisem trzeba ponownie sprawdzić wybór.
 
+Sekcja „Następna runda” pokazuje rundę wyliczoną z bieżącego terminarza: liczbę meczów, listę spotkań i termin, do którego trzeba ją zatwierdzić. „Zatwierdź rundę” publikuje dokładnie te mecze; aplikacja nigdy nie robi tego sama. Gdy nie ma czego zatwierdzić, panel podaje powód. Nad propozycją są problemy, które mogą zatrzymać mecz poza rundą, np. brakujący mecz pary albo nieznana nazwa etapu. Własny zestaw bloków nadal można ułożyć w sekcji „Nowa runda”. Zasady opisuje [ADR 0006](../decisions/0006-betting-rounds.md). Przypomnienia e-mail są lokalnie wyłączone; [zmienną do wdrożenia](../operations/deployment-plan.md#przypomnienia-dla-organizatora) opisuje plan wdrożenia.
+
+Po wygaśnięciu sesji panel mówi, która operacja się nie wykonała. Wybrany sezon, bloki i numer rundy zostają do ponownego zalogowania, o ile karta nie została odświeżona.
+
 Aby ustawić domyślny sezon dla graczy, wybierz istniejący sezon z listy, użyj przycisku ustawienia aktywnego sezonu i potwierdź. Wybór zapisuje się w PostgreSQL. Odczytują go gracze przy otwarciu aplikacji i proces `--watch` uruchomiony bez wskazania ligi i sezonu.
 
 Sekcja „Synchronizacja wyników” pokazuje dla wybranego sezonu czas pobrania najnowszej zapisanej próbki terminarza i wynik ostatniej zakończonej próby automatycznej. Próbka może pochodzić także z ręcznego importu. Poza oknem meczowym, przy zajętym kwadransie lub wyczerpaniu limitu lokalnych prób proces pomija pobranie. Panel udostępnia niezależne odświeżenie statusu.
