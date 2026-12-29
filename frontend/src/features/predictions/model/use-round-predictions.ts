@@ -443,7 +443,7 @@ export function useRoundPredictions(
             feedback: {
               kind: "saved",
               saved: result.saved.length,
-              rejected: result.rejected.length,
+              rejectedMatchIds: result.rejected.map(({ matchId }) => matchId),
               conflicts,
             },
           },

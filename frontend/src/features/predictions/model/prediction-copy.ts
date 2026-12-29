@@ -60,7 +60,9 @@ export function formatPredictionFeedback(feedback: PredictionFeedback): string {
     case "saved":
       return [
         feedback.saved > 0 ? `Zapisano teraz: ${feedback.saved}.` : "",
-        feedback.rejected > 0 ? `Odrzucone typy: ${feedback.rejected}.` : "",
+        feedback.rejectedMatchIds.length > 0
+          ? `Odrzucone typy: ${feedback.rejectedMatchIds.length}.`
+          : "",
         feedback.conflicts > 0 ? "Typy zmieniły się w innej sesji. Sprawdź aktualne zapisy." : "",
       ]
         .filter(Boolean)

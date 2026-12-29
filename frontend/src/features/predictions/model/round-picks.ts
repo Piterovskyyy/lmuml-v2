@@ -66,9 +66,17 @@ export function roundSaveStatus(
   if (editor.withdrawing) return "Wycofuję typy…" + incomplete;
   if (editor.saving) return "Zapisuję typy…" + incomplete;
   if (editor.loading) return "Odświeżam Twoje typy…" + incomplete;
+  let { feedback } = editor;
+  if (feedback?.kind === "saved") {
+    // A pick refused at kickoff is one of those too late to save, so name it once.
+    const rejectedMatchIds = feedback.rejectedMatchIds.filter(
+      (id) => !tooLate.some((match) => match.id === id),
+    );
+    feedback = { ...feedback, rejectedMatchIds };
+  }
   // The result of the last action does not hide picks that still wait on this device.
   const messages = [
-    editor.feedback ? formatPredictionFeedback(editor.feedback) : "",
+    feedback ? formatPredictionFeedback(feedback) : "",
     ready.length > 0 ? predictionCopy.readyToSave(ready.length) : "",
     tooLate.length > 0 ? predictionCopy.missedKickoff(tooLate.length) : "",
   ].filter(Boolean);

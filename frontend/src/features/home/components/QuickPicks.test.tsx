@@ -235,6 +235,27 @@ it.each(screens)(
   },
 );
 
+it.each(screens)("counts a pick refused at kickoff once on $name", async ({ Page }) => {
+  serveHome({ rounds: [closest] });
+  render(<Page seasonCode={homeSeason} />);
+  await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+  pick("Bayern", ["2", "2"]);
+  const serve = globalThis.fetch;
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    if (options?.method !== "POST") return serve(path, options);
+    const serverNow = "2026-10-21T18:45:01Z";
+    vi.setSystemTime(new Date(serverNow));
+    const rejected = [{ matchId: matchId(2), reason: "LOCKED" }];
+    return Response.json({ saved: [], rejected, serverNow });
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+
+  expect(await screen.findByText("Nie zapisano przed meczem: 1.")).toBeVisible();
+  expect(screen.queryByText(/Odrzucone typy/)).toBeNull();
+  type(goals("Celtic", "Celtic"), "4");
+  expect(await screen.findByText(/^Nie zapisano przed meczem: 1\./)).toBeInTheDocument();
+});
+
 it("says in My Picks that a change missed the last kickoff of the round", async () => {
   vi.useRealTimers();
   vi.useFakeTimers();
