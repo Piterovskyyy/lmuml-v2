@@ -338,6 +338,67 @@ it("opens a round published between visits and keeps the draft and the chosen ro
   expect(selector).toHaveValue(newerId);
 });
 
+it("keeps the round on the screen after its last kickoff and opens the next one on return", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2025-04-29T18:59:00Z"));
+  const published = editableRounds();
+  const [older, newer] = published.rounds;
+  older.matches = [
+    {
+      ...older.matches[0],
+      kickoffAt: "2025-04-29T19:00:00Z",
+      status: { ...newer.matches[0].status, state: MatchState.Scheduled },
+    },
+  ];
+  for (const match of newer.matches) match.kickoffAt = "2025-05-06T19:00:00Z";
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === sessionPath)
+      return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+    if (path === apiPath) return Response.json(published);
+    const pick = { matchId: older.matches[0].id, homeGoals: 2, awayGoals: 1, points: null };
+    return Response.json({
+      predictions: path === olderPredictionsPath ? [{ ...pick, revision: originalRevision }] : [],
+      serverNow: new Date().toISOString(),
+    });
+  });
+  const { rerender } = render(<PublishedPredictionsPage seasonCode={season.code} />);
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  await wait(1);
+  expect(screen.getByRole("textbox", { name: /^Gole: Arsenal/ })).toHaveValue("2");
+
+  await wait(3 * 60_000);
+  expect(screen.getByRole("heading", { name: "Runda 3" })).toBeVisible();
+  expect(screen.getByRole("article", { name: "Arsenal — Inter" })).toHaveTextContent("2 : 1");
+
+  const returnTo = {
+    async tab() {
+      for (const value of [true, false]) {
+        hidden.mockReturnValue(value);
+        await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+      }
+    },
+    async page() {
+      for (const active of [false, true]) {
+        rerender(<PublishedPredictionsPage seasonCode={season.code} active={active} />);
+        await wait(1);
+      }
+    },
+  };
+  await returnTo.tab();
+  await wait(1);
+  expect(screen.getByRole("heading", { name: "Runda 4" })).toBeVisible();
+
+  // A round published while the page was away has to win over the one known before.
+  const next = { ...newer, id: "40000000-0000-0000-0000-000000000003", number: 5, name: "Runda 5" };
+  const [match] = newer.matches;
+  next.matches = [{ ...match, id: "30000000-0000-0000-0000-000000000009" }];
+  next.matches[0].kickoffAt = "2025-05-01T19:00:00Z";
+  published.rounds = [...published.rounds, next];
+  await returnTo.page();
+  expect(screen.getByRole("heading", { name: "Runda 5" })).toBeVisible();
+});
+
 it("calls a linked round unavailable only after a successful read", async () => {
   let offline = false;
   vi.stubGlobal("fetch", async (path: string) => {

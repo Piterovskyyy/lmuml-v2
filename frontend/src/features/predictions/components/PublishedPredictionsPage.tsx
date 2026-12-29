@@ -18,6 +18,7 @@ import {
 } from "@/lib/player-routes";
 import { predictionCopy } from "../model/prediction-copy";
 import { canEditPrediction } from "../model/prediction-availability";
+import { useDefaultRound } from "../model/use-default-round";
 import {
   EMPTY_PREDICTION_ROUNDS,
   useOpenPredictionRound,
@@ -55,7 +56,11 @@ export function PublishedPredictionsPage({
   );
   const { next, now } = useOpenPredictionRound(rounds);
   const selectedRound = rounds.find(({ id }) => id === selectedId);
-  const round = selectedRound ?? rounds.find(({ id }) => id === next?.round.id) ?? rounds[0];
+  const defaultRoundId = useDefaultRound(data, next?.round.id ?? rounds[0]?.id, {
+    active,
+    chosen: Boolean(selectedRound),
+  });
+  const round = selectedRound ?? rounds.find(({ id }) => id === defaultRoundId);
   const { state: sessionState, player, refresh } = usePredictionSession(active && Boolean(round));
   const canShowPredictions = active && sessionState.status === "ready" && Boolean(player);
   const checkingSession = active && sessionState.status === "checking" && Boolean(player);
