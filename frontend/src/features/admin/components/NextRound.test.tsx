@@ -131,9 +131,7 @@ it("asks for a refresh when the schedule changed before the approval", async () 
   expect(await screen.findByRole("alert")).toHaveTextContent("Odśwież widok");
   expect(panel.getByRole("button", { name: "Zatwierdź rundę" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
-  await waitFor(() =>
-    expect(panel.getByRole("button", { name: "Zatwierdź rundę" })).toBeEnabled(),
-  );
+  await waitFor(() => expect(panel.getByRole("button", { name: "Zatwierdź rundę" })).toBeEnabled());
 });
 
 it("shows problems and repeats the warning of an incomplete block before the approval", async () => {

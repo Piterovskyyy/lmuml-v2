@@ -198,10 +198,10 @@ export function RoundsWorkspace({
         });
         break;
       case RoundActionKind.AttachFinal:
-        void run(
-          () => adminApi.attachFinal(csrfToken, action.id, action.matchId),
-          { success: "Finał został dodany.", lost: "Finał nie został dodany." },
-        );
+        void run(() => adminApi.attachFinal(csrfToken, action.id, action.matchId), {
+          success: "Finał został dodany.",
+          lost: "Finał nie został dodany.",
+        });
         break;
     }
   }

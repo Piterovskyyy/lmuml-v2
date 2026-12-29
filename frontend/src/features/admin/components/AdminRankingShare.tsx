@@ -101,9 +101,7 @@ function RankingPreview({ workspace, refreshCount, onSessionExpired }: Props) {
     : "Cały sezon";
   const ready = preview.status === "ready" && preview.refreshCount === refreshCount;
   const text =
-    ready && preview.data.entries.length
-      ? shareText(preview.data, scopeLabel, preview.readAt)
-      : "";
+    ready && preview.data.entries.length ? shareText(preview.data, scopeLabel, preview.readAt) : "";
   const feedback = copyFeedback?.text === text ? copyFeedback : undefined;
 
   async function copy() {

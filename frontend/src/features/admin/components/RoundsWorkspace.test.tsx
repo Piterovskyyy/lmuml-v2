@@ -173,7 +173,9 @@ it("refreshes an open ranking preview together with the panel", async () => {
 
   points = 14;
   fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Kopiuj ranking" })).toBeDisabled());
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Kopiuj ranking" })).toBeDisabled(),
+  );
   answerRanking();
   expect(await screen.findByText("14 pkt")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Kopiuj ranking" })).toBeEnabled();
