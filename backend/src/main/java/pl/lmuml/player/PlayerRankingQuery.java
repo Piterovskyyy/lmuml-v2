@@ -40,15 +40,24 @@ class PlayerRankingQuery {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate read;
+    private final SharedRead<Scope, Optional<Standings>> standings = new SharedRead<>();
 
     PlayerRankingQuery(DataSource source, PlatformTransactionManager transactions) {
         jdbc = JdbcClient.create(source);
         read = new TransactionTemplate(transactions);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        // A read that hangs would hold up everyone waiting for the next one.
+        read.setTimeout((int) SharedRead.LONGEST_WAIT.toSeconds());
     }
 
     Optional<Ranking> find(String seasonCode, UUID roundId, UUID throughRoundId, UUID currentPlayerId, Sort sort) {
+        var scope = new Scope(seasonCode, roundId, throughRoundId);
+        return standings.get(scope, () -> readStandings(scope))
+                .map(found -> ranking(found, scope, currentPlayerId, sort));
+    }
+
+    private Optional<Standings> readStandings(Scope scope) {
         return read.execute(transaction -> jdbc.sql("""
                 SELECT s.id, s.name, snapshot.captured_at, snapshot.fixtures_revision
                 FROM lmuml.seasons s
@@ -57,18 +66,17 @@ class PlayerRankingQuery {
                     ON snapshot.league_id = c.api_football_id AND snapshot.season = s.start_year
                 WHERE s.code = :seasonCode
                 """)
-                .param("seasonCode", seasonCode)
+                .param("seasonCode", scope.seasonCode())
                 .query((row, index) -> {
                     var capturedAt = row.getObject("captured_at", OffsetDateTime.class);
                     return new Season(row.getObject("id", UUID.class), row.getString("name"),
                             capturedAt == null ? null : capturedAt.toInstant(), row.getLong("fixtures_revision"));
                 })
                 .optional()
-                .flatMap(season -> readRanking(season, roundId, throughRoundId, currentPlayerId, sort)));
+                .flatMap(season -> readStandings(season, scope.roundId(), scope.throughRoundId())));
     }
 
-    private Optional<Ranking> readRanking(Season season, UUID roundId, UUID throughRoundId, UUID currentPlayerId,
-            Sort sort) {
+    private Optional<Standings> readStandings(Season season, UUID roundId, UUID throughRoundId) {
         List<Round> rounds = jdbc.sql("""
                 SELECT id, number, name
                 FROM lmuml.betting_rounds
@@ -87,7 +95,7 @@ class PlayerRankingQuery {
         Integer throughRoundNumber = throughRoundId == null ? null : selectedRound.number();
 
         Round latestScoredRound = roundId == null ? latestScoredRound(season.id(), throughRoundNumber) : null;
-        ResultSetExtractor<Scores> scoring = rows -> scorePlayers(rows, currentPlayerId, sort, latestScoredRound);
+        ResultSetExtractor<Scores> scoring = rows -> scorePlayers(rows, latestScoredRound);
         Scores scores = matchesInScope(season.id(), roundId, throughRoundNumber, """
                 SELECT p.id AS player_id, p.display_name, prediction.home_goals, prediction.away_goals,
                        m.id AS match_id, m.provider_status, m.fulltime_home, m.fulltime_away, m.round_id,
@@ -97,9 +105,8 @@ class PlayerRankingQuery {
                 JOIN lmuml.players p ON p.id = prediction.player_id
                 WHERE m.started
                 """).query(scoring);
-        return Optional.of(new Ranking(season.name(), rounds, roundId, throughRoundId, scores.settled(), scores.live(),
-                scores.projected(), scores.nextGoals(), refreshKickoffs(season.id(), roundId, throughRoundNumber),
-                latestScoredRound, season.fixturesCapturedAt(), season.fixturesRevision()));
+        return Optional.of(new Standings(season, rounds, latestScoredRound, scores,
+                refreshKickoffs(season.id(), roundId, throughRoundNumber)));
     }
 
     private Round latestScoredRound(UUID seasonId, Integer throughRoundNumber) {
@@ -134,8 +141,7 @@ class PlayerRankingQuery {
                 .param("throughRoundNumber", throughRoundNumber, Types.INTEGER);
     }
 
-    private static Scores scorePlayers(ResultSet rows, UUID currentPlayerId, Sort sort, Round latestScoredRound)
-            throws SQLException {
+    private static Scores scorePlayers(ResultSet rows, Round latestScoredRound) throws SQLException {
         var totals = new HashMap<UUID, PlayerTotal>();
         var liveTotals = new HashMap<UUID, PlayerTotal>();
         var nextGoals = new NextGoalPlaces();
@@ -167,7 +173,15 @@ class PlayerRankingQuery {
                         });
             }
         }
+        return new Scores(totals, liveTotals, nextGoals);
+    }
 
+    // Only this part depends on who asks. It reads the shared standings and changes nothing in them.
+    private static Ranking ranking(Standings standings, Scope scope, UUID currentPlayerId, Sort sort) {
+        var season = standings.season();
+        var totals = standings.scores().settled();
+        var liveTotals = standings.scores().live();
+        var latestScoredRound = standings.latestScoredRound();
         var official = PredictionLeaderboard.rank(totals.values(), sort);
         List<Entry> entries = official.stream().map(placement -> {
             PlayerTotal player = placement.player();
@@ -182,12 +196,17 @@ class PlayerRankingQuery {
                 .map(player -> new LiveEntry(player.displayName(), player.points(), player.predictions(),
                         player.playerId().equals(currentPlayerId)))
                 .toList();
-        if (liveTotals.isEmpty()) return new Scores(entries, live, List.of(), List.of());
-
-        var projected = new HashMap<>(totals);
-        liveTotals.forEach((id, score) -> projected.merge(id, score, PlayerTotal::add));
-        return new Scores(entries, live, projectedEntries(official, projected, liveTotals, sort, currentPlayerId),
-                nextGoals.placesOf(currentPlayerId, projected, sort));
+        List<ProjectedEntry> projectedEntries = List.of();
+        List<NextGoalPlaces.Outlook> nextGoals = List.of();
+        if (!liveTotals.isEmpty()) {
+            var projected = new HashMap<>(totals);
+            liveTotals.forEach((id, score) -> projected.merge(id, score, PlayerTotal::add));
+            projectedEntries = projectedEntries(official, projected, liveTotals, sort, currentPlayerId);
+            nextGoals = standings.scores().nextGoals().placesOf(currentPlayerId, projected, sort);
+        }
+        return new Ranking(season.name(), standings.rounds(), scope.roundId(), scope.throughRoundId(), entries, live,
+                projectedEntries, nextGoals, standings.refreshKickoffs(), latestScoredRound,
+                season.fixturesCapturedAt(), season.fixturesRevision());
     }
 
     private static List<ProjectedEntry> projectedEntries(List<Placement> official, Map<UUID, PlayerTotal> projected,
@@ -211,8 +230,11 @@ class PlayerRankingQuery {
     }
 
     private record Season(UUID id, String name, Instant fixturesCapturedAt, long fixturesRevision) {}
-    private record Scores(List<Entry> settled, List<LiveEntry> live, List<ProjectedEntry> projected,
-            List<NextGoalPlaces.Outlook> nextGoals) {}
+    private record Scope(String seasonCode, UUID roundId, UUID throughRoundId) {}
+    private record Scores(Map<UUID, PlayerTotal> settled, Map<UUID, PlayerTotal> live, NextGoalPlaces nextGoals) {}
+    /** The part of a ranking that is the same for everyone, whatever the sort. */
+    private record Standings(Season season, List<Round> rounds, Round latestScoredRound, Scores scores,
+            List<Instant> refreshKickoffs) {}
 
     record Ranking(String seasonName, List<Round> rounds, UUID roundId, UUID throughRoundId, List<Entry> entries,
             List<LiveEntry> liveEntries, List<ProjectedEntry> projectedEntries, List<NextGoalPlaces.Outlook> nextGoals,
