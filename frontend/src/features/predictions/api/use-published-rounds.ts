@@ -1,25 +1,34 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError } from "@/features/matches/api/season-matches";
 import { fetchPublishedRounds, type PublishedRounds } from "./published-rounds";
 
-type ReadState = { seasonCode: string } & (
-  | { status: "loading"; data?: PublishedRounds }
+type ReadState = {
+  seasonCode: string;
+  data?: PublishedRounds;
+  /** The request that this data has answered. */
+  answered?: string;
+} & (
+  | { status: "loading" }
   | { status: "ready"; data: PublishedRounds }
-  | { status: "error"; data?: PublishedRounds; seasonMissing: boolean; quiet: boolean }
+  | { status: "error"; seasonMissing: boolean; reported: boolean }
 );
 
 export function usePublishedRounds(seasonCode: string, resultsRevision = 0, active = true) {
   const [state, setState] = useState<ReadState>({ seasonCode, status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const quietRevision = useRef<number | null>(null);
+  const [checks, setChecks] = useState(0);
+  // New results, a refresh and opening the page ask for a list, so their failure is reported.
+  // A check only looks for a new round. When it fails, a list that answered the request stays.
+  const request = `${resultsRevision}/${attempt}`;
 
   useEffect(() => {
-    const quiet = quietRevision.current === resultsRevision;
-    quietRevision.current = null;
     setState((previous) => ({
       seasonCode,
       status: "loading",
-      data: previous.seasonCode === seasonCode ? previous.data : undefined,
+      ...(previous.seasonCode === seasonCode && {
+        data: previous.data,
+        answered: active ? previous.answered : undefined,
+      }),
     }));
     // Publishing a round does not change the fixture revision, so read again after every return.
     if (!active) return;
@@ -27,7 +36,9 @@ export function usePublishedRounds(seasonCode: string, resultsRevision = 0, acti
     const controller = new AbortController();
     fetchPublishedRounds(seasonCode, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setState({ seasonCode, status: "ready", data });
+        if (!controller.signal.aborted) {
+          setState({ seasonCode, status: "ready", data, answered: request });
+        }
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
@@ -35,44 +46,38 @@ export function usePublishedRounds(seasonCode: string, resultsRevision = 0, acti
           setState((previous) => ({
             seasonCode,
             status: "error",
-            data: seasonMissing ? undefined : previous.data,
+            ...(!seasonMissing && { data: previous.data, answered: previous.answered }),
             seasonMissing,
-            quiet: quiet && !seasonMissing,
+            reported: seasonMissing || previous.answered !== request,
           }));
         }
       });
     return () => controller.abort();
-  }, [active, attempt, seasonCode, resultsRevision]);
+  }, [active, checks, request, seasonCode]);
 
   // The session recovers by itself once the connection is back, so the rounds must too.
   useEffect(() => {
     if (!active || state.status !== "error") return;
-    const retry = () => setAttempt((previous) => previous + 1);
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
+    const check = () => setChecks((previous) => previous + 1);
+    window.addEventListener("online", check);
+    return () => window.removeEventListener("online", check);
   }, [active, state.status]);
 
-  const current = state.seasonCode === seasonCode ? state : undefined;
-  const failed = current?.status === "error" && !current.quiet;
-  const listShown = Boolean(current?.data) && !failed;
-
-  // A round can be published while the page waits in the background. Nobody asked for this read,
-  // so when it fails the list simply stays. A caller with a new revision did ask for one.
+  // A round can be published while the page waits in the background.
   useEffect(() => {
     if (!active) return;
-    function resume() {
-      if (document.hidden) return;
-      quietRevision.current = listShown ? resultsRevision : null;
-      setAttempt((previous) => previous + 1);
+    function check() {
+      if (!document.hidden) setChecks((previous) => previous + 1);
     }
-    document.addEventListener("visibilitychange", resume);
-    return () => document.removeEventListener("visibilitychange", resume);
-  }, [active, listShown, resultsRevision]);
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [active]);
 
+  const current = state.seasonCode === seasonCode ? state : undefined;
   return {
     data: current?.data,
     loading: !current || current.status === "loading",
-    failed,
+    failed: current?.status === "error" && current.reported,
     seasonMissing: current?.status === "error" && current.seasonMissing,
     reload: () => setAttempt((previous) => previous + 1),
   };

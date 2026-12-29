@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refresh";
 import { usePublishedRounds } from "./use-published-rounds";
 
 const seasonCode = "sample-2026";
@@ -60,7 +61,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", read);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it.each([
   ["an empty season", []],
@@ -114,6 +118,34 @@ it("still reports a refresh that the player asked for, also after a failed retur
   expect(names()).toEqual(["Runda 3"]);
 });
 
+it("reports a failed return at once during a match and reads only once", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-21T19:30:00Z"));
+  const kickoffs = ["2026-10-21T19:00:00Z"];
+  read.mockResolvedValueOnce(published(3));
+  const { result } = renderHook(() => {
+    const rounds = usePublishedRounds(seasonCode);
+    useMatchdayRefresh(kickoffs, rounds.reload);
+    return rounds;
+  });
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  vi.setSystemTime(new Date("2026-10-21T19:45:00Z"));
+  read.mockRejectedValueOnce(new TypeError("Offline"));
+  await leaveAndReturn();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(result.current).toMatchObject({ failed: true, loading: false });
+  expect(result.current.data?.rounds).toHaveLength(1);
+});
+
+it("reports a failure when the page is opened again with an older list", async () => {
+  const { rerender, result, names } = await renderRounds(published(3));
+  rerender({ active: false });
+  read.mockRejectedValueOnce(new TypeError("Offline"));
+  await act(async () => rerender({ active: true }));
+  expect(result.current.failed).toBe(true);
+  expect(names()).toEqual(["Runda 3"]);
+});
+
 it("reads once when the page also refreshes itself on return and reports that failure", async () => {
   read.mockResolvedValueOnce(published(3));
   const { result } = renderHook(() => {
@@ -131,6 +163,18 @@ it("reads once when the page also refreshes itself on return and reports that fa
   expect(read).toHaveBeenCalledTimes(2);
   expect(result.current).toMatchObject({ failed: true, loading: false });
   expect(result.current.data?.rounds).toHaveLength(1);
+});
+
+it("keeps reporting a failure once the season is gone", async () => {
+  const { names, result } = await renderRounds(published(3));
+  read.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  await leaveAndReturn();
+  expect(result.current).toMatchObject({ failed: true, seasonMissing: true });
+  expect(names()).toBeUndefined();
+
+  read.mockRejectedValueOnce(new TypeError("Offline"));
+  await leaveAndReturn();
+  expect(result.current).toMatchObject({ failed: true, seasonMissing: false });
 });
 
 it("does not read on return while another page is shown", async () => {
