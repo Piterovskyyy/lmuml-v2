@@ -198,8 +198,9 @@ it("leads from the top of Start to saving once a pick is typed in", async () => 
   const save = screen.getByRole("button", { name: "Zapisz typy (1)" });
   expect(save).toHaveFocus();
   fireEvent.click(save);
-  expect(await screen.findByRole("button", { name: "Wpisz typy" })).toBeVisible();
-  expect(shortcut()).toHaveTextContent(/Brakuje 1 typu/);
+  expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+  scrollPicks(false);
+  expect(shortcut()).toHaveTextContent(/^Brakuje 1 typuTypuj do 22 października, 21:00/);
 });
 
 it("leads from the top of Start to a pick that has to be confirmed before saving", async () => {
@@ -264,6 +265,40 @@ it.each([
   leave();
   expect(await screen.findByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
   expect(shortcut()).toHaveTextContent(/^Niezapisane typy: 1/);
+});
+
+it.each([
+  ["the last missing pick", "Wpisz typy"],
+  ["picks typed on an earlier visit", "Przejdź do zapisu"],
+])("keeps the space above the card after saving %s", async (name, action) => {
+  const celtic = homeMatch(4, "Celtic", "2026-10-21T19:00:00Z");
+  const server = serveHome({
+    rounds: [homeRound(4, [...liveRound.matches, celtic]), played],
+    saved: { [matchId(4)]: [1, 0] },
+  });
+  const visit = renderHome();
+  await screen.findByRole("button", { name: "Wpisz typy" });
+  type(goals("Barcelona", "Barcelona"), "2");
+  type(goals("Milan", "Barcelona"), "2");
+  if (name !== "the last missing pick") {
+    visit.unmount();
+    renderHome();
+  }
+  const place = (await screen.findByRole("button", { name: action })).parentElement;
+  scrollPicks(true);
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+  expect(server.state.saved).toEqual({ [matchId(3)]: [2, 2], [matchId(4)]: [1, 0] });
+
+  // There is nothing left to report, but the next tap must still land in the field it aims at.
+  expect(place).toBeInTheDocument();
+  expect(place).not.toBeVisible();
+  act(() => goals("Celtic", "Celtic").focus());
+  expect(place).toBeInTheDocument();
+  expect(place).not.toBeVisible();
+
+  scrollPicks(false);
+  expect(place).not.toBeInTheDocument();
 });
 
 it("adds nothing above the picks when a change is saved without leaving them", async () => {
@@ -336,6 +371,50 @@ it("points to unsaved picks from an earlier visit at once and keeps their place 
   expect(place).not.toBeVisible();
   scrollPicks(false);
   expect(place).not.toBeInTheDocument();
+});
+
+it("scrolls by as much as the page above the picks changes while the player edits them", async () => {
+  // As in WebKit. Other browsers keep the visible content in place themselves.
+  vi.spyOn(CSS, "supports").mockReturnValue(false);
+  const layouts = new Map<Element, () => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly notify: () => void) {}
+      observe = (element: Element) => void layouts.set(element, this.notify);
+      disconnect = () => layouts.clear();
+    },
+  );
+  const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+  const server = serveHome({ rounds: [liveRound, played] });
+  renderHome();
+  await screen.findByRole("button", { name: "Wpisz typy" });
+  const page = screen.getByRole("form", { name: "Szybkie typowanie" }).closest(".home-start")!;
+  const list = page.querySelector(".home-pick-list")!;
+  let top = 400;
+  vi.spyOn(list, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, top, 300, 200));
+  const layOut = (next: number) => {
+    top = next;
+    layouts.get(page)?.();
+  };
+  layOut(350);
+  expect(scrollBy).not.toHaveBeenCalled();
+
+  act(() => goals("Barcelona", "Barcelona").focus());
+  server.state.failing = ["ranking"];
+  await receiveResults(1);
+  expect(await screen.findByText(/^Nie udało się odświeżyć wyników/)).toBeVisible();
+  layOut(460);
+  expect(scrollBy.mock.calls).toEqual([[{ top: 110, behavior: "instant" }]]);
+  layOut(460);
+  expect(scrollBy).toHaveBeenCalledOnce();
+  // The notice goes away with the next good answer.
+  layOut(350);
+  expect(scrollBy).toHaveBeenLastCalledWith({ top: -110, behavior: "instant" });
+
+  scrollPicks(false);
+  layOut(500);
+  expect(scrollBy).toHaveBeenCalledTimes(2);
 });
 
 it("says which goal helps the most and what the other one costs", async () => {
