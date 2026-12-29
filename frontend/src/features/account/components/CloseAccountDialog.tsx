@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +25,11 @@ export function CloseAccountDialog({ session, disabled, onFinish }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const passwordField = useRef<HTMLInputElement>(null);
+
+  // The field is disabled while the request runs, so it has to get the focus back.
+  useEffect(() => {
+    if (error) passwordField.current?.focus();
+  }, [error]);
 
   async function closeAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

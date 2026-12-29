@@ -354,6 +354,7 @@ export function PlayerAccountPage({ preferences }: { preferences?: ReactNode }) 
           ),
         async () => {
           const refreshed = await loadSession();
+          focusOnReturn.current = refreshed !== null;
           if (refreshed && !refreshed.authenticated) {
             setFeedback({
               kind: "error",

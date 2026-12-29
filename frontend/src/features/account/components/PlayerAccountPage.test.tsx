@@ -309,6 +309,24 @@ it("closes only the current account and clears only its local drafts after confi
   }
 });
 
+it("returns to the password field when it does not confirm closing the account", async () => {
+  vi.stubGlobal("fetch", async (url: string) =>
+    url === accountPath + "/session"
+      ? Response.json(signedIn)
+      : new Response(null, { status: 422 }),
+  );
+  render(<PlayerAccountPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Usuń konto" }));
+  const password = screen.getByLabelText("Obecne hasło");
+  fireEvent.change(password, { target: { value: testPassword } });
+  const close = screen.getByRole("button", { name: "Usuń konto na zawsze" });
+  close.focus();
+  fireEvent.click(close);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Obecne hasło jest nieprawidłowe.");
+  expect(password).toHaveValue("");
+  expect(password).toHaveFocus();
+});
+
 it("remembers a device only by choice and asks for confirmation before ending all sessions", async () => {
   let session: PlayerSession = signedOut;
   const requests = vi.fn(async (url: string, init?: RequestInit) => {
@@ -329,6 +347,7 @@ it("remembers a device only by choice and asks for confirmation before ending al
   fireEvent.click(screen.getByRole("button", { name: "Zaloguj się" }));
   const name = "Wyloguj ze wszystkich urządzeń";
   const logoutAll = await screen.findByRole("button", { name });
+  await waitFor(() => expect(screen.getByRole("heading", { name: /^Cześć/ })).toHaveFocus());
   const login = requests.mock.calls.find(([url]) => url.endsWith("/login"))!;
   expect((login[1]?.body as URLSearchParams).get("rememberMe")).toBe("true");
   fireEvent.click(logoutAll);
