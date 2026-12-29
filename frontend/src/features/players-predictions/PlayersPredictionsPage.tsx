@@ -122,7 +122,11 @@ export function PlayersPredictionsPage({
   }
 
   useSeasonUpdates(seasonCode, reload, {
-    enabled: Boolean(season),
+    // New results do not bring back a missing round or a lost access.
+    enabled:
+      Boolean(season) &&
+      current?.status !== PlayersPredictionsReadStatus.Missing &&
+      current?.status !== PlayersPredictionsReadStatus.Unavailable,
     fixturesCapturedAt: season?.fixturesCapturedAt,
     fixturesRevision: season?.fixturesRevision,
   });

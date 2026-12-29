@@ -730,6 +730,35 @@ it.each([
 });
 
 it.each([
+  [404, "Ta runda jest niedostępna."],
+  [403, "Typy graczy są chwilowo niedostępne."],
+])(
+  "leaves the message about a refused read (%i) alone when results change",
+  async (status, text) => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const sockets = mockWebSocket();
+    const read = vi.fn(async () => new Response(null, { status }));
+    vi.stubGlobal("fetch", async (path: string) =>
+      path === roundsEndpoint
+        ? Response.json({ ...rounds, fixturesCapturedAt: "2030-01-09T21:00:00Z" })
+        : read(),
+    );
+    render(<PlayersPredictionsPage seasonCode={seasonCode} />);
+    const alert = await screen.findByRole("alert");
+    expect(sockets).not.toHaveLength(0);
+    await act(async () => {
+      for (const socket of sockets) {
+        socket.open();
+        socket.fixtures("2030-01-11T21:00:00Z");
+      }
+    });
+    expect(screen.getByRole("alert")).toBe(alert);
+    expect(alert).toHaveTextContent(text);
+    expect(read).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([
   ["during the match", "2030-01-09T20:30:00Z", "2030-01-09T21:00:00Z"],
   ["after a correction the next day", "2030-01-10T10:00:00Z", "2030-01-10T14:00:00Z"],
 ])("reads a result and its points once each on return %s", async (_, openedAt, returnedAt) => {
