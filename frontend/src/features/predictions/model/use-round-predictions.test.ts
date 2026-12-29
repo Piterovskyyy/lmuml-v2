@@ -128,7 +128,8 @@ it("refreshes another editor after an in-flight save and keeps an edit made duri
   });
   await waitFor(() => expect(second.result.current.entry(match).saved?.home).toBe(2));
   expect(second.result.current.entry(match).draft).toEqual({ home: "3", away: "1" });
-  expect(second.result.current.entry(match).needsReview).toBe(true);
+  expect(second.result.current.entry(match).needsReview).toBe(false);
+  expect(second.result.current.entry(match).expectedRevision).toBe(saved.revision);
   expect(fetchMock.mock.calls.filter(([, options]) => options.method === "POST")).toHaveLength(1);
 });
 

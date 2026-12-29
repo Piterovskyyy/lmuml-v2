@@ -66,12 +66,13 @@ export function roundSaveStatus(
   if (editor.withdrawing) return "Wycofuję typy…" + incomplete;
   if (editor.saving) return "Zapisuję typy…" + incomplete;
   if (editor.loading) return "Odświeżam Twoje typy…" + incomplete;
-  const missedKickoff = tooLate.length > 0 ? predictionCopy.missedKickoff(tooLate.length) : "";
-  const feedback = editor.feedback ? formatPredictionFeedback(editor.feedback) : "";
-  const current = feedback || (ready.length > 0 ? predictionCopy.readyToSave(ready.length) : "");
-  if (current || missedKickoff) {
-    return [current, missedKickoff].filter(Boolean).join(" ") + incomplete;
-  }
+  // The result of the last action does not hide picks that still wait on this device.
+  const messages = [
+    editor.feedback ? formatPredictionFeedback(editor.feedback) : "",
+    ready.length > 0 ? predictionCopy.readyToSave(ready.length) : "",
+    tooLate.length > 0 ? predictionCopy.missedKickoff(tooLate.length) : "",
+  ].filter(Boolean);
+  if (messages.length > 0) return messages.join(" ") + incomplete;
   if (missingMatches.length || changed.length) return "Wpisz wynik i zapisz typy." + incomplete;
   return unavailableMatchCount ? "Typy dostępnych meczów zapisane." : "Wszystkie typy zapisane.";
 }

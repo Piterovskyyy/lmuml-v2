@@ -122,8 +122,8 @@ export function PlayerRoundPredictions({
   const review = changed.filter((match) => entry(match).needsReview);
   const interactive = active && !editor.recovering;
   const feedback = editor.feedback;
-  const editing =
-    changed.length > 0 && !feedback && !editor.loading && !editor.saving && !editor.withdrawing;
+  const idle = !editor.loading && !editor.saving && !editor.withdrawing;
+  const editing = changed.length > 0 && !feedback && idle;
 
   function focusNextMissing() {
     const previous = lastJump.current;
@@ -213,7 +213,7 @@ export function PlayerRoundPredictions({
                 <p>Do uzupełnienia: {missingMatches.length}</p>
               )}
               {changed.length > 0 && (
-                <p data-repeats-status={editing && ready.length === changed.length}>
+                <p data-repeats-status={idle && ready.length === changed.length}>
                   <span className={incomplete > 0 ? "prediction-unsaved-partial" : undefined}>
                     {predictionCopy.unsavedCount(changed.length)}
                   </span>

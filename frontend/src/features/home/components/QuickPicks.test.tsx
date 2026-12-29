@@ -33,6 +33,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const screens = [
+  { name: "Start", Page: HomePage },
+  { name: "My Picks", Page: PublishedPredictionsPage },
+];
+
 const renderHome = () => render(<HomePage seasonCode={homeSeason} />);
 const goals = (team: string, home: string) =>
   screen.getByRole("textbox", { name: `Gole: ${team}, mecz ${home} — Milan` });
@@ -125,6 +130,25 @@ it("names unsaved picks before it calls any missing or all of them saved", async
   expect(screen.getByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
 });
 
+it.each(screens)(
+  "sends a correction typed during a save with the next one on $name",
+  async ({ Page }) => {
+    const server = serveHome({ rounds: [closest] });
+    render(<Page seasonCode={homeSeason} />);
+    await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+    pick("Bayern", ["6", "5"]);
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+    type(goals("Bayern", "Bayern"), "7");
+
+    expect(await screen.findByText("Zapisano teraz: 1. Gotowe do zapisania: 1.")).toBeVisible();
+    expect(screen.getByText("Niezapisane typy: 1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+    expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+    expect(server.state.saved).toEqual({ [matchId(2)]: [7, 5] });
+    expect(screen.queryByText("Niezapisane typy: 1")).toBeNull();
+  },
+);
+
 it("counts unsaved picks with the same words in My Picks", async () => {
   serveHome({ rounds: [closest] });
   const home = renderHome();
@@ -174,11 +198,6 @@ it("reports a pick that was not saved before the last kickoff of the round", asy
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button", { name: "Wpisz typy" })).toBeNull();
 });
-
-const screens = [
-  { name: "Start", Page: HomePage },
-  { name: "My Picks", Page: PublishedPredictionsPage },
-];
 
 it.each(screens)(
   "says on $name that a change missed the kickoff, for as long as that match is on",

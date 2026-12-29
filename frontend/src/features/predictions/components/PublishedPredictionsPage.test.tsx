@@ -1075,11 +1075,16 @@ it("overwrites ready changes in one request and preserves a newer draft and the 
   expect(locked.queryByRole("textbox")).not.toBeInTheDocument();
   expect(locked.getByText("1 : 0")).toBeInTheDocument();
   expect(locked.getByText(/Za odwołany mecz nie przyznajemy punktów/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Zapisz typy" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Do potwierdzenia: 1" }));
-  expect(screen.getByRole("button", { name: "Potwierdź swój szkic" })).toHaveFocus();
-  fireEvent.click(screen.getByRole("button", { name: "Potwierdź swój szkic" }));
-  expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Potwierdź swój szkic" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  const saves = fetchMock.mock.calls.filter(([, options]) => options?.method === "POST");
+  expect(JSON.parse(String(saves[1][1]?.body)).predictions).toEqual([
+    expect.objectContaining({
+      matchId: bayern.id,
+      homeGoals: 4,
+      expectedRevision: newRevision,
+    }),
+  ]);
 });
 
 it("refreshes a corrected matchup, keeps the old pick visible and requires a newly entered score", async () => {
@@ -1728,7 +1733,7 @@ it("confirms withdrawal before deleting a saved score and preserves another matc
   expect(goals).toHaveValue("2");
 
   finishWithdrawal(Response.json({ status: "WITHDRAWN", serverNow }));
-  expect(await screen.findByText("Typ wycofany.")).toBeInTheDocument();
+  expect(await screen.findByText("Typ wycofany. Gotowe do zapisania: 1.")).toBeInTheDocument();
   expect(goals).toHaveValue("");
   expect(otherHome).toHaveValue("1");
   expect(otherAway).toHaveValue("0");
@@ -1783,7 +1788,11 @@ it("keeps a conflicted draft until the player reviews the new stored score", asy
   expect(goals).toHaveValue("3");
   expect(screen.getByRole("button", { name: "Zapisz typy" })).toBeDisabled();
 
-  fireEvent.click(screen.getByRole("button", { name: "Potwierdź swój szkic" }));
+  fireEvent.click(screen.getByRole("button", { name: "Do potwierdzenia: 1" }));
+  const confirm = screen.getByRole("button", { name: "Potwierdź swój szkic" });
+  expect(confirm).toHaveFocus();
+  fireEvent.click(confirm);
+  expect(screen.queryByRole("button", { name: "Do potwierdzenia: 1" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
   expect(await screen.findByText("Zapisano teraz: 1.")).toBeInTheDocument();
   const writes = fetchMock.mock.calls.filter(([, options]) => options?.method === "POST");

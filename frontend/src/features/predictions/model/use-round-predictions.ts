@@ -452,13 +452,18 @@ export function useRoundPredictions(
         for (const [id, score] of Object.entries(saved)) {
           const draft = current[id];
           if (
-            draft &&
-            draft.homeTeamId === score.homeTeamId &&
-            draft.awayTeamId === score.awayTeamId &&
-            !draftChanged(draft.score, score)
-          ) {
+            !draft ||
+            draft.homeTeamId !== score.homeTeamId ||
+            draft.awayTeamId !== score.awayTeamId
+          )
+            continue;
+          if (!draftChanged(draft.score, score)) {
             if (next === current) next = { ...current };
             delete next[id];
+          } else if (draft.expectedRevision === submitted.get(id)?.expectedRevision) {
+            // A correction typed during this save continues from the version it has just created.
+            if (next === current) next = { ...current };
+            next[id] = { ...draft, expectedRevision: score.revision ?? null };
           }
         }
         return next;
