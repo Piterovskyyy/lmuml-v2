@@ -125,6 +125,7 @@ export function PlayerHome({
       shared={picks}
       player={standing?.player}
       nextGoals={ranking?.nextGoals}
+      shownAt={shownAt}
       seasonCode={seasonCode}
     />
   );

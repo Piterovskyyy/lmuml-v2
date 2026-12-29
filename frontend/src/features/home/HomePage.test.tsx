@@ -542,9 +542,9 @@ it("refreshes everything after new results and keeps the last ones when that fai
 
   server.state.failing = ["ranking"];
   await receiveResults(2);
-  expect(await title(/O 19:21: 4\.\smiejsce/)).toBeVisible();
+  expect(await title(/O 19:29: 4\.\smiejsce/)).toBeVisible();
   expect(
-    screen.getByText(/Nie udało się odświeżyć wyników\. Pokazujemy dane z 19:21\./),
+    screen.getByText(/Nie udało się odświeżyć wyników\. Pokazujemy dane z 19:29\./),
   ).toBeVisible();
 
   server.state.failing = [];
@@ -553,6 +553,61 @@ it("refreshes everything after new results and keeps the last ones when that fai
   expect(await title(/Na żywo: 1\.\smiejsce/)).toBeVisible();
   expect(screen.queryByText(/Nie udało się/)).toBeNull();
   expect(server.countRequests("/session")).toBe(1);
+});
+
+it("gives the time of the results when the provider stops answering during a match", async () => {
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+  });
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  const entry = { ...rankingEntry(1, 1, "Ala", 48), officialPosition: 1, livePoints: 8 };
+  const goal = { matchId: matchId(2), homeGoals: 1, awayGoals: 0 };
+  const server = serveHome({
+    rounds: [liveRound, played],
+    capturedAt: "2026-10-21T17:29:00Z",
+    ranking: {
+      projectedEntries: [{ ...entry, livePredictions: 1 }],
+      nextGoals: [
+        { ...goal, home: { points: 50, position: 1 }, away: { points: 40, position: 2 } },
+      ],
+    },
+  });
+  renderHome();
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Na żywo: 1\.\smiejsce$/);
+  expect(screen.getByRole("heading", { name: "Komu kibicować" })).toBeVisible();
+
+  // The connection to our own server stays open and has nothing new to say.
+  await act(async () => {
+    sockets[0].open();
+    sockets[0].fixtures("2026-10-21T17:29:00Z", undefined, 1);
+  });
+  await act(async () => vi.advanceTimersByTimeAsync(5 * 60_000));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^O 19:29: 1\.\smiejsce$/);
+  expect(screen.getByText(/Czekamy na nowsze wyniki\./)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Ranking o 19:29" })).toBeVisible();
+  expect(screen.queryByText(/kibicować|Gol:|Na żywo|Teraz grają/)).toBeNull();
+  const matches = within(screen.getByRole("region", { name: "Wyniki z 19:29" }));
+  fireEvent.click(matches.getByRole("button", { name: /Arsenal/ }));
+  expect(within(screen.getByRole("dialog")).getByText(/^Dane z 19:29/)).toBeVisible();
+
+  server.state.capturedAt = "2026-10-21T17:35:30Z";
+  await act(async () => {
+    sockets.at(-1)!.open();
+    sockets.at(-1)!.fixtures("2026-10-21T17:35:30Z", undefined, 2);
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(screen.getByText(/^Na żywo: 1\.\smiejsce$/)).toBeInTheDocument();
+});
+
+it("shows a guest the time of delayed results", async () => {
+  serveHome({ session: guest, rounds: [liveRound], capturedAt: "2026-10-21T17:21:00Z" });
+  renderHome();
+  expect(await screen.findByRole("heading", { name: "Wyniki z 19:21" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Ranking o 19:21" })).toBeVisible();
+  const scoring = await region("Sprawdź, ile dałby Twój typ");
+  expect(scoring.getByText("Trwa, wynik z 19:21")).toBeVisible();
+  expect(scoring.getByRole("status")).toHaveTextContent(/^Taki typ dałby/);
 });
 
 it("compares live points with the player's previous visit", async () => {

@@ -40,7 +40,7 @@ Etap wyznacza `homeStage` z opublikowanych rund. Mecz po planowanej godzinie roz
 - Skrót leży nad polami, a WebKit nie wyrównuje przewinięcia, gdy coś nad nimi zmieni wysokość. Dlatego pisanie w karcie typów nie dodaje, nie usuwa ani nie podmienia skrótu. Od pierwszej zmiany reaguje on tylko na dane z serwera, a „Niezapisane typy” pojawiają się po zejściu karty z ekranu albo ukryciu karty przeglądarki (`use-editing-hold.ts`). Szkice sprzed otwarcia strony widać w nim od razu.
 - „Od Twojej wizyty” porównuje punkty i gole z ostatnim stanem zapisanym w tej przeglądarce (`last-visit.ts`). Wylogowanie i usunięcie konta kasują ten zapis.
 - Gość sprawdza punktację na trwającym albo ostatnim meczu. Liczy ją `scorePrediction` w przeglądarce. Typy rozlicza backend, a zgodność obu wersji sprawdzają [wspólne przykłady](../../backend/src/test/resources/scoring-examples.csv).
-- Mecze, ranking, podsumowanie i typy graczy odświeżają się razem po zmianie wyników i po powrocie do karty. Po błędzie zostają poprzednie dane z godziną ich pobrania.
+- Mecze, ranking, podsumowanie i typy graczy odświeżają się razem po zmianie wyników i po powrocie do karty. Po błędzie zostają poprzednie dane z godziną ich pobrania. Tę samą godzinę Start pokazuje zamiast „Na żywo”, gdy trwa mecz, a dostawca wyników nie odpowiada dłużej niż 5 minut (`use-results-delay.ts`). Znikają wtedy podpowiedzi o następnym golu.
 - [Podsumowanie rundy](season-matches-api.md#podsumowanie-rundy) prowadzi do jej rankingu i do meczu z najlepszym typem gracza.
 
 ## Uruchomienie

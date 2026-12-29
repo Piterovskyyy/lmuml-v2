@@ -50,12 +50,15 @@ export function MatchDetailsDialog({
   match,
   children,
   seasonCode,
+  shownAt,
   onOpenMatchChange,
   onClose,
   restoreFocus,
 }: {
   match: FootballMatch;
   seasonCode?: string;
+  /** The time of the shown result when it is delayed. */
+  shownAt?: string;
 } & (
   | {
       children: ReactElement;
@@ -130,7 +133,7 @@ export function MatchDetailsDialog({
             <ScoreboardTeam team={match.awayTeam} />
           </div>
           <DialogDescription>
-            {statusLabel(match)} ·{" "}
+            {shownAt ? `Dane z ${shownAt}` : statusLabel(match)} ·{" "}
             {match.kickoffAt ? (
               <span className="whitespace-nowrap">
                 {kickoffDate.format(new Date(match.kickoffAt))}

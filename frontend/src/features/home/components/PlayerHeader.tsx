@@ -63,7 +63,7 @@ function headerCopy(props: PlayerHeaderProps): { title: string; sentences: unkno
         official
           ? `Oficjalnie ${official === position ? "też " : ""}${official}. miejsce.`
           : "Oficjalnie jeszcze bez miejsca.",
-        !shownAt && props.sinceLastVisit,
+        shownAt ? "Czekamy na nowsze wyniki." : props.sinceLastVisit,
       ],
     };
   }

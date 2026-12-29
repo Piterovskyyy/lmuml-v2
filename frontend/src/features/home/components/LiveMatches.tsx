@@ -32,6 +32,7 @@ export function LiveMatches({
   shared,
   player,
   nextGoals = [],
+  shownAt,
   seasonCode,
 }: {
   matches: readonly FootballMatch[];
@@ -41,6 +42,8 @@ export function LiveMatches({
   player: StandingRow | undefined;
   /** What one more goal would change in that ranking. */
   nextGoals: readonly NextGoalPlaces[] | undefined;
+  /** The time of the last results when they are delayed. Advice needs the current score. */
+  shownAt: string | undefined;
   seasonCode: string;
 }) {
   const picks = shared?.players.find((player) => player.isCurrentPlayer)?.predictions;
@@ -54,7 +57,10 @@ export function LiveMatches({
     return revealed ? predictionCopy.noPick : undefined;
   }
 
-  const rows = matches.map((match) => ({ match, outcomes: goalOutcomes(match, nextGoals) }));
+  const rows = matches.map((match) => ({
+    match,
+    outcomes: shownAt ? [] : goalOutcomes(match, nextGoals),
+  }));
   const advice =
     player &&
     whomToSupport(
@@ -65,13 +71,18 @@ export function LiveMatches({
   return (
     <section className="home-card" aria-labelledby="home-live-title">
       <h2 className="home-card-heading" id="home-live-title">
-        {advice ? "Komu kibicować" : "Teraz grają"}
+        {shownAt ? `Wyniki z ${shownAt}` : advice ? "Komu kibicować" : "Teraz grają"}
       </h2>
       {advice && <p>{advice}</p>}
       <div className="home-fixtures">
         {rows.map(({ match, outcomes }) => (
           <div key={match.id}>
-            <HomeFixtureRow match={match} seasonCode={seasonCode} note={note(match)} />
+            <HomeFixtureRow
+              match={match}
+              seasonCode={seasonCode}
+              note={note(match)}
+              shownAt={shownAt}
+            />
             {player && outcomes.length > 0 && <GoalOutcomes outcomes={outcomes} player={player} />}
           </div>
         ))}

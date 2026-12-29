@@ -26,7 +26,7 @@ export function GuestHome({
   /** False when the server could not say who is signed in, or the notice asks to sign in again. */
   offerAccount: boolean;
 }) {
-  const { seasonCode, stage, round, rounds, now, picks } = data;
+  const { seasonCode, stage, round, rounds, now, picks, shownAt } = data;
   const live = stage === HomeStage.Live;
   const matches = rounds.flatMap((item) => item.matches).sort(byKickoff);
   const underway = matches.filter((match) => isUnderway(match, now));
@@ -47,14 +47,10 @@ export function GuestHome({
         {notice}
         <IncompleteRoundsNotice rounds={rounds} />
       </div>
-      {data.published && <TryScoring rounds={rounds} />}
+      {data.published && <TryScoring rounds={rounds} shownAt={shownAt} />}
       <div className="home-side">
         {(rows || !data.ranking.failed) && (
-          <HomeRanking
-            rows={rows}
-            live={live ? { shownAt: data.shownAt } : undefined}
-            places={[]}
-          />
+          <HomeRanking rows={rows} live={live ? { shownAt } : undefined} places={[]} />
         )}
         {data.recap && (
           <HomeRoundRecap recap={{ ...data.recap, personal: null }} showResult={false} />
@@ -70,7 +66,11 @@ export function GuestHome({
         <section className="home-card" aria-labelledby="home-fixtures-title">
           <header className="home-card-title">
             <h2 className="home-card-heading" id="home-fixtures-title">
-              {underway.length > 0 ? "Teraz i wkrótce" : "Najbliższe mecze"}
+              {underway.length === 0
+                ? "Najbliższe mecze"
+                : shownAt
+                  ? `Wyniki z ${shownAt}`
+                  : "Teraz i wkrótce"}
             </h2>
             <Button asChild variant="link">
               <a href={PLAYER_PAGES[AppPage.Competitions].href}>Wszystkie</a>
@@ -78,7 +78,12 @@ export function GuestHome({
           </header>
           <div className="home-fixtures">
             {fixtures.map((match) => (
-              <HomeFixtureRow key={match.id} match={match} seasonCode={seasonCode} />
+              <HomeFixtureRow
+                key={match.id}
+                match={match}
+                seasonCode={seasonCode}
+                shownAt={underway.includes(match) ? shownAt : undefined}
+              />
             ))}
           </div>
         </section>
