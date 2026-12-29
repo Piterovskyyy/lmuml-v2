@@ -366,6 +366,41 @@ describe("the round shown first", () => {
     expect(select).toHaveValue(nextRoundId);
   });
 
+  it.each(["#typy-graczy", "#pojedynek"])(
+    "changes at the first kickoff in %s while the page stays open, not at publication",
+    async (hash) => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      vi.setSystemTime(new Date("2030-01-16T19:55:00Z"));
+      window.history.replaceState(null, "", `/${hash}`);
+      let published = rounds.rounds;
+      vi.stubGlobal("fetch", async (path: string) =>
+        Response.json(
+          path === roundsEndpoint
+            ? { ...rounds, rounds: published }
+            : { ...predictions, roundId: path.split("/").at(-2) },
+        ),
+      );
+      const page = hash === "#pojedynek" ? AppPage.PlayerDuel : AppPage.PlayerPredictions;
+      await act(async () => {
+        render(<PlayersPredictionsPage seasonCode={seasonCode} page={page} />);
+      });
+      const select = screen.getByRole("combobox", { name: "Wybierz rundę" });
+      const later = {
+        ...nextRound(match(30, MatchState.Scheduled, "2030-01-23T20:00:00Z")),
+        id: "50000000-0000-4000-8000-000000000005",
+        number: 5,
+        name: "Runda 5",
+      };
+      published = [later, nextRound(upcoming), ...rounds.rounds];
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Odśwież" })));
+      await act(async () => vi.advanceTimersByTimeAsync(4 * matchdayRefreshIntervalMs));
+      expect(select).toHaveValue(roundId);
+
+      await act(async () => vi.advanceTimersByTimeAsync(2 * matchdayRefreshIntervalMs));
+      expect(select).toHaveValue(nextRoundId);
+    },
+  );
+
   it("stays the newest one before any match of the season", async () => {
     const published = [nextRound(upcoming), ...rounds.rounds];
     const select = await openAt("2029-12-20T12:00:00Z", "#typy-graczy", published);

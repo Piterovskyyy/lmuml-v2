@@ -79,7 +79,8 @@ export function PlayersPredictionsPage({
       matches.some((match) => canRevealPrediction(match, now)),
     );
   }, [season]);
-  const round = rounds.find(({ id }) => id === selectedRoundId) ?? latestStartedRound ?? rounds[0];
+  const selectedRound = rounds.find(({ id }) => id === selectedRoundId);
+  const round = selectedRound ?? latestStartedRound ?? rounds[0];
   const { current, reload: reloadPicks } = usePlayersPredictions(round?.id);
   const data = current?.data;
   const loading = current?.status === PlayersPredictionsReadStatus.Loading;
@@ -108,12 +109,15 @@ export function PlayersPredictionsPage({
     reloadPicks();
   }
 
+  // Without a chosen round the first kickoff of a later one changes the round on the page.
   const kickoffs = useMemo(
     () =>
-      round?.matches.flatMap((match) =>
-        match.kickoffAt && refreshStates.has(match.status.state) ? [match.kickoffAt] : [],
+      (selectedRound ? [selectedRound] : (season?.rounds ?? [])).flatMap(({ matches }) =>
+        matches.flatMap((match) =>
+          match.kickoffAt && refreshStates.has(match.status.state) ? [match.kickoffAt] : [],
+        ),
       ),
-    [round],
+    [season, selectedRound],
   );
   useMatchdayRefresh(kickoffs, refresh, {
     enabled: Boolean(data) && !loading,
