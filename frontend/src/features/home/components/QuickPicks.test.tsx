@@ -335,6 +335,53 @@ it("shows the whole message to a player who loses the server while saving", asyn
   expect(goals("Bayern", "Bayern")).toHaveValue("2");
 });
 
+it("does not call a pick unsaved or missing while Start checks a save that lost its answer", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-21T18:44:55Z"));
+  const live = homeMatch(1, "Arsenal", "2026-10-21T17:00:00Z", MatchState.Live, [1, 0]);
+  serveHome({ rounds: [homeRound(4, [live, ...closest.matches.slice(1)])] });
+  const wait = (milliseconds: number) => act(async () => vi.advanceTimersByTimeAsync(milliseconds));
+  await act(async () => renderHome());
+  await act(() => vi.dynamicImportSettled());
+  await wait(1);
+  pick("Bayern", ["2", "2"]);
+  expect(screen.getByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
+
+  const serve = globalThis.fetch;
+  let finishRead: (() => void) | undefined;
+  let answerLost = false;
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    const response = await serve(path, options);
+    if (options?.method === "POST") {
+      answerLost = true;
+      throw new TypeError("Failed to fetch");
+    }
+    if (answerLost && path.endsWith(`${roundId(4)}/predictions`)) {
+      await new Promise<void>((resolve) => (finishRead = resolve));
+    }
+    return response;
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  await wait(1);
+  expect(finishRead).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Twoje typy" })).toBeVisible();
+  const row = within(screen.getByRole("group", { name: "Twój typ: Bayern – Milan" }));
+  expect(row.getByText("Sprawdzam zapis…")).toBeVisible();
+  expect(screen.queryByText(/Niezapisan|Brakuje \d+ typ/)).toBeNull();
+  expect(screen.queryByRole("button", { name: /Przejdź do zapisu|Wpisz typy/ })).toBeNull();
+
+  // The match kicks off before the stored picks are known.
+  await wait(6_000);
+  expect(screen.getByText(/^Bayern – Milan:/)).toHaveTextContent(
+    "Bayern – Milan: Sprawdzam zapis…",
+  );
+  await act(async () => finishRead?.());
+  await wait(1);
+  expect(screen.getByRole("heading", { name: "Brakuje 1 typu" })).toBeVisible();
+  expect(screen.queryByText(/^Bayern – Milan:/)).toBeNull();
+});
+
 it("tells a player on Start that the session ended and that the typed scores are kept", async () => {
   const server = serveHome({ rounds: [closest] });
   renderHome();

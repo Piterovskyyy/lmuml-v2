@@ -36,7 +36,7 @@ Etap wyznacza `homeStage` z opublikowanych rund. Mecz po planowanej godzinie roz
 
 - Typy najbliższej rundy są podzielone według godziny rozpoczęcia. Na początku otwarta jest pierwsza godzina z brakami. Zapis obejmuje kompletne zmiany ze wszystkich godzin. Edytor, szkice i obsługa konfliktów są wspólne z „Moimi typami” (`useRoundPredictions`, `round-picks.ts`).
 - Runda, w której gracz zaczął pisać, pozostaje na Starcie, dopóki ma otwarte mecze. Szkic meczu, który ruszył przed zapisem, ma osobny komunikat, dopóki ten mecz trwa.
-- Niezapisane typy mają pierwszeństwo przed brakującymi w nagłówku karty i w skrócie u góry strony. Start i Moje typy liczą je tymi samymi tekstami (`round-picks.ts`, `prediction-copy.ts`).
+- Niezapisane typy mają pierwszeństwo przed brakującymi w nagłówku karty i w skrócie u góry strony. Start i Moje typy liczą je tymi samymi tekstami (`round-picks.ts`, `prediction-copy.ts`). Gdy odpowiedź na zapis zaginie, typ może już być w bazie, więc do odczytu typów Start pokazuje neutralny nagłówek bez skrótu.
 - „Od Twojej wizyty” porównuje punkty i gole z ostatnim stanem zapisanym w tej przeglądarce (`last-visit.ts`). Wylogowanie i usunięcie konta kasują ten zapis.
 - Gość sprawdza punktację na trwającym albo ostatnim meczu. Liczy ją `scorePrediction` w przeglądarce. Typy rozlicza backend, a zgodność obu wersji sprawdzają [wspólne przykłady](../../backend/src/test/resources/scoring-examples.csv).
 - Mecze, ranking, podsumowanie i typy graczy odświeżają się razem po zmianie wyników i po powrocie do karty. Po błędzie zostają poprzednie dane z godziną ich pobrania.

@@ -51,6 +51,8 @@ type Props = {
   onMissingChange: (missing: MissingPicks | undefined) => void;
 };
 
+const checkingSave = "Sprawdzam zapis…";
+
 /** One digit completes most scores, so move on to the next empty field. */
 function focusNextEmpty({ target, nativeEvent, currentTarget }: FormEvent<HTMLElement>) {
   if (!(target instanceof HTMLInputElement) || !/^\d$/.test(target.value)) return;
@@ -96,8 +98,9 @@ export function QuickPicks({
     groups.find(({ kickoff }) => kickoff === chosenKickoff) ?? firstMissing ?? groups.at(0);
 
   const unsaved = changed.length > 0;
-  // After a failed refresh a pick that looks missing may be saved. A typed one still is not.
-  const missingUnknown = pending || (editor.loadError && !unsaved);
+  // After a failed refresh a pick that looks missing may be saved. A typed one still is not,
+  // unless its save lost the answer.
+  const missingUnknown = pending || editor.recovering || (editor.loadError && !unsaved);
   const missingCount = missingUnknown ? 0 : (unsaved ? changed : missingMatches).length;
   const missingKickoff = unsaved
     ? groups.find(({ matches }) => matches.some((match) => changed.includes(match)))?.kickoff
@@ -139,16 +142,21 @@ export function QuickPicks({
   }
 
   if (!selected && tooLate.length === 0) return null;
-  const heading = unsaved
-    ? predictionCopy.unsavedCount(changed.length)
-    : missingMatches.length > 0
-      ? `Brakuje ${polishCount(missingMatches.length, "typu", "typów", "typów")}`
-      : tooLate.length > 0
-        ? "Nie wszystkie typy są zapisane"
-        : "Masz wszystkie typy";
+  const heading = editor.recovering
+    ? "Twoje typy"
+    : unsaved
+      ? predictionCopy.unsavedCount(changed.length)
+      : missingMatches.length > 0
+        ? `Brakuje ${polishCount(missingMatches.length, "typu", "typów", "typów")}`
+        : tooLate.length > 0
+          ? "Nie wszystkie typy są zapisane"
+          : "Masz wszystkie typy";
+  const maybeSaved = (match: FootballMatch) =>
+    editor.pendingSave?.some(({ matchId }) => matchId === match.id);
 
   function pickState(match: FootballMatch) {
     const { draft, saved } = entry(match);
+    if (maybeSaved(match)) return { text: checkingSave };
     if (draftChanged(draft, saved)) {
       return { tone: "warning", text: scoreFromDraft(draft) ? "Niezapisany" : "Wpisz oba wyniki" };
     }
@@ -224,7 +232,8 @@ export function QuickPicks({
       )}
       {tooLate.map((match) => (
         <p key={match.id} role="status">
-          {match.homeTeam.name} – {match.awayTeam.name}: {pickNotice(predictions, match)}
+          {match.homeTeam.name} – {match.awayTeam.name}:{" "}
+          {maybeSaved(match) ? checkingSave : pickNotice(predictions, match)}
         </p>
       ))}
       {selected && (
@@ -269,7 +278,7 @@ export function QuickPicks({
             <div>
               <p role="status">
                 {editor.recovering
-                  ? "Sprawdzam zapis…"
+                  ? checkingSave
                   : roundSaveStatus(editor, picks, round.unavailableMatchCount)}
               </p>
               {changed.length > 0 && temporary && (
