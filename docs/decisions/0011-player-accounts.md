@@ -57,7 +57,7 @@ Od migracji V52 PostgreSQL przechowuje osobny wpis dla każdego logowania. Wpis 
 
 Domyślnie ciasteczko `LMUML_PLAYER` jest sesyjne. Żądania gracza przedłużają termin ważności o czas z `server.servlet.session.timeout` (domyślnie 30 minut). Po wybraniu opcji zapamiętania ciasteczko i wpis w bazie obowiązują przez 30 dni od logowania. Aktywność nie przesuwa tego terminu.
 
-Po restarcie serwera klient odtwarza sesję przez `GET /api/v1/player/session` i pobiera aktualny token CSRF. Przy odpowiedzi 403 na zapis klient ponownie sprawdza sesję i zachowuje szkic do ręcznego zatwierdzenia. Logowania administratora pozostają odrębne. Wdrożenia HTTPS wymagają ustawienia `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`.
+Po restarcie serwera klient odtwarza sesję przez `GET /api/v1/player/session` i pobiera aktualny token CSRF. Przy odpowiedzi 403 na zapis lub wycofanie typów klient pobiera sesję i raz ponawia to samo żądanie z nowym tokenem, jeśli sesja należy do tego samego gracza. Serwer odrzuca takie żądanie przed odczytaniem typów, a ponowienie zachowuje `expectedRevision`. W pozostałych przypadkach i po drugim 403 szkic czeka na ręczne zatwierdzenie. Logowania administratora pozostają odrębne. Wdrożenia HTTPS wymagają ustawienia `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`.
 
 ## Ograniczenie prób logowania
 
