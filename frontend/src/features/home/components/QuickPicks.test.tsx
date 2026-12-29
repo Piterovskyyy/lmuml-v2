@@ -253,6 +253,9 @@ it("keeps a missed kickoff in the save bar of My Picks while the player types on
   expect(missed()).toBeNull();
   type(goals("Celtic", "Celtic"), "4");
   expect(missed()?.parentElement).toHaveAttribute("data-editing", "true");
+  // The hidden status still says it to a screen reader, so the visible copy must not repeat it.
+  expect(missed()).toHaveAttribute("aria-hidden", "true");
+  expect(screen.getByRole("status")).toHaveTextContent(/^Nie zapisano przed meczem: 1\./);
 });
 
 it.each(screens)("counts a pick refused at kickoff once on $name", async ({ Page }) => {

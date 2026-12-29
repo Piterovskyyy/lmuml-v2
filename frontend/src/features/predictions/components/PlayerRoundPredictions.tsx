@@ -213,7 +213,8 @@ export function PlayerRoundPredictions({
                 <p>Do uzupełnienia: {missingMatches.length}</p>
               )}
               {editing && tooLate.length > 0 && (
-                <p className="prediction-missed-kickoff">
+                // The status above says it too. It is hidden on that screen, but not from readers.
+                <p className="prediction-missed-kickoff" aria-hidden="true">
                   {predictionCopy.missedKickoff(tooLate.length)}
                 </p>
               )}
