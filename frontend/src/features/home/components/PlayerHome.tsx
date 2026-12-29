@@ -3,6 +3,7 @@ import { DeferredContent } from "@/components/DeferredContent";
 import type { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
 import { canEditPrediction } from "@/features/predictions/model/prediction-availability";
+import { useOtherOpenRounds } from "@/features/predictions/model/use-other-open-rounds";
 import { RankingSort } from "@/features/ranking/api/player-ranking";
 import { playerPlaces } from "@/features/ranking/model/player-places";
 import { HomeStage, isUnderway } from "../model/home-stage";
@@ -67,6 +68,11 @@ export function PlayerHome({
     : // After the last kickoff the edited round stays, to report picks that were not saved in time.
       (rounds.find(({ id }) => id === data.openRoundId) ?? editedRound);
 
+  const otherRounds = useOtherOpenRounds(rounds, picksRound?.id, now, {
+    playerId,
+    checking: !confirmed,
+  });
+
   const { recap, picks } = data;
   const recapCard = data.loadingRecap ? (
     <p key="recap" className="published-message home-recap home-loading-recap" role="status">
@@ -94,6 +100,7 @@ export function PlayerHome({
         ref={quickPicks}
         playerId={playerId}
         round={picksRound}
+        otherRounds={otherRounds}
         active={confirmed}
         csrfToken={player.csrfToken}
         refreshSession={refreshSession}

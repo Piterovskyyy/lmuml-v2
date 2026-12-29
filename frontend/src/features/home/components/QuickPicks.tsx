@@ -12,6 +12,7 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { isKnockoutMatch } from "@/features/matches/model/competition-stage";
+import { OtherOpenRounds } from "@/features/predictions/components/OtherOpenRounds";
 import { PredictionScoreInputs } from "@/features/predictions/components/PredictionScoreInputs";
 import {
   picksPending,
@@ -24,10 +25,12 @@ import {
   roundSaveStatus,
   summarizeRoundPicks,
 } from "@/features/predictions/model/round-picks";
+import type { OpenRound } from "@/features/predictions/model/use-other-open-rounds";
 import { useRoundPredictions } from "@/features/predictions/model/use-round-predictions";
 import { commonCopy } from "@/lib/common-copy";
 import { AppPage, roundHash } from "@/lib/player-routes";
 import { polishCount } from "@/lib/polish-count";
+import { useFrozen } from "@/lib/use-frozen";
 import type { HomeRound } from "../model/home-stage";
 import { kickoffGroups } from "../model/kickoff-groups";
 import { useEditingHold } from "../model/use-editing-hold";
@@ -47,6 +50,8 @@ type Props = {
   ref?: Ref<QuickPicksHandle>;
   playerId: string;
   round: HomeRound;
+  /** Other open rounds with missing picks. */
+  otherRounds: readonly OpenRound[];
   active: boolean;
   csrfToken: string;
   refreshSession: () => void;
@@ -70,6 +75,7 @@ export function QuickPicks({
   ref,
   playerId,
   round,
+  otherRounds,
   active,
   csrfToken,
   refreshSession,
@@ -78,8 +84,11 @@ export function QuickPicks({
   onMissingChange,
 }: Props) {
   const titleId = useId();
-  const { card, cardRef, held, hold, release } = useEditingHold<MissingPicks | undefined>();
+  const { card, cardRef, held, editing, hold, release } = useEditingHold<
+    MissingPicks | undefined
+  >();
   const saveButton = useRef<HTMLButtonElement>(null);
+  const listedRounds = useFrozen(otherRounds, editing).filter(({ id }) => id !== round.id);
   const [chosenKickoff, setChosenKickoff] = useState<string>();
   const predictions = useRoundPredictions(
     playerId,
@@ -253,6 +262,7 @@ export function QuickPicks({
           </span>
         )}
       </header>
+      <OtherOpenRounds rounds={listedRounds} />
       {editor.loadError && (
         <div className="home-picks-problem">
           <p role="alert">Nie udało się odświeżyć Twoich typów.</p>

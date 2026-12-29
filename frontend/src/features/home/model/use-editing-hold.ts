@@ -7,16 +7,21 @@ import { useCallback, useRef, useState } from "react";
 export function useEditingHold<Value>() {
   const card = useRef<HTMLElement>(null);
   const [held, setHeld] = useState<{ value: Value }>();
+  const [editing, setEditing] = useState(false);
   const release = useCallback(() => setHeld(undefined), []);
 
   const cardRef = useCallback(
     (element: HTMLElement) => {
       card.current = element;
+      const leave = () => {
+        release();
+        setEditing(false);
+      };
       const observer = new IntersectionObserver((entries) => {
-        if (!entries.at(-1)?.isIntersecting) release();
+        if (!entries.at(-1)?.isIntersecting) leave();
       });
       const releaseWhenHidden = () => {
-        if (document.hidden) release();
+        if (document.hidden) leave();
       };
       observer.observe(element);
       document.addEventListener("visibilitychange", releaseWhenHidden);
@@ -24,7 +29,7 @@ export function useEditingHold<Value>() {
         card.current = null;
         observer.disconnect();
         document.removeEventListener("visibilitychange", releaseWhenHidden);
-        release();
+        leave();
       };
     },
     [release],
@@ -34,7 +39,12 @@ export function useEditingHold<Value>() {
     card,
     cardRef,
     held,
-    hold: (value: Value) => setHeld((current) => current ?? { value }),
+    /** From the first change until the card is out of sight, also after a release. */
+    editing,
+    hold: (value: Value) => {
+      setHeld((current) => current ?? { value });
+      setEditing(true);
+    },
     release,
   };
 }

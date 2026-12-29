@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useState } from "react";
+import { usePageLeave } from "@/lib/use-page-leave";
 import type { PublishedRounds } from "../api/published-rounds";
 
 /**
@@ -13,20 +14,8 @@ export function useDefaultRound(
 ) {
   const [visit, setVisit] = useState<{ roundId?: string; before?: PublishedRounds }>({});
   const watching = active && !chosen;
-  // Rounds read before this visit can miss one that was published in the meantime.
-  const startVisit = useEffectEvent(() => setVisit({ before: data }));
-
-  useEffect(() => {
-    if (!active) return;
-    function leave() {
-      if (document.hidden) startVisit();
-    }
-    document.addEventListener("visibilitychange", leave);
-    return () => {
-      document.removeEventListener("visibilitychange", leave);
-      startVisit();
-    };
-  }, [active]);
+  // Rounds read before the next visit can miss one that is published in the meantime.
+  usePageLeave(active, () => setVisit({ before: data }));
 
   useEffect(() => {
     if (chosen) setVisit({});
