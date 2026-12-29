@@ -207,6 +207,33 @@ it.each(screens)("returns to the field being typed in after a break on $name", a
   hidden.mockRestore();
 });
 
+it.each(screens)(
+  "keeps the focus on the button that saved the picks on $name",
+  async ({ Page }) => {
+    const server = serveHome({ rounds: [closest] });
+    render(<Page seasonCode={homeSeason} />);
+    await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+    const button = screen.getByRole("button", { name: "Zapisz typy" });
+    expect(button).toBeDisabled();
+    pick("Bayern", ["2", "2"]);
+    button.focus();
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+
+    // A disabled button would drop the focus and the next key would start from the top.
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(screen.getByText("Zapisano teraz: 1.")).toBeVisible();
+    expect(server.requests.filter(({ init }) => init?.method === "POST")).toHaveLength(1);
+
+    act(() => goals("Bayern", "Bayern").focus());
+    expect(button).toBeDisabled();
+  },
+);
+
 it("counts unsaved picks with the same words in My Picks", async () => {
   serveHome({ rounds: [closest] });
   const home = renderHome();

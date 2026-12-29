@@ -1,4 +1,4 @@
-import { ArrowDown, Check, ChevronRight, ListFilter } from "lucide-react";
+import { ArrowDown, ChevronRight, ListFilter } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
@@ -31,6 +31,7 @@ import { PredictionCard } from "./PredictionCard";
 import { ConfirmPredictionWithdrawal } from "./ConfirmPredictionWithdrawal";
 import { PublishedRoundMatches } from "./PublishedRoundMatches";
 import { picksPending, RoundPicksPending } from "./RoundPicksPending";
+import { SavePicksButton } from "./SavePicksButton";
 import "../predictions.css";
 
 function completeScore({ home, away }: ScorePair) {
@@ -259,10 +260,7 @@ export function PlayerRoundPredictions({
                     </Button>
                   )
                 )}
-                <Button type="submit" disabled={editor.saving || ready.length === 0}>
-                  <Check aria-hidden="true" /> {predictionCopy.save}
-                  {ready.length > 0 && ` (${ready.length})`}
-                </Button>
+                <SavePicksButton saving={editor.saving} readyCount={ready.length} />
               </div>
             )}
           </div>
