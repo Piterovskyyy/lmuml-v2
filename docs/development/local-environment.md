@@ -318,7 +318,7 @@ mise exec -- node scripts/import-api-football.mjs --directory .local/api-footbal
 
 Powyższa nazwa jest przykładem istniejącej lokalnej próbki; świeży checkout wymaga własnego katalogu z czterema plikami: `leagues.json`, `fixtures.json`, `leagues.metadata.json`, `fixtures.metadata.json`. Importer nie potrzebuje klucza API. Zachowuje czas pobrania z metadanych i nie wysyła żądań HTTP.
 
-Profil `api-football-import` używa `LMUML_IMPORT_DB_USER/PASSWORD`, jednego połączenia transakcyjnego do zapisu katalogu/snapshotów i nie uruchamia HTTP ani Flyway. Ponowienie tej samej komendy nie tworzy duplikatów i nie zmienia UUID. Starsza próbka lub konflikt sezonu meczu wycofują całą transakcję. Pojedynczy błędny mecz jest pomijany, a komenda podaje liczbę pominiętych. Brakujące mecze nie są usuwane.
+Profil `api-football-import` używa `LMUML_IMPORT_DB_USER/PASSWORD`, jednego połączenia transakcyjnego do zapisu katalogu/snapshotów i nie uruchamia HTTP ani Flyway. Ponowienie tej samej komendy nie tworzy duplikatów i nie zmienia UUID. Starsza próbka lub konflikt sezonu meczu wycofują całą transakcję. Pojedynczy błędny mecz jest pomijany, a komenda podaje liczbę pominiętych. Brakujące mecze nie są usuwane. Mecz, któremu dostawca zmienił numer, zachowuje UUID, rundę i typy.
 
 Komunikat podaje liczbę przetworzonych elementów wejściowych, nie liczbę nowo dodanych rekordów. Lokalny import próbki Ligi Mistrzów 2024/25 dał 1 rozgrywkę, 1 sezon, 81 drużyn, 279 meczów i 2 snapshoty. Powtórka zachowała wszystkie wartości. Metadane API są aktualizowane przez importer, więc ręczne poprawki tych samych pól mogą zostać nadpisane przy kolejnym imporcie.
 

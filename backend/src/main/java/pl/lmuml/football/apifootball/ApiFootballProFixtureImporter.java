@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -53,8 +54,9 @@ final class ApiFootballProFixtureImporter {
             var updated = new HashSet<Long>();
             for (var match : incoming.values()) {
                 var existing = storedFixture(season.id(), match.providerId());
-                if (!existing.canRefresh(match, capturedAt)) continue;
-                catalog.writeMatch(season.id(), match, existing.home(), existing.away(), capturedAt);
+                // A full schedule import may have renumbered the fixture since these IDs were selected.
+                if (existing.isEmpty() || !existing.get().canRefresh(match, capturedAt)) continue;
+                catalog.writeMatch(season.id(), match, existing.get().home(), existing.get().away(), capturedAt);
                 updated.add(match.providerId());
             }
             if (!updated.isEmpty()) catalog.publishRevision(season.id(), capturedAt);
@@ -115,7 +117,7 @@ final class ApiFootballProFixtureImporter {
         if (!samples.isEmpty()) details.importBatch(samples);
     }
 
-    private StoredFixture storedFixture(UUID season, long fixture) {
+    private Optional<StoredFixture> storedFixture(UUID season, long fixture) {
         return jdbc.sql("""
                 SELECT m.home_team_id, m.away_team_id, home.api_football_id, away.api_football_id,
                        m.provider_observed_at
@@ -126,7 +128,7 @@ final class ApiFootballProFixtureImporter {
                 FOR UPDATE OF m
                 """).param("season", season).param("fixture", fixture)
                 .query((row, index) -> new StoredFixture(row.getObject(1, UUID.class), row.getObject(2, UUID.class),
-                        row.getLong(3), row.getLong(4), row.getObject(5, OffsetDateTime.class))).single();
+                        row.getLong(3), row.getLong(4), row.getObject(5, OffsetDateTime.class))).optional();
     }
 
     private record StoredFixture(UUID home, UUID away, long homeProvider, long awayProvider,

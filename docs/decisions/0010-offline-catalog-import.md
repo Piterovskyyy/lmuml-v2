@@ -12,7 +12,7 @@ Status: przyjęta 2 listopada 2026 r. Użytkownik zaakceptował import zapisanyc
 
 ## Tożsamość i aktualizacje
 
-- Rozgrywki i drużyny dopasowujemy po `api_football_id`, sezon po rozgrywkach i roku, mecz po `api_football_id`.
+- Rozgrywki i drużyny dopasowujemy po `api_football_id`, sezon po rozgrywkach i roku, mecz po `api_football_id`. Mecz, któremu dostawca zmienił numer, rozpoznajemy według [zasad z 29 grudnia](#mecz-pod-nowym-numerem).
 - UUID jest kandydatem przy INSERT. Konflikt aktualizuje dane bez zastępowania istniejącego UUID lub kodu.
 - Początkowe kody to `api-football-{leagueId}` i `api-football-{leagueId}-{year}`. Zmiana nazwy dostawcy nie zmienia kodu.
 - Wspólne drużyny i rozgrywki mają `source_captured_at`. Starsza obserwacja z innego sezonu może dodać jego mecze, ale nie nadpisze nowszej nazwy/logo wspólnego obiektu. Istniejące rekordy bez znanej chwili źródłowej przyjmują pierwszą obserwację.
@@ -42,6 +42,25 @@ Wcześniej jeden mecz z błędnym polem odrzucał cały terminarz, więc zmiana 
 - Całą odpowiedź odrzucamy, gdy błędna jest ponad jedna dziesiąta meczów (jeden wolno pominąć zawsze) albo nie ma żadnego poprawnego. Powtórzony numer meczu oraz obca liga lub sezon też odrzucają całość, bo podważają zakres odpowiedzi.
 - Gdy odpowiedź podaje dwie nazwy lub dwa herby jednej drużyny, zostaje pierwszy wariant.
 - Numery pominiętych meczów są w dzienniku serwera. W „Centrum API-Football” pojawia się zdarzenie „Pominięte mecze w terminarzu” z dopiskiem „Pozostałe zapisano”.
+
+### Mecz pod nowym numerem
+
+Wcześniej zmiana numeru u dostawcy tworzyła drugi mecz. Typy zostawały przy starym, który nie dostawał już wyniku, a kreator rund przestawał pokazywać cały etap.
+
+Mecz w katalogu dostaje nowy numer, gdy jednocześnie:
+
+- nowego numeru nie ma jeszcze w bazie;
+- dokładnie jeden mecz tego sezonu ma tę samą rundę, gospodarza i gościa, a jego numeru nie ma już w pełnej odpowiedzi;
+- do tego meczu pasuje dokładnie jeden nowy numer;
+- mecz nie ma jeszcze końcowego wyniku (`FT`, `AET`, `PEN`, `AWD`, `WO`).
+
+Zmienia się tylko `api_football_id`, potem zwykły zapis aktualizuje termin i stan. UUID, miejsce w rundzie, typy i szczegóły zostają, więc wynik spod nowego numeru rozlicza wcześniej oddane typy. Importer nadal niczego nie usuwa. Każda zmiana numeru jest w dzienniku serwera.
+
+Gdy warunki nie są spełnione, nowy numer tworzy osobny mecz, tak jak dotąd. Wyjątkiem jest sytuacja, w której nie wiadomo, czy stary numer zniknął: jest wśród pominiętych meczów, pominięty mecz nie ma czytelnego numeru albo stary numer odświeżono już po pobraniu tej odpowiedzi. Zapis nowego numeru utrwaliłby wtedy podwójny mecz, więc czeka on do następnego importu i jest liczony razem z pominiętymi.
+
+Nowy numer może przyjść z wcześniejszym terminem. Typ oddany po prawdziwym pierwszym gwizdku, ale przed terminem znanym wtedy aplikacji, liczy się tak samo jak przy zwykłej zmianie godziny.
+
+Nie rozpoznajemy meczu, w którym razem z numerem zmieniła się runda, drużyna lub gospodarz. Nie łączymy też dwóch meczów, które są już w katalogu, np. gdy dostawca przez pewien czas podawał oba numery.
 
 ## Weryfikacja i ograniczenia
 

@@ -37,9 +37,9 @@ final class ApiFootballCatalogImporter {
             snapshots.save(prepared.leagues());
             snapshots.save(prepared.fixtures());
             var batch = prepared.batch();
-            catalog.write(batch);
-            return new ImportResult(1, 1, batch.teams().size(), batch.matches().size(),
-                    batch.skippedFixtures().size());
+            int postponed = catalog.write(batch);
+            return new ImportResult(1, 1, batch.teams().size(), batch.matches().size() - postponed,
+                    batch.skippedFixtures().size() + postponed);
         });
     }
 
