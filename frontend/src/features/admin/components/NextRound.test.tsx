@@ -1,0 +1,152 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { RoundWorkspace } from "../api/admin-rounds";
+import { RoundsWorkspace } from "./RoundsWorkspace";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const season = { code: "sample-2026", name: "Sezon testowy" };
+const draftId = "40000000-0000-4000-8000-000000000001";
+const block = (matchday: number) => `round:League Stage - ${matchday}`;
+
+function group(matchday: number, ids: string[]): RoundWorkspace["groups"][number] {
+  return {
+    key: block(matchday),
+    label: `Faza ligowa · kolejka ${matchday}`,
+    tournamentRound: `League Stage - ${matchday}`,
+    assignedRoundId: null,
+    matches: ids.map((id, index) => ({
+      id,
+      kickoffAt: "2027-01-19T17:45:00Z",
+      homeTeam: `Gospodarz ${index}`,
+      awayTeam: `Gość ${index}`,
+    })),
+  };
+}
+
+const first = "30000000-0000-4000-8000-000000000001";
+const second = "30000000-0000-4000-8000-000000000002";
+
+function workspace(changes: Partial<RoundWorkspace> = {}): RoundWorkspace {
+  return {
+    season,
+    nextNumber: 4,
+    groups: [group(7, [first, second]), group(8, ["30000000-0000-4000-8000-000000000003"])],
+    rounds: [],
+    calendar: [],
+    proposal: {
+      draftId: null,
+      number: 4,
+      groupKeys: [block(7)],
+      firstKickoffAt: "2027-01-19T17:45:00Z",
+      obstacle: null,
+    },
+    noProposalReason: null,
+    ...changes,
+  };
+}
+
+function open(read: () => RoundWorkspace, write: () => Response = () => Response.json({})) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return write();
+    if (url === "/api/admin/rounds/seasons") return Response.json([season]);
+    if (url === "/api/v1/seasons/active") return Response.json({ seasonCode: season.code });
+    if (url.endsWith("/sync-status")) {
+      return Response.json({ lastSuccessfulAt: null, lastAttempt: null });
+    }
+    return Response.json(read());
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={vi.fn()} />);
+  return () => fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+}
+
+const nextRound = async () => within(await screen.findByRole("region", { name: "Następna runda" }));
+
+it("approves exactly the listed matches after one confirmation", async () => {
+  let approved = false;
+  const writes = open(
+    () =>
+      approved ? workspace({ proposal: null, noProposalReason: "Zostaje finał." }) : workspace(),
+    () => {
+      approved = true;
+      return Response.json({});
+    },
+  );
+  const panel = await nextRound();
+  expect(
+    panel.getByRole("heading", { name: "Runda 4: Faza ligowa · kolejka 7" }),
+  ).toBeInTheDocument();
+  expect(panel.getByText("2 mecze")).toBeInTheDocument();
+  expect(panel.getByText(/Pierwszy mecz: 19.01.2027, 18:45.*przed tą godziną/)).toBeInTheDocument();
+  expect(panel.getByText("Gospodarz 1 – Gość 1")).toBeVisible();
+
+  fireEvent.click(panel.getByRole("button", { name: "Zatwierdź rundę" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("Publikacji nie można cofnąć.");
+  expect(writes()).toHaveLength(0);
+  const confirm = within(dialog).getByRole("button", { name: "Zatwierdź rundę" });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+
+  expect(await screen.findByText("Runda 4 została opublikowana.")).toBeInTheDocument();
+  expect(await screen.findByText("Zostaje finał.")).toBeInTheDocument();
+  expect(writes()).toHaveLength(1);
+  const [[url, init]] = writes();
+  expect(url).toBe("/api/admin/rounds/approve");
+  expect(new Headers(init?.headers).get("X-CSRF-TOKEN")).toBe("test-csrf");
+  expect(JSON.parse(String(init?.body))).toEqual({
+    seasonCode: season.code,
+    number: 4,
+    groups: [{ key: block(7), matchIds: [first, second] }],
+  });
+});
+
+it("publishes a saved draft with the matches on the screen", async () => {
+  const data = workspace();
+  const writes = open(() => ({ ...data, proposal: { ...data.proposal!, draftId } }));
+  const panel = await nextRound();
+  expect(panel.getByText("2 mecze, zapisany szkic")).toBeInTheDocument();
+  fireEvent.click(panel.getByRole("button", { name: "Zatwierdź rundę" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Zatwierdź rundę" }));
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  const [[url, init]] = writes();
+  expect(url).toBe(`/api/admin/rounds/${draftId}/publish`);
+  expect(JSON.parse(String(init?.body))).toEqual({
+    groups: [{ key: block(7), matchIds: [first, second] }],
+  });
+});
+
+it("asks for a refresh when the schedule changed before the approval", async () => {
+  open(
+    () => workspace(),
+    () => Response.json({ code: "CONFLICT" }, { status: 409 }),
+  );
+  const panel = await nextRound();
+  fireEvent.click(panel.getByRole("button", { name: "Zatwierdź rundę" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Zatwierdź rundę" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Odśwież widok");
+  expect(panel.getByRole("button", { name: "Zatwierdź rundę" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
+  await waitFor(() =>
+    expect(panel.getByRole("button", { name: "Zatwierdź rundę" })).toBeEnabled(),
+  );
+});
+
+it("explains a proposal that cannot be approved yet and a missing one", async () => {
+  const data = workspace();
+  let current: RoundWorkspace = {
+    ...data,
+    proposal: { ...data.proposal!, obstacle: "Żaden mecz nie ma jeszcze potwierdzonej godziny." },
+  };
+  open(() => current);
+  const panel = await nextRound();
+  expect(panel.getByText(/potwierdzonej godziny/)).toBeInTheDocument();
+  expect(panel.queryByRole("button")).not.toBeInTheDocument();
+
+  current = workspace({ proposal: null, noProposalReason: "Baraże: w terminarzu nie ma pary." });
+  fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
+  expect(await panel.findByText("Baraże: w terminarzu nie ma pary.")).toBeInTheDocument();
+});

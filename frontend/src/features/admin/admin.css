@@ -107,7 +107,8 @@
   gap: 0.125rem;
 }
 
-.admin-sync {
+.admin-sync,
+.admin-next-round {
   margin-block: 1rem;
 }
 

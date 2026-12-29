@@ -95,12 +95,21 @@ const roundSchema = z.object({
   awaitingFinal: z.boolean(),
   pendingFinalMatch: fixtureSchema.nullable(),
 });
+const proposalSchema = z.object({
+  draftId: z.guid().nullable(),
+  number: z.number().int().positive(),
+  groupKeys: z.array(z.string().min(1)),
+  firstKickoffAt: instant.nullable(),
+  obstacle: z.string().nullable(),
+});
 const workspaceSchema = z.object({
   season: seasonSchema,
   nextNumber: z.number().int().positive(),
   groups: z.array(groupSchema),
   rounds: z.array(roundSchema),
   calendar: z.array(calendarPhaseSchema).default([]),
+  proposal: proposalSchema.nullish(),
+  noProposalReason: z.string().nullish(),
 });
 
 export type AdminSession = z.infer<typeof sessionSchema>;
@@ -109,11 +118,18 @@ export type SeasonSyncStatus = z.infer<typeof seasonSyncStatusSchema>;
 export type AdminRound = z.infer<typeof roundSchema>;
 export type MatchGroup = z.infer<typeof groupSchema>;
 export type RoundWorkspace = z.infer<typeof workspaceSchema>;
+export type RoundProposal = z.infer<typeof proposalSchema>;
+export type GroupSelection = { key: string; matchIds: string[] };
 export type SaveDraft = {
   seasonCode: string;
   number: number;
-  groups: { key: string; matchIds: string[] }[];
+  groups: GroupSelection[];
 };
+
+/** The server rejects a request whose matches differ from the current schedule. */
+export function selectGroups(groups: readonly MatchGroup[]): GroupSelection[] {
+  return groups.map(({ key, matches }) => ({ key, matchIds: matches.map(({ id }) => id) }));
+}
 
 export class AdminApiError extends Error {
   constructor(
@@ -154,7 +170,12 @@ function change(
   path: string,
   csrfToken: string,
   method: "POST" | "PUT" | "DELETE",
-  body?: URLSearchParams | SaveDraft | { matchId: string } | { seasonCode: string },
+  body?:
+    | URLSearchParams
+    | SaveDraft
+    | { groups: GroupSelection[] }
+    | { matchId: string }
+    | { seasonCode: string },
 ) {
   return request(path, {
     method,
@@ -199,7 +220,10 @@ export const adminApi = {
     change("login", csrfToken, "POST", new URLSearchParams({ username: ADMIN_USERNAME, password })),
   logout: (csrfToken: string) => change("logout", csrfToken, "POST"),
   save: (csrfToken: string, draft: SaveDraft) => change("rounds", csrfToken, "POST", draft),
-  publish: (csrfToken: string, id: string) => change(`rounds/${id}/publish`, csrfToken, "POST"),
+  approve: (csrfToken: string, round: SaveDraft) =>
+    change("rounds/approve", csrfToken, "POST", round),
+  publish: (csrfToken: string, id: string, groups: GroupSelection[]) =>
+    change(`rounds/${id}/publish`, csrfToken, "POST", { groups }),
   discard: (csrfToken: string, id: string) => change(`rounds/${id}`, csrfToken, "DELETE"),
   attachFinal: (csrfToken: string, id: string, matchId: string) =>
     change(`rounds/${id}/final`, csrfToken, "POST", { matchId }),

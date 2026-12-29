@@ -16,6 +16,7 @@ import {
 import { RoundActionKind, type RoundAction } from "../model/round-action";
 import { ActiveSeasonControl } from "./ActiveSeasonControl";
 import { AdminRankingShare } from "./AdminRankingShare";
+import { NextRound, type RoundApproval } from "./NextRound";
 import { RoundBuilder, type RoundSelection } from "./RoundBuilder";
 import { SavedRounds } from "./SavedRounds";
 import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
@@ -145,10 +146,20 @@ export function RoundsWorkspace({
     void run(() => adminApi.save(csrfToken, draft), "Szkic został zapisany.", true);
   }
 
+  function approve({ proposal: { draftId, number }, groups }: RoundApproval) {
+    void run(
+      () =>
+        draftId
+          ? adminApi.publish(csrfToken, draftId, groups)
+          : adminApi.approve(csrfToken, { seasonCode, number, groups }),
+      `Runda ${number} została opublikowana.`,
+    );
+  }
+
   function changeRound(action: RoundAction) {
     switch (action.kind) {
       case RoundActionKind.Publish:
-        void run(() => adminApi.publish(csrfToken, action.id), "Runda została opublikowana.");
+        void run(() => adminApi.publish(csrfToken, action.id, action.groups), "Runda została opublikowana.");
         break;
       case RoundActionKind.Discard:
         void run(() => adminApi.discard(csrfToken, action.id), "Szkic został usunięty.");
@@ -190,7 +201,9 @@ export function RoundsWorkspace({
 
   return (
     <>
-      <p className="admin-muted">Twórz rundy typowania z całych bloków meczowych.</p>
+      <p className="admin-muted">
+        Zatwierdź proponowaną rundę albo ułóż własną z całych bloków meczowych.
+      </p>
       <div className="admin-season-controls">
         <label className="admin-field">
           Sezon
@@ -212,6 +225,17 @@ export function RoundsWorkspace({
           <RefreshCw aria-hidden="true" /> Odśwież dane
         </Button>
       </div>
+      {message && (
+        <p ref={notice} tabIndex={-1} className="admin-success" role="status">
+          {message}
+        </p>
+      )}
+      {error && (
+        <p ref={notice} tabIndex={-1} className="admin-error" role="alert">
+          {error}
+        </p>
+      )}
+      {data && <NextRound workspace={data} busy={busy || refreshRequired} onApprove={approve} />}
       {selectedSeason && (
         <>
           <ActiveSeasonControl
@@ -227,16 +251,6 @@ export function RoundsWorkspace({
             onSessionExpired={onSessionExpired}
           />
         </>
-      )}
-      {message && (
-        <p ref={notice} tabIndex={-1} className="admin-success" role="status">
-          {message}
-        </p>
-      )}
-      {error && (
-        <p ref={notice} tabIndex={-1} className="admin-error" role="alert">
-          {error}
-        </p>
       )}
       {data ? (
         <>
