@@ -16,6 +16,7 @@ import { normalizedSearch } from "@/lib/normalize-search";
 import { usePlayerHash, writePlayerHash } from "@/lib/player-location";
 import {
   AppPage,
+  duelHash,
   PLAYER_PAGES,
   playerPredictionsHash,
   PlayersPredictionsView,
@@ -104,6 +105,13 @@ export function PlayersPredictionsPage({
   const linkedPlayerId = readPlayerRouteId(hash, PLAYER_PAGES[AppPage.PlayerDuel].href, "player");
   const linkedDuel = viewer && linkedPlayerId ? [viewer.id, linkedPlayerId] : undefined;
 
+  // Another round keeps the pair that came with the link.
+  function duelRoundHash(roundId: string) {
+    return linkedPlayerId
+      ? duelHash(roundId, linkedPlayerId)
+      : roundHash(AppPage.PlayerDuel, roundId);
+  }
+
   function reload() {
     reloadRounds();
     reloadPicks();
@@ -191,7 +199,7 @@ export function PlayersPredictionsPage({
                 value={round.id}
                 onChange={(next) =>
                   writePlayerHash(
-                    isDuel ? roundHash(AppPage.PlayerDuel, next) : playerPredictionsHash(next, view, ownComparison),
+                    isDuel ? duelRoundHash(next) : playerPredictionsHash(next, view, ownComparison),
                   )
                 }
                 options={rounds.map((item) => ({ value: item.id, label: item.name }))}
@@ -239,7 +247,7 @@ export function PlayersPredictionsPage({
           )}
           {previousRound && (
             <Button asChild variant="outline">
-              <a href={roundHash(AppPage.PlayerDuel, previousRound.id)}>
+              <a href={duelRoundHash(previousRound.id)}>
                 Sprawdź poprzednią rundę · {previousRound.name}
               </a>
             </Button>

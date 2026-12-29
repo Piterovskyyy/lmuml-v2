@@ -494,6 +494,12 @@ it("opens a duel with the linked player and forgets the link after another choic
   expect(screen.getByRole("combobox", { name: "Pierwszy gracz" })).toHaveValue(playerId);
   expect(right).toHaveValue(rival.id);
 
+  chooseOption(screen.getByRole("combobox", { name: "Wybierz rundę" }), /Runda 2/);
+  expect(window.location.hash).toBe(duelHash(previousRoundId, rival.id));
+  expect(await screen.findByRole("combobox", { name: "Drugi gracz" })).toHaveValue(rival.id);
+  chooseOption(screen.getByRole("combobox", { name: "Wybierz rundę" }), /Runda 3/);
+
+  right = await screen.findByRole("combobox", { name: "Drugi gracz" });
   chooseOption(right, "Bartek");
   expect(right).toHaveValue(predictions.players[1].id);
   expect(window.location.hash).toBe(`#pojedynek?round=${roundId}`);
