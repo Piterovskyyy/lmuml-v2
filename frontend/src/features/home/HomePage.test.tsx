@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
 import {
   guest,
@@ -349,48 +349,74 @@ it("points to unsaved picks from an earlier visit at once and keeps their place 
   expect(place).not.toBeInTheDocument();
 });
 
-it("scrolls by as much as the page above the picks changes while the player edits them", async () => {
-  // As in WebKit. Other browsers keep the visible content in place themselves.
-  vi.spyOn(CSS, "supports").mockReturnValue(false);
-  const layouts = new Map<Element, () => void>();
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      constructor(private readonly notify: () => void) {}
-      observe = (element: Element) => void layouts.set(element, this.notify);
-      disconnect = () => layouts.clear();
-    },
-  );
-  const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
-  const server = serveHome({ rounds: [liveRound, played] });
-  renderHome();
-  await screen.findByRole("button", { name: "Wpisz typy" });
-  const page = screen.getByRole("form", { name: "Szybkie typowanie" }).closest(".home-start")!;
-  const list = page.querySelector(".home-pick-list")!;
-  let top = 400;
-  vi.spyOn(list, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, top, 300, 200));
-  const layOut = (next: number) => {
-    top = next;
-    layouts.get(page)?.();
-  };
-  layOut(350);
-  expect(scrollBy).not.toHaveBeenCalled();
+describe("in a browser without scroll anchoring", () => {
+  /** Lays out the picks at a place in the document, on a page that scrolls like in WebKit. */
+  async function editPicks(scrolled: number) {
+    vi.spyOn(CSS, "supports").mockReturnValue(false);
+    const layouts = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly notify: () => void) {}
+        observe = (element: Element) => void layouts.set(element, this.notify);
+        disconnect = () => layouts.clear();
+      },
+    );
+    const view = { scrolled, picks: 600 };
+    vi.spyOn(window, "scrollY", "get").mockImplementation(() => view.scrolled);
+    vi.spyOn(window, "scrollBy").mockImplementation((options) => {
+      view.scrolled = Math.max(0, view.scrolled + ((options as ScrollToOptions).top ?? 0));
+    });
+    const server = serveHome({ rounds: [liveRound, played] });
+    renderHome();
+    await screen.findByRole("button", { name: "Wpisz typy" });
+    const page = screen.getByRole("form", { name: "Szybkie typowanie" }).closest(".home-start")!;
+    const list = page.querySelector(".home-pick-list")!;
+    vi.spyOn(list, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, view.picks - view.scrolled, 300, 200),
+    );
+    const layOut = (picks: number) => {
+      view.picks = picks;
+      layouts.get(page)?.();
+    };
+    layOut(550);
+    expect(view.scrolled).toBe(scrolled);
+    act(() => goals("Barcelona", "Barcelona").focus());
+    return { server, view, layOut };
+  }
 
-  act(() => goals("Barcelona", "Barcelona").focus());
-  server.state.failing = ["ranking"];
-  await receiveResults(1);
-  expect(await screen.findByText(/^Nie udało się odświeżyć wyników/)).toBeVisible();
-  layOut(460);
-  expect(scrollBy.mock.calls).toEqual([[{ top: 110, behavior: "instant" }]]);
-  layOut(460);
-  expect(scrollBy).toHaveBeenCalledOnce();
-  // The notice goes away with the next good answer.
-  layOut(350);
-  expect(scrollBy).toHaveBeenLastCalledWith({ top: -110, behavior: "instant" });
+  it("scrolls by as much as the page above the picks changes while the player edits them", async () => {
+    const { server, view, layOut } = await editPicks(200);
+    server.state.failing = ["ranking"];
+    await receiveResults(1);
+    expect(await screen.findByText(/^Nie udało się odświeżyć wyników/)).toBeVisible();
+    layOut(660);
+    expect(view.scrolled).toBe(310);
+    layOut(660);
+    expect(view.scrolled).toBe(310);
+    // The notice goes away with the next good answer.
+    layOut(550);
+    expect(view.scrolled).toBe(200);
 
-  scrollPicks(false);
-  layOut(500);
-  expect(scrollBy).toHaveBeenCalledTimes(2);
+    scrollPicks(false);
+    layOut(700);
+    expect(view.scrolled).toBe(200);
+  });
+
+  it("stays at the top when content above the picks goes away and comes back", async () => {
+    const { view, layOut } = await editPicks(0);
+    layOut(460);
+    layOut(550);
+    expect(view.scrolled).toBe(0);
+  });
+
+  it("forgets the distance it could not scroll once the player scrolls", async () => {
+    const { view, layOut } = await editPicks(0);
+    layOut(460);
+    view.scrolled = 300;
+    layOut(480);
+    expect(view.scrolled).toBe(320);
+  });
 });
 
 it("says which goal helps the most and what the other one costs", async () => {
