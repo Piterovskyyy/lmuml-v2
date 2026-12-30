@@ -4,15 +4,10 @@ import java.time.Instant;
 import javax.sql.DataSource;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -59,18 +54,6 @@ final class SeasonSyncStatusController {
     private SeasonSyncStatusStore.Status seasonStatus(String seasonCode) {
         return store.find(seasonCode).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Nie znaleziono sezonu w katalogu."));
-    }
-
-    @ExceptionHandler({DataAccessResourceFailureException.class, TransientDataAccessException.class})
-    ProblemDetail databaseUnavailable() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-                "Stan synchronizacji jest chwilowo niedostępny.");
-    }
-
-    @ExceptionHandler(DataAccessException.class)
-    ProblemDetail databaseFailure() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
-                "Nie udało się odczytać stanu synchronizacji.");
     }
 
     record SyncStatus(Instant lastSuccessfulAt, SeasonSyncStatusStore.Attempt lastAttempt, int staleFixtures,

@@ -9,12 +9,14 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useDialogHistory } from "@/lib/use-dialog-history";
 
 const title = "Jak liczymy punkty?";
 
 export function RankingScoringGuide({ variant = "outline" }: { variant?: "outline" | "link" }) {
+  const { open, changeOpen, onCloseAutoFocus } = useDialogHistory();
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <Button type="button" variant={variant} className="ranking-scoring-trigger min-h-11">
           {variant === "outline" && <CircleHelp aria-hidden="true" />}
@@ -24,6 +26,7 @@ export function RankingScoringGuide({ variant = "outline" }: { variant?: "outlin
       <DialogContent
         className="max-h-[min(48rem,calc(100dvh-2rem))]! grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-clip! p-0"
         showCloseButton={false}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader className="px-4 pt-4 pr-16 pb-2 text-left sm:px-6 sm:pt-6 sm:pr-16">
           <DialogTitle>{title}</DialogTitle>

@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
+import { useDialogHistory } from "@/lib/use-dialog-history";
 import {
   fetchPredictionChanges,
   PredictionChangeAction,
@@ -118,14 +119,18 @@ function HistoryList({ playerId, roundId, refreshSession }: Props) {
 }
 
 export function PredictionHistoryDialog(props: Props) {
+  const { open, changeOpen, onCloseAutoFocus } = useDialogHistory();
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <Button type="button" variant="outline" className="min-h-11">
           <History aria-hidden="true" /> Historia typów
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] grid-rows-[auto_auto_minmax(0,1fr)] overflow-y-auto">
+      <DialogContent
+        className="max-h-[90dvh] grid-rows-[auto_auto_minmax(0,1fr)] overflow-y-auto"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogTitle>Historia typów</DialogTitle>
         <DialogDescription>
           {props.roundName} · Tylko Twoje zapisy, od najnowszego. Czas polski.

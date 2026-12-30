@@ -4,6 +4,8 @@ import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
@@ -25,6 +27,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class AdminSecurityConfiguration {
 
+    private static final Logger LOG = LoggerFactory.getLogger(AdminSecurityConfiguration.class);
     private static final String ADMIN_PATH = "/api/admin";
     private static final Pattern PASSWORD_HASH = Pattern.compile("[0-9a-f]{96}");
 
@@ -33,6 +36,8 @@ class AdminSecurityConfiguration {
         var users = new InMemoryUserDetailsManager();
         if (PASSWORD_HASH.matcher(passwordHash).matches()) {
             users.createUser(User.withUsername("admin").password(passwordHash).roles("ADMIN").build());
+        } else if (!passwordHash.isEmpty()) {
+            LOG.warn("The organiser panel is off. LMUML_ADMIN_PASSWORD_HASH must have 96 characters from 0-9 and a-f.");
         }
         return users;
     }

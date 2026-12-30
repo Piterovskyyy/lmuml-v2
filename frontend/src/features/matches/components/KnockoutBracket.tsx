@@ -2,9 +2,17 @@ import { useState, type CSSProperties } from "react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
 import { FieldSelect } from "@/components/ui/field-select";
+import type { FootballMatch } from "../api/season-matches";
 import type { KnockoutRound, KnockoutTie } from "../model/knockout-bracket";
 import { isResolvedMatch, TournamentStage } from "../model/competition-stage";
-import { DISPLAY_TIME_ZONE, formatScore, primaryScore } from "../model/match-presentation";
+import {
+  DISPLAY_TIME_ZONE,
+  formatScore,
+  primaryScore,
+  showsScore,
+  statusLabel,
+} from "../model/match-presentation";
+import { MatchState } from "../model/match-status";
 import { MatchDetailsDialog } from "./MatchDetailsDialog";
 import "./knockout-details.css";
 
@@ -16,6 +24,26 @@ const matchDate = new Intl.DateTimeFormat("pl-PL", {
   timeZone: DISPLAY_TIME_ZONE,
 });
 
+const legLabel = (index: number) => (index === 0 ? "1. mecz" : "Rewanż");
+
+const statesWithKickoff = [MatchState.Scheduled, MatchState.TimeUnconfirmed, MatchState.Unknown];
+const describedByKickoff = ({ status }: FootballMatch) => statesWithKickoff.includes(status.state);
+
+/** The kickoff of the next match, or its status once the kickoff no longer describes it. */
+function NextLeg({ legs, final }: { legs: FootballMatch[]; final: boolean }) {
+  const next = legs.find(
+    (leg) => !isResolvedMatch(leg) && (leg.kickoffAt || !describedByKickoff(leg)),
+  );
+  if (next && !describedByKickoff(next)) {
+    const status = statusLabel(next);
+    if (!final) return `${legLabel(legs.indexOf(next))}: ${status.toLowerCase()}`;
+    // The buttons of a two-legged tie show the score of each match, the one of the final does not.
+    return showsScore(next) ? `${status} ${formatScore(primaryScore(next))}` : status;
+  }
+  if (!next?.kickoffAt) return "Wynik do ustalenia";
+  return <time dateTime={next.kickoffAt}>{matchDate.format(new Date(next.kickoffAt))}</time>;
+}
+
 function TieCard({
   tie,
   final,
@@ -25,7 +53,6 @@ function TieCard({
   final: boolean;
   seasonCode?: string;
 }) {
-  const upcoming = tie.legs.find((leg) => !isResolvedMatch(leg) && leg.kickoffAt);
   return (
     <article className="knockout-tie" aria-label={tie.teams.map((team) => team.name).join(" — ")}>
       {tie.teams.map((team, index) => (
@@ -49,17 +76,13 @@ function TieCard({
           ) : (
             "Wynik dwumeczu"
           )
-        ) : upcoming?.kickoffAt ? (
-          <time dateTime={upcoming.kickoffAt}>
-            {matchDate.format(new Date(upcoming.kickoffAt))}
-          </time>
         ) : (
-          "Wynik do ustalenia"
+          <NextLeg legs={tie.legs} final={final} />
         )}
       </p>
       <div className="knockout-leg-scores">
         {tie.legs.map((match, index) => {
-          const label = final ? "Finał" : index === 0 ? "1. mecz" : "Rewanż";
+          const label = final ? "Finał" : legLabel(index);
           const score = formatScore(
             isResolvedMatch(match) ? match.scores.total : primaryScore(match),
           );

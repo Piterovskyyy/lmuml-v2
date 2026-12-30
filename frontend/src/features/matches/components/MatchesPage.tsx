@@ -212,7 +212,6 @@ export function MatchesPage({
           <div className="content-layout">
             <section
               className="matches-section"
-              id="mecze"
               aria-labelledby="matches-heading"
               aria-busy={state.status === SeasonMatchesStatus.Loading}
             >

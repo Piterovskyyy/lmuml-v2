@@ -1,9 +1,6 @@
 package pl.lmuml.player;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -54,16 +51,6 @@ final class PlayerPasswordController {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail invalidRequest() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Sprawdź pola formularza.");
-    }
-
-    @ExceptionHandler({DataAccessResourceFailureException.class, TransientDataAccessException.class})
-    ProblemDetail databaseUnavailable() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Zmiana danych konta jest chwilowo niedostępna.");
-    }
-
-    @ExceptionHandler(DataAccessException.class)
-    ProblemDetail databaseFailure() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Nie udało się zmienić danych konta.");
     }
 
     private static ResponseEntity<ProblemDetail> reject(HttpStatus status, String message) {

@@ -21,6 +21,7 @@ import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.WebUtils;
+import pl.lmuml.errors.DatabaseErrors;
 import pl.lmuml.player.PlayerPrincipal;
 
 /** The servlet session binds CSRF to a device. PostgreSQL decides whether that login is still valid. */
@@ -44,6 +45,7 @@ final class PlayerDeviceFilter extends OncePerRequestFilter {
         try {
             authenticate(request, response);
         } catch (DataAccessException failure) {
+            DatabaseErrors.report(failure, "the player session check");
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             return;
         }

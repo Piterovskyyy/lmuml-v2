@@ -3,10 +3,10 @@ package pl.lmuml.football.matches;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import pl.lmuml.errors.DatabaseErrors;
 import pl.lmuml.football.seasons.SeasonCode;
 
 @RestController
@@ -207,18 +208,14 @@ final class SeasonMatchesController {
         return error.getBody();
     }
 
-    @ExceptionHandler({DataAccessResourceFailureException.class, QueryTimeoutException.class,
-            CannotCreateTransactionException.class})
-    ProblemDetail databaseUnavailable() {
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Match data unavailable",
-                "Match data is temporarily unavailable. Please try again later.");
-    }
-
-    @ExceptionHandler(DataAccessException.class)
-    ProblemDetail databaseFailure() {
-        // A broken query or schema is an internal error, not a temporary connection failure.
-        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "Match data could not be read",
-                "An unexpected error occurred while reading match data.");
+    @ExceptionHandler({DataAccessException.class, CannotCreateTransactionException.class})
+    ProblemDetail databaseFailure(RuntimeException failure, HttpServletRequest request) {
+        var status = DatabaseErrors.report(failure, request);
+        return status == HttpStatus.SERVICE_UNAVAILABLE
+                ? problem(status, "Match data unavailable",
+                        "Match data is temporarily unavailable. Please try again later.")
+                : problem(status, "Match data could not be read",
+                        "An unexpected error occurred while reading match data.");
     }
 
     private static ProblemDetail problem(HttpStatus status, String title, String detail) {

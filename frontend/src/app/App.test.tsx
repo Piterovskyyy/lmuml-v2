@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppPage } from "@/lib/player-routes";
 import { App } from "./App";
 
+const start = vi.hoisted(() => ({ broken: false }));
+
 vi.mock("@/features/home/HomePage", () => ({
   HomePage: ({
     seasonCode,
@@ -11,12 +13,15 @@ vi.mock("@/features/home/HomePage", () => ({
   }: {
     seasonCode: string | null;
     seasonFallback?: ReactNode;
-  }) => (
-    <main tabIndex={-1}>
-      <h1>Strona główna testowa</h1>
-      {seasonCode ? <p>{seasonCode}</p> : seasonFallback}
-    </main>
-  ),
+  }) => {
+    if (start.broken) throw new Error("Start cannot be drawn");
+    return (
+      <main tabIndex={-1}>
+        <h1>Strona główna testowa</h1>
+        {seasonCode ? <p>{seasonCode}</p> : seasonFallback}
+      </main>
+    );
+  },
 }));
 
 vi.mock("@/features/predictions/components/PredictionsPage", () => ({
@@ -167,6 +172,21 @@ describe("App navigation", () => {
       "#konto",
     );
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("keeps the navigation and the other pages when Start cannot be drawn", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    start.broken = true;
+    try {
+      render(<App />);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się otworzyć widoku.");
+      expect(screen.getByRole("button", { name: "Odśwież stronę" })).toBeVisible();
+      expect(screen.getByRole("navigation", { name: "Nawigacja główna" })).toBeVisible();
+      await navigate("#ranking");
+      expect(await screen.findByRole("heading", { name: "Ranking testowy" })).toBeVisible();
+    } finally {
+      start.broken = false;
+    }
   });
 
   it("opens practice offline and resolves the active season on the first ranking visit", async () => {

@@ -41,6 +41,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static pl.lmuml.football.apifootball.ApiFootballSnapshot.Endpoint.*;
 import static pl.lmuml.football.matches.MatchEventKind.*;
 import static pl.lmuml.football.matches.MatchLineupPosition.GOALKEEPER;
@@ -266,6 +271,7 @@ class ApiFootballCatalogImporterIT {
 
     @Test
     void importsPlayerTrophyBatchesWithoutGuessingMissingPlayersOrUndatedWins() {
+        var client = mock(ApiFootballClient.class);
         var season = seasonWithCareerPlayer();
         addCareerRosterPlayer(season);
         var trophies = new ApiFootballPlayerTrophyImporter(importerSql.getDataSource(), JSON);
@@ -281,20 +287,26 @@ class ApiFootballCatalogImporterIT {
                 """;
         var snapshot = playerTrophyBatch(trophyGroup(153, runnerUp), trophyGroup(278, winner, undated, winner));
 
-        assertThat(trophies.importTrophies(UUID.randomUUID(), players, EARLY, snapshot)).isZero();
-        assertThat(trophies.importTrophies(season, players, EARLY, snapshot)).isEqualTo(2);
-        assertThat(trophies.importTrophies(season, players, LATE, playerTrophyBatch(trophyGroup(153)))).isOne();
-        assertThat(trophies.importTrophies(season, List.of(278L), LATE, careerPayload("trophies", 278))).isZero();
-        assertThat(trophies.importTrophies(season, players, EARLY, snapshot)).isZero();
+        assertThat(trophies.importTrophies(UUID.randomUUID(), players, EARLY, snapshot, client)).isZero();
+        assertThat(trophies.importTrophies(season, players, EARLY, snapshot, client)).isEqualTo(2);
+        assertThat(trophies.importTrophies(season, players, LATE, playerTrophyBatch(trophyGroup(153)), client)).isOne();
+        assertThat(trophies.importTrophies(season, List.of(278L), LATE, careerPayload("trophies", 278), client)).isZero();
+        assertThat(trophies.importTrophies(season, players, EARLY, snapshot, client)).isZero();
         assertThatThrownBy(() -> trophies.importTrophies(season, players, LATE,
-                playerTrophyBatch(trophyGroup(153), trophyGroup(153))))
+                playerTrophyBatch(trophyGroup(153), trophyGroup(153)), client))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> trophies.importTrophies(season, players, LATE,
-                playerTrophyBatch(trophyGroup(153), trophyGroup(279, winner))))
+                playerTrophyBatch(trophyGroup(153), trophyGroup(279, winner)), client))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> trophies.importTrophies(season, players, LATE,
-                playerTrophyBatch(trophyGroup(153), "{\"id\":278,\"trophies\":null}")))
-                .isInstanceOf(IllegalArgumentException.class);
+        verify(client, never()).recordImportError(anyString());
+
+        // One unusable player keeps the last good sample and does not hold back the others.
+        var later = LATE.plusSeconds(60);
+        assertThat(trophies.importTrophies(season, players, later,
+                playerTrophyBatch("{\"id\":278,\"trophies\":null}", trophyGroup(153)), client)).isOne();
+        assertThat(trophies.importTrophies(season, players, later.plusSeconds(60),
+                playerTrophyBatch("{\"id\":278,\"trophies\":[{\"place\":{}}]}", trophyGroup(153)), client)).isOne();
+        verify(client, times(2)).recordImportError("player_trophies");
         assertThat(JSON.readTree(owner.queryForObject("""
                 SELECT items::text FROM lmuml.football_player_trophies WHERE player_provider_id = 278
                 """, String.class))).isEqualTo(JSON.readTree("""
@@ -310,6 +322,7 @@ class ApiFootballCatalogImporterIT {
 
     @Test
     void groupsPlayerTrophyRequestsAndRespectsFreshnessAndPartialClaims() {
+        var client = mock(ApiFootballClient.class);
         var season = seasonWithCareerPlayer();
         addCareerRosterPlayer(season);
         var schedule = new ApiFootballProPlayerBatchSchedule(importerSql.getDataSource());
@@ -321,7 +334,7 @@ class ApiFootballCatalogImporterIT {
         assertThat(schedule.claim(dataset, season, players, EARLY)).containsExactly(278L);
         assertThat(schedule.next(dataset, season, EARLY.plusSeconds(86_399))).isEmpty();
         assertThat(trophies.importTrophies(season, List.of(153L), EARLY,
-                careerPayload("trophies", 153))).isOne();
+                careerPayload("trophies", 153), client)).isOne();
         assertThat(schedule.next(dataset, season, EARLY.plusSeconds(86_400))).contains(List.of(278L));
         assertThat(schedule.next(dataset, season, EARLY.plusSeconds(30 * 86_400L))).contains(players);
 
@@ -337,6 +350,7 @@ class ApiFootballCatalogImporterIT {
 
     @Test
     void importsSidelinedBatchesByRosterIdWithoutErasingMissingOrOlderHistory() {
+        var client = mock(ApiFootballClient.class);
         var season = seasonWithCareerPlayer();
         addCareerRosterPlayer(season);
         var importer = new ApiFootballPlayerAbsenceImporter(importerSql.getDataSource(), JSON);
@@ -360,10 +374,10 @@ class ApiFootballCatalogImporterIT {
         assertThat(schedule.next(dataset, season, EARLY)).contains(ids);
         assertThat(schedule.claim(dataset, season, ids, EARLY)).containsExactlyInAnyOrderElementsOf(ids);
         assertThat(schedule.claim(dataset, season, ids, EARLY)).isEmpty();
-        assertThat(importer.importAbsences(UUID.randomUUID(), ids, EARLY, initial)).isZero();
-        assertThat(importer.importAbsences(season, ids, EARLY, initial)).isEqualTo(2);
-        assertThat(importer.importAbsences(season, ids, LATE, partial)).isOne();
-        assertThat(importer.importAbsences(season, ids, EARLY, initial)).isZero();
+        assertThat(importer.importAbsences(UUID.randomUUID(), ids, EARLY, initial, client)).isZero();
+        assertThat(importer.importAbsences(season, ids, EARLY, initial, client)).isEqualTo(2);
+        assertThat(importer.importAbsences(season, ids, LATE, partial, client)).isOne();
+        assertThat(importer.importAbsences(season, ids, EARLY, initial, client)).isZero();
         assertThat(schedule.next(dataset, season, EARLY.plusSeconds(2 * 86_400L))).isEmpty();
         assertThat(schedule.next(dataset, season, EARLY.plusSeconds(7 * 86_400L))).contains(List.of(278L));
         assertThat(JSON.readTree(owner.queryForObject("""
@@ -374,6 +388,30 @@ class ApiFootballCatalogImporterIT {
                     {"reason":"Suspended","startDate":"2024-10-11","endDate":"2024-10-14"}
                 ]
                 """));
+    }
+
+    @Test
+    void savesSidelinedPlayersNextToOneWithAnUnusableEntry() {
+        var season = seasonWithCareerPlayer();
+        addCareerRosterPlayer(season);
+        var importer = new ApiFootballPlayerAbsenceImporter(importerSql.getDataSource(), JSON);
+        var client = mock(ApiFootballClient.class);
+        String response = """
+                {"get":"sidelined","parameters":{"players":"278-153"},"errors":[],"results":2,
+                 "paging":{"current":1,"total":1},"response":[
+                    {"id":278,"sidelined":[{"type":"Knock","start":"%s","end":null}]},
+                    {"id":%d,"sidelined":[{"type":"Knock","start":"2024-12-01","end":null}]}]}
+                """;
+
+        assertThat(importer.importAbsences(season, List.of(278L, 153L), EARLY,
+                providerPayload(response.formatted("soon", 153)), client)).isOne();
+        assertThat(owner.queryForList("SELECT player_provider_id FROM lmuml.football_player_absences", Long.class))
+                .containsExactly(153L);
+        verify(client).recordImportError("player_absences");
+        // A player nobody asked for means that the answer belongs to another request.
+        assertThatThrownBy(() -> importer.importAbsences(season, List.of(278L, 153L), LATE,
+                providerPayload(response.formatted("2024-12-01", 279)), client))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

@@ -841,6 +841,33 @@ it("shows each leg in home–away order and opens the details of the selected ma
   expect(within(replayDialog).queryByText("Po 90 minutach")).not.toBeInTheDocument();
 });
 
+it("gives the state of a match in the bracket once its kickoff time says nothing", () => {
+  const status = { finishType: null, elapsedMinutes: null, extraMinutes: null };
+  const bracket = (...matches: FootballMatch[]) => (
+    <KnockoutBracket rounds={buildKnockoutBracket(matches)} />
+  );
+  const final = fixture(1, { tournamentRound: TournamentStage.Final });
+  final.status = { ...status, state: MatchState.Live, elapsedMinutes: 30 };
+  final.scores.total = { home: 1, away: 1 };
+  const { rerender } = render(bracket(final));
+  expect(screen.getByText("Na żywo 1 : 1")).toBeVisible();
+
+  const first = fixture(1, { tournamentRound: TournamentStage.SemiFinal });
+  const replay = fixture(2, {
+    tournamentRound: first.tournamentRound,
+    kickoffAt: "2026-11-01T00:30:00Z",
+    homeTeam: first.awayTeam,
+    awayTeam: first.homeTeam,
+    status: { ...status, state: MatchState.Postponed },
+  });
+  rerender(bracket(first, replay));
+  expect(screen.getByText("Rewanż: przełożony")).toBeVisible();
+
+  const scheduled = { ...replay, status: { ...status, state: MatchState.Scheduled } };
+  rerender(bracket(first, scheduled));
+  expect(screen.getByText("1 lis, 01:30")).toBeVisible();
+});
+
 it("puts the kickoff time in place of the score before a match and no score when it is postponed", () => {
   const status = { finishType: null, elapsedMinutes: null, extraMinutes: null };
   render(

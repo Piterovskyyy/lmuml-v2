@@ -10,6 +10,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { matchHash } from "@/lib/player-routes";
+import { useDialogHistory } from "@/lib/use-dialog-history";
 import { leagueMatchday } from "../model/league-placement-history";
 import { gameResult, measureTeam, TeamMetric, type TeamRecord } from "../model/team-statistics";
 import { displayMeasure, metrics, teamSearchLabel } from "../model/team-statistics-copy";
@@ -164,10 +165,11 @@ function Comparison({ teams, initial, preferredOpponent }: Props) {
 }
 
 export function TeamComparison({ children, ...props }: Props & { children: ReactElement }) {
+  const { open, changeOpen, onCloseAutoFocus } = useDialogHistory();
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="club-dialog">
+      <DialogContent className="club-dialog" onCloseAutoFocus={onCloseAutoFocus}>
         <div>
           <DialogTitle>
             {props.teams.length > 1 ? "Porównanie drużyn" : "Statystyki drużyny"}

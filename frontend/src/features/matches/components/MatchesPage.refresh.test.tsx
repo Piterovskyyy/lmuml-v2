@@ -17,6 +17,7 @@ import type { FootballMatch, SeasonMatchesResponse } from "../api/season-matches
 import { SeasonMatchesStatus, useSeasonMatches } from "../api/use-season-matches";
 import { matchdayRefreshIntervalMs } from "../model/use-matchday-refresh";
 import { MatchesPage } from "./MatchesPage";
+import { COMPETITION_HREFS } from "@/lib/player-routes";
 
 const originalLocation = window.location.href;
 
@@ -203,6 +204,20 @@ it("loads a corrected score when a later commit has the same latest observation 
   await act(async () => sockets[0].fixtures(capture, null, 5));
   expect(result.current.state.data?.matches[0].scores.regulationTime).toEqual({ home: 3, away: 1 });
   expect(fetchMatches).toHaveBeenCalledTimes(2);
+});
+
+it("has no element that the browser scrolls to when Back closes a match", async () => {
+  window.history.replaceState(null, "", "/?season=demo-2026#mecze");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response()));
+  render(
+    <LazyMotion features={domAnimation} strict>
+      <MatchesPage />
+    </LazyMotion>,
+  );
+  await screen.findByRole("article", { name: "FC Północ — Goście 1" });
+  for (const href of Object.values(COMPETITION_HREFS)) {
+    expect(document.getElementById(href.slice(1))).toBeNull();
+  }
 });
 
 it("preserves the season, loaded matches and filters through a failed refresh and a successful retry", async () => {

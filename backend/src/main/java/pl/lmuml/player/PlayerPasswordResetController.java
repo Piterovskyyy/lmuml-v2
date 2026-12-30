@@ -1,5 +1,7 @@
 package pl.lmuml.player;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.dao.DataAccessException;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pl.lmuml.errors.DatabaseErrors;
 import tools.jackson.databind.JsonNode;
 
 @RestController
@@ -56,7 +59,12 @@ final class PlayerPasswordResetController {
     }
 
     @ExceptionHandler(DataAccessException.class)
-    ResponseEntity<ProblemDetail> unavailable() {
+    ResponseEntity<ProblemDetail> databaseFailure(DataAccessException failure, HttpServletRequest request) {
+        DatabaseErrors.report(failure, request);
+        return unavailable();
+    }
+
+    private static ResponseEntity<ProblemDetail> unavailable() {
         return problem(HttpStatus.SERVICE_UNAVAILABLE, "Odzyskiwanie hasła jest chwilowo niedostępne.");
     }
 

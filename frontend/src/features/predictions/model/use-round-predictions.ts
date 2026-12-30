@@ -24,7 +24,7 @@ import {
   type SubmittedPrediction,
 } from "../api/player-predictions";
 import { useTokenRenewal } from "../api/use-token-renewal";
-import { useRoundDrafts } from "./round-draft-store";
+import { useRoundDrafts, type RoundDrafts } from "./round-draft-store";
 
 type ServerClock = { time: number; receivedAt: number };
 type MatchRejection = PredictionParticipants & {
@@ -118,9 +118,21 @@ function savedScores(predictions: ScoredPlayerPrediction[]): Record<string, Save
   );
 }
 
-/** Whether the answer has a pick for the current teams of this match. */
-export function hasCurrentPick(predictions: ScoredPlayerPrediction[], match: FootballMatch) {
-  return currentSaved(savedScores(predictions)[match.id], match) !== null;
+/** The matches whose current teams have no pick in the answer, or a different score in a draft. */
+export function compareWithSaved(
+  predictions: ScoredPlayerPrediction[],
+  drafts: RoundDrafts,
+  matches: readonly FootballMatch[],
+) {
+  const scores = savedScores(predictions);
+  const saved = (match: FootballMatch) => currentSaved(scores[match.id], match);
+  return {
+    missing: matches.filter((match) => saved(match) === null),
+    unsaved: matches.filter((match) => {
+      const draft = drafts[match.id];
+      return draft && matchesParticipants(draft, match) && draftChanged(draft.score, saved(match));
+    }),
+  };
 }
 
 export function currentRejection(editor: RoundEditor, match: FootballMatch) {

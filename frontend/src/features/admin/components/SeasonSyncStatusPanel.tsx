@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { FootballMonitorPanel } from "./FootballMonitorPanel";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
   SyncAttemptOutcome,
   type SeasonSyncStatus,
 } from "../api/admin-rounds";
+import { requestLimitReset, requestLimitResetTime } from "../model/request-limit";
 
 const dateTime = new Intl.DateTimeFormat("pl-PL", {
   dateStyle: "medium",
@@ -25,6 +26,8 @@ enum LoadStatus {
   Ready = "ready",
   Error = "error",
 }
+
+type ManualRequest = NonNullable<SeasonSyncStatus["manual"]>["requests"][number];
 
 type LoadState =
   | { status: LoadStatus.Loading | LoadStatus.Error; data?: SeasonSyncStatus }
@@ -47,6 +50,24 @@ const manualStates = {
 
 function isSyncPending(state: ManualSyncState | undefined) {
   return state === ManualSyncState.Queued || state === ManualSyncState.Running;
+}
+
+/** What the organiser can do about a download that did not bring the data. */
+function nextStep({ state, changedAt }: ManualRequest, workerAvailable: boolean) {
+  if (isSyncPending(state)) {
+    return workerAvailable
+      ? ""
+      : "Proces ręcznych pobrań nie odpowiada. Uruchom go na serwerze, a potem zleć pobranie jeszcze raz.";
+  }
+  if (state === ManualSyncState.Failed) {
+    return "Spróbuj ponownie. Ostatnie błędy są w „Centrum API-Football”.";
+  }
+  if (state === ManualSyncState.Limited) {
+    return requestLimitReset(changedAt) > Date.now()
+      ? `Dzienny limit odnowi się o ${requestLimitResetTime(changedAt)}.`
+      : "Dzienny limit już się odnowił. Możesz spróbować ponownie.";
+  }
+  return "";
 }
 
 function SyncTime({ instant }: { instant: string }) {
@@ -76,26 +97,22 @@ function SyncFacts({ lastSuccessfulAt, lastAttempt }: SeasonSyncStatus) {
           {lastSuccessfulAt ? <SyncTime instant={lastSuccessfulAt} /> : "Brak danych o pobraniu"}
         </dd>
       </div>
-      <div>
-        <dt className="admin-muted">Ostatnia zakończona próba automatyczna</dt>
-        <dd>
-          {lastAttempt ? (
-            <>
-              <strong className="admin-sync-outcome" data-outcome={lastAttempt.outcome}>
-                {failed ? "Nieudana" : "Udana"}
-              </strong>
-              <span className="admin-muted">
-                Start · <SyncTime instant={lastAttempt.startedAt} />
-              </span>
-              <span className="admin-muted">
-                Koniec · <SyncTime instant={lastAttempt.finishedAt} />
-              </span>
-            </>
-          ) : (
-            "Brak zapisanej próby"
-          )}
-        </dd>
-      </div>
+      {lastAttempt && (
+        <div>
+          <dt className="admin-muted">Ostatnia zakończona próba automatyczna</dt>
+          <dd>
+            <strong className="admin-sync-outcome" data-outcome={lastAttempt.outcome}>
+              {failed ? "Nieudana" : "Udana"}
+            </strong>
+            <span className="admin-muted">
+              Start · <SyncTime instant={lastAttempt.startedAt} />
+            </span>
+            <span className="admin-muted">
+              Koniec · <SyncTime instant={lastAttempt.finishedAt} />
+            </span>
+          </dd>
+        </div>
+      )}
     </dl>
   );
 }
@@ -104,10 +121,13 @@ export function SeasonSyncStatusPanel({
   seasonCode,
   csrfToken,
   onSessionExpired,
+  onResultsImported,
 }: {
   seasonCode: string;
   csrfToken: string;
   onSessionExpired: (lostOperation?: string) => void;
+  /** A download requested here has changed the matches the rounds are built from. */
+  onResultsImported?: () => void;
 }) {
   const headingId = useId();
   const [state, setState] = useState<LoadState>({ status: LoadStatus.Loading });
@@ -116,9 +136,29 @@ export function SeasonSyncStatusPanel({
   const [message, setMessage] = useState("");
   const pendingWrite = useRef(false);
   const awaitingQueueStatus = useRef(false);
+  const unfinishedKinds = useRef(new Set<ManualSyncKind>());
   const manual = state.data?.manual;
   const monitor = state.data?.monitor;
   const details = manual?.requests.find((row) => row.kind === ManualSyncKind.Details);
+  const manualLimitReached = !!monitor && monitor.manualReserved >= monitor.manualCap;
+
+  // The first status can already say "finished", so only a request seen unfinished here counts.
+  const reportFinished = useEffectEvent(({ requests }: NonNullable<SeasonSyncStatus["manual"]>) => {
+    const finished = requests.filter(
+      ({ kind, state }) => unfinishedKinds.current.has(kind) && !isSyncPending(state),
+    );
+    unfinishedKinds.current = new Set(
+      requests.filter(({ state }) => isSyncPending(state)).map(({ kind }) => kind),
+    );
+    if (finished.length > 0) setMessage("");
+    if (
+      finished.some(
+        ({ kind, state }) => kind === ManualSyncKind.Results && state === ManualSyncState.Succeeded,
+      )
+    ) {
+      onResultsImported?.();
+    }
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -128,6 +168,7 @@ export function SeasonSyncStatusPanel({
         if (controller.signal.aborted) return;
         awaitingQueueStatus.current = false;
         setState({ status: LoadStatus.Ready, data });
+        if (data.manual) reportFinished(data.manual);
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -168,6 +209,7 @@ export function SeasonSyncStatusPanel({
     try {
       await adminApi.queueManualSync(csrfToken, seasonCode, kind);
       awaitingQueueStatus.current = true;
+      unfinishedKinds.current.add(kind);
       setMessage("Dodano synchronizację do kolejki.");
       refresh();
     } catch (error) {
@@ -207,7 +249,8 @@ export function SeasonSyncStatusPanel({
         {!!state.data?.staleFixtures && (
           <p role="alert" className="font-semibold text-destructive">
             Brak aktualizacji od ponad 5 minut. Liczba spotkań bez świeżego wyniku:{" "}
-            {state.data.staleFixtures}. Sprawdź synchronizację wyników na żywo.
+            {state.data.staleFixtures}. Sprawdź na serwerze, czy działa proces pobierania wyników na
+            żywo.
           </p>
         )}
         {!!state.data?.skippedFixtures?.count && (
@@ -227,6 +270,7 @@ export function SeasonSyncStatusPanel({
                   disabled={
                     state.status !== LoadStatus.Ready ||
                     !manual.available ||
+                    manualLimitReached ||
                     sending !== null ||
                     isSyncPending(latest?.state)
                   }
@@ -236,7 +280,8 @@ export function SeasonSyncStatusPanel({
                 </Button>
                 {latest && (
                   <p className="admin-muted" role="status">
-                    {manualStates[latest.state]} · <SyncTime instant={latest.changedAt} />
+                    {manualStates[latest.state]} · <SyncTime instant={latest.changedAt} />.{" "}
+                    {nextStep(latest, manual.available)}
                   </p>
                 )}
               </div>
@@ -244,8 +289,14 @@ export function SeasonSyncStatusPanel({
           })}
           {!manual.available && (
             <p className="admin-muted">
-              Ręczne pobranie jest dostępne dla sezonów z API-Football przy działającej
-              synchronizacji.
+              Ręczne pobranie jest wyłączone: proces ręcznych pobrań nie działa na serwerze albo ten
+              sezon nie pochodzi z API-Football.
+            </p>
+          )}
+          {manualLimitReached && (
+            <p className="admin-muted">
+              Wyczerpano dzisiejszy limit ręcznych pobrań. Odnowi się o{" "}
+              {requestLimitResetTime(Date.now())}. Automatyczne pobieranie ma osobny limit.
             </p>
           )}
         </div>
@@ -265,7 +316,7 @@ export function SeasonSyncStatusPanel({
                   sending !== null ||
                   isSyncPending(details?.state) ||
                   !monitor.coverage.eligible ||
-                  monitor.manualReserved >= monitor.manualCap
+                  manualLimitReached
                 }
                 onClick={() => void queue(ManualSyncKind.Details)}
               >
@@ -273,15 +324,14 @@ export function SeasonSyncStatusPanel({
               </Button>
               {details && (
                 <p role="status">
-                  {manualStates[details.state]} · <SyncTime instant={details.changedAt} />
+                  {manualStates[details.state]} · <SyncTime instant={details.changedAt} />.{" "}
+                  {nextStep(details, !!manual?.available)}
                 </p>
               )}
               {!manual?.available && monitor.coverage.eligible > 0 && (
                 <p>Uruchom proces ręcznej synchronizacji, aby pobrać dane.</p>
               )}
-              {monitor.manualReserved >= monitor.manualCap && (
-                <p>Wyczerpano dzisiejszy limit ręcznych zapytań.</p>
-              )}
+              {manualLimitReached && <p>Wyczerpano dzisiejszy limit ręcznych zapytań.</p>}
             </div>
           }
         />
