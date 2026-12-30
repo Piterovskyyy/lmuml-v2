@@ -42,7 +42,7 @@ import {
   orderMatchDays,
 } from "../model/match-presentation";
 import { roundLabel } from "../model/round-label";
-import { nextMatchesLabel, seasonEnded, stageBreak } from "../model/season-moment";
+import { nextMatchesLabel, seasonOver, stageBreak } from "../model/season-moment";
 import { readSeasonCode } from "../model/season-selection";
 import { ALL_MATCH_DAYS, useMatchDayFilter } from "../model/use-match-day-filter";
 import { MatchDaySelect } from "./MatchDaySelect";
@@ -119,7 +119,7 @@ export function MatchesPage({
   const seasonLabel = data
     ? `${data.season.startYear}/${String(data.season.startYear + 1).slice(-2)}`
     : "Sezon";
-  const ended = data !== undefined && seasonEnded(data.matches);
+  const ended = data !== undefined && seasonOver(data.matches, Date.now());
   const pause = data && stageBreak(data.matches, Date.now());
   const refreshButton = (
     <Button

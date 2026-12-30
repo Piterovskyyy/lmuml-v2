@@ -110,20 +110,25 @@ it.each([
   ["2027-01-28T09:00:00Z", TournamentStage.League, /trwa\. Terminów następnych meczów jeszcze nie/],
   ["2027-01-30T09:00:00Z", TournamentStage.KnockoutPlayOff, /trwa\. Następne mecze 16 lutego/],
   ["2027-06-06T09:00:00Z", TournamentStage.Final, /archiwum/],
-])("calls the season over only after the final (%s)", async (now, drawnUntil, notice) => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(now));
-  const data = season(seasonSchedule(now, drawnUntil));
-  vi.stubGlobal("fetch", async () => Response.json(data));
+  // An old import can lack the final. Nothing of that season is left to wait for.
+  ["2027-09-01T09:00:00Z", TournamentStage.SemiFinal, /archiwum/],
+])(
+  "calls the season over only after the final or a long silence (%s)",
+  async (now, drawnUntil, notice) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(now));
+    const data = season(seasonSchedule(now, drawnUntil));
+    vi.stubGlobal("fetch", async () => Response.json(data));
 
-  render(<MatchesPage seasonCode={data.season.code} />);
+    render(<MatchesPage seasonCode={data.season.code} />);
 
-  expect(await screen.findByText(/^Sezon 2026\/27/)).toBeVisible();
-  expect(screen.getByText(/^Sezon 2026\/27/).parentElement).toHaveTextContent(notice);
-  expect(screen.queryAllByText("Zakończony sezon")).toHaveLength(
-    drawnUntil === TournamentStage.Final ? 1 : 0,
-  );
-});
+    expect(await screen.findByText(/^Sezon 2026\/27/)).toBeVisible();
+    expect(screen.getByText(/^Sezon 2026\/27/).parentElement).toHaveTextContent(notice);
+    expect(screen.queryAllByText("Zakończony sezon")).toHaveLength(
+      notice.source === "archiwum" ? 1 : 0,
+    );
+  },
+);
 
 it("loads a club profile only after opening it and keeps the table available on failure", async () => {
   const match = fixture(1);

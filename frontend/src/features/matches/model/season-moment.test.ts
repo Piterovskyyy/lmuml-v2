@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { FootballMatch } from "../api/season-matches";
 import { seasonSchedule } from "@/test/season-schedule";
-import { TournamentStage } from "./competition-stage";
+import { isFinal, TournamentStage } from "./competition-stage";
 import { MatchState } from "./match-status";
-import { nextMatchesLabel, seasonEnded, stageBreak } from "./season-moment";
+import { nextMatchesLabel, seasonEnded, seasonOver, stageBreak } from "./season-moment";
 
 const afterLeague = "2027-01-28T09:00:00Z";
 const at = (now: string, matches: FootballMatch[]) => {
@@ -62,6 +62,56 @@ describe("a break between stages", () => {
       index === 0 ? { ...match, status: { ...match.status, state: MatchState.Postponed } } : match,
     );
     expect(at(afterLeague, matches)).toBe("Terminów następnych meczów jeszcze nie ma.");
+  });
+});
+
+describe("a season without a decided final", () => {
+  // The semi-finals end on 4 May, the final is on 5 June: the longest break of the season.
+  const semiFinals = seasonSchedule("2027-05-05T09:00:00Z", TournamentStage.SemiFinal);
+  const withFinal = (state: MatchState) =>
+    seasonSchedule("2027-05-05T09:00:00Z", TournamentStage.Final).map((match) =>
+      isFinal(match) ? { ...match, status: { ...match.status, state } } : match,
+    );
+
+  it("goes on through the longest break, also when the provider has not added the final", () => {
+    const now = "2027-06-05T18:00:00Z";
+    expect(at(now, semiFinals)).toBe("Terminów następnych meczów jeszcze nie ma.");
+    expect(seasonOver(semiFinals, Date.parse(now))).toBe(false);
+  });
+
+  it.each([
+    ["the final is missing", semiFinals],
+    ["the final was called off", withFinal(MatchState.Cancelled)],
+  ])("is over after a longer silence when %s", (_, matches) => {
+    const now = "2027-06-09T09:00:00Z";
+    expect(at(now, matches)).toBeUndefined();
+    expect(seasonOver(matches, Date.parse(now))).toBe(true);
+    // The results of the game need the final itself.
+    expect(seasonEnded(matches)).toBe(false);
+  });
+
+  it.each([MatchState.Postponed, MatchState.TimeUnconfirmed, MatchState.Unknown])(
+    "claims nothing after a longer silence when the final is %s",
+    (state) => {
+      const now = "2027-07-20T09:00:00Z";
+      expect(at(now, withFinal(state))).toBeUndefined();
+      expect(seasonOver(withFinal(state), Date.parse(now))).toBe(false);
+    },
+  );
+
+  it("waits for a known next match, however far it is", () => {
+    const now = "2027-05-05T09:00:00Z";
+    const later = seasonSchedule(now, TournamentStage.Final).map((match) =>
+      isFinal(match) ? { ...match, kickoffAt: "2027-08-23T19:00:00Z" } : match,
+    );
+    expect(at("2027-07-20T09:00:00Z", later)).toBe("Finał 23 sierpnia.");
+    expect(seasonOver(later, Date.parse("2027-07-20T09:00:00Z"))).toBe(false);
+  });
+
+  it("is not over before its first match", () => {
+    const now = "2027-01-10T09:00:00Z";
+    expect(seasonOver(seasonSchedule(now, TournamentStage.League), Date.parse(now))).toBe(false);
+    expect(seasonOver([], Date.parse(now))).toBe(false);
   });
 });
 
