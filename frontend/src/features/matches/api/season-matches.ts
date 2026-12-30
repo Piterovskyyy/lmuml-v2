@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { requestSignal } from "@/lib/request-signal";
+import { serverClockOffset, type ServerAnswer } from "@/lib/server-clock";
 import { FinishType, MatchState } from "../model/match-status";
 
 const nonnegativeInt = z.number().int().nonnegative();
@@ -138,7 +139,7 @@ export async function fetchSeasonMatches(
   return data;
 }
 
-export async function fetchSeasonData<T>(
+export async function fetchSeasonData<T extends object>(
   seasonCode: string,
   resource:
     | "matches"
@@ -147,7 +148,7 @@ export async function fetchSeasonData<T>(
     | `teams/${string}/players/${number}/career`,
   schema: z.ZodType<T>,
   signal?: AbortSignal,
-): Promise<T> {
+): Promise<T & ServerAnswer> {
   const limitedSignal = requestSignal(signal);
 
   let response: Response;
@@ -169,5 +170,5 @@ export async function fetchSeasonData<T>(
 
   const result = schema.safeParse(payload);
   if (!result.success) throw new ApiError(null, ApiErrorKind.InvalidResponse);
-  return result.data;
+  return { ...result.data, serverClockOffset: serverClockOffset(response) };
 }

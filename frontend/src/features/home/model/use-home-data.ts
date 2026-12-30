@@ -74,6 +74,7 @@ export function useHomeData(
   const delayed = useResultsDelay(
     stage === HomeStage.Live && round ? round.matches : NO_MATCHES,
     capturedAt,
+    ranking.data?.serverClockOffset ?? published.data?.serverClockOffset,
   );
   const shownAt = (outdated || delayed) && capturedAt ? formatKickoffTime(capturedAt) : undefined;
 

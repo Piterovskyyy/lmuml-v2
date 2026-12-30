@@ -42,7 +42,7 @@ Etap wyznacza `homeStage` z opublikowanych rund. Mecz po planowanej godzinie roz
 - Po zakończonym finale Start mówi, że sezon się skończył i kto wygrał (`season-result.ts`). Zwycięzcę podaje dopiero wtedy, gdy ranking uwzględnia ten finał.
 - „Od Twojej wizyty” porównuje punkty i gole z ostatnim stanem zapisanym w tej przeglądarce (`last-visit.ts`). Wylogowanie i usunięcie konta kasują ten zapis.
 - Gość sprawdza punktację na trwającym albo ostatnim meczu. Liczy ją `scorePrediction` w przeglądarce. Typy rozlicza backend, a zgodność obu wersji sprawdzają [wspólne przykłady](../../backend/src/test/resources/scoring-examples.csv).
-- Mecze, ranking, podsumowanie i typy graczy odświeżają się razem po zmianie wyników i po powrocie do karty. Po błędzie zostają poprzednie dane z godziną ich pobrania. Tę samą godzinę Start pokazuje zamiast „Na żywo”, gdy trwa mecz, a dostawca wyników nie odpowiada dłużej niż 5 minut (`use-results-delay.ts`). Znikają wtedy podpowiedzi o następnym golu.
+- Mecze, ranking, podsumowanie i typy graczy odświeżają się razem po zmianie wyników i po powrocie do karty. Po błędzie zostają poprzednie dane z godziną ich pobrania. Tę samą godzinę Start pokazuje zamiast „Na żywo”, gdy trwa mecz, a dostawca wyników nie odpowiada dłużej niż 5 minut (`use-results-delay.ts`). Czas liczy według zegara serwera z nagłówka `Date`, bo zegar telefonu bywa przestawiony. Znikają wtedy podpowiedzi o następnym golu.
 - [Podsumowanie rundy](season-matches-api.md#podsumowanie-rundy) prowadzi do jej rankingu i do meczu z najlepszym typem gracza.
 
 ## Uruchomienie
