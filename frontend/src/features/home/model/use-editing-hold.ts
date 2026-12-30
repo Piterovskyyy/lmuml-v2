@@ -87,6 +87,11 @@ function useScrollWithLayout(
       keepHeight();
       last = measure();
     };
+    // The player aims at what is on the screen now, also when the fields could not go back.
+    const acceptPlace = () => {
+      keepPlace();
+      place = last?.top ?? 0;
+    };
 
     // On a wide screen a card can change its height without changing the height of the page.
     const layout = new ResizeObserver(keepPlace);
@@ -97,13 +102,13 @@ function useScrollWithLayout(
         for (const node of addedNodes) if (node instanceof Element) layout.observe(node);
     });
     cards.observe(page, { childList: true });
-    window.addEventListener("scroll", keepPlace, { passive: true });
+    window.addEventListener("pointerdown", acceptPlace, { capture: true, passive: true });
     style.setProperty("overflow-anchor", "none");
     keepHeight();
     return () => {
       layout.disconnect();
       cards.disconnect();
-      window.removeEventListener("scroll", keepPlace);
+      window.removeEventListener("pointerdown", acceptPlace, { capture: true });
       style.removeProperty("overflow-anchor");
       style.removeProperty("min-height");
     };
