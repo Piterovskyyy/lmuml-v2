@@ -9,13 +9,11 @@ import {
 } from "@/features/matches/model/match-presentation";
 import { ALL_MATCH_DAYS, useMatchDayFilter } from "@/features/matches/model/use-match-day-filter";
 
-/** A final can share its round with semi-finals from a month earlier. */
-function finalFirst(days: MatchDateGroup[]) {
+/** A final can share its round with semi-finals from a month earlier, which are over by then. */
+function finalFirst(days: MatchDateGroup[], round: readonly FootballMatch[]) {
   const finalDay = days.find(({ matches }) => matches.some(isFinal));
-  const earlier = days.filter((day) => day !== finalDay);
-  // Until they are over, the semi-finals are what the round is about.
-  const semiFinalsOver = earlier.every(({ matches }) => matches.every(isResolvedMatch));
-  return finalDay && semiFinalsOver ? [finalDay, ...earlier] : days;
+  if (!finalDay || !round.every((match) => isFinal(match) || isResolvedMatch(match))) return days;
+  return [finalDay, ...days.filter((day) => day !== finalDay)];
 }
 
 export function PublishedRoundMatches({
@@ -46,7 +44,7 @@ export function PublishedRoundMatches({
   for (const day of groupMatchesByDate(matches, openedMatch ?? openedRow)) {
     (day.matches.some((match) => open.has(match.id)) ? openDays : closedDays).push(day);
   }
-  const days = [...openDays, ...finalFirst(closedDays)];
+  const days = [...openDays, ...finalFirst(closedDays, matches)];
   const { day, selectDay, visibleDays } = useMatchDayFilter(days);
   const targetDay =
     focusRequest &&

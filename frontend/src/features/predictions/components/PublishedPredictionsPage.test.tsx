@@ -768,7 +768,7 @@ it.each([
       if (session.authenticated) await screen.findByRole("form", { name: "Typy w kolejce" });
       await screen.findByRole("article", { name: "Barcelona — Inter" });
       const days = [...container.querySelectorAll(".published-day h3")].map((day) =>
-        day.textContent?.match(/\d+ (kwietnia|maja)/)?.at(0),
+        day.textContent?.match(/\d+ (kwietnia|maja|czerwca)/)?.at(0),
       );
       unmount();
       return days;
@@ -785,6 +785,17 @@ it.each([
     semiFinals[0].status = { ...semiFinals[0].status, state: MatchState.Live };
     final.status = { ...final.status, state: MatchState.TimeUnconfirmed };
     expect(await daysOnScreen()).toEqual(["29 kwietnia", "30 kwietnia", "31 maja"]);
+
+    // Between the legs of the semi-finals only the second one takes picks.
+    semiFinals[0].status = { ...semiFinals[0].status, state: MatchState.Finished };
+    semiFinals[1].status = { ...semiFinals[1].status, state: MatchState.Scheduled };
+    semiFinals[1].kickoffAt = "2025-06-01T19:00:00Z";
+    final.kickoffAt = "2025-06-20T19:00:00Z";
+    expect(await daysOnScreen()).toEqual(
+      session.authenticated
+        ? ["1 czerwca", "29 kwietnia", "20 czerwca"]
+        : ["29 kwietnia", "1 czerwca", "20 czerwca"],
+    );
   },
 );
 
