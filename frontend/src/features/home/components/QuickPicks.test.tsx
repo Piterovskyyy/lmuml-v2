@@ -498,6 +498,88 @@ it("says in My Picks that a change missed the last kickoff of the round", async 
   expect(screen.queryByRole("button", { name: /^Zapisz typy/ })).toBeNull();
 });
 
+describe("when the card moves to another round at the last kickoff of the edited one", () => {
+  const moved = homeRound(3, [homeMatch(1, "Arsenal", "2026-10-21T18:45:00Z")]);
+  const next = homeRound(5, [homeMatch(4, "Dinamo", "2026-10-22T19:00:00Z")]);
+  const wait = (milliseconds: number) => act(async () => vi.advanceTimersByTimeAsync(milliseconds));
+
+  async function editMovedRound(state: Parameters<typeof serveHome>[0] = {}) {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-21T18:44:00Z"));
+    const server = serveHome({ rounds: [next, moved], ...state });
+    await act(async () => renderHome());
+    await act(() => vi.dynamicImportSettled());
+    await wait(1);
+    pick("Arsenal", ["4", "1"]);
+    return server;
+  }
+
+  it("still says which picks were not saved in time", async () => {
+    await editMovedRound();
+    expect(screen.queryByText(/Nie zapisano przed meczem/)).toBeNull();
+
+    await wait(61_000);
+    const missed = "Nie zapisano przed meczem: Arsenal – Milan.";
+    expect(screen.getByText(missed)).toBeVisible();
+    pick("Dinamo", ["2", "0"]);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" })));
+    expect(screen.getByText(missed)).toBeVisible();
+  });
+
+  it("says that the earlier pick counts when only its change was not saved", async () => {
+    await editMovedRound({ saved: { [matchId(1)]: [2, 1] } });
+    await wait(61_000);
+    expect(
+      screen.getByText(
+        "Nie zapisano zmiany przed meczem: Arsenal – Milan. Liczy się poprzedni typ.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("stops reading the closed round once its match is over", async () => {
+    const server = await editMovedRound();
+    await wait(61_000);
+    const reads = () => server.requests.filter(({ path }) => path.includes(roundId(3))).length;
+    const refresh = async (state: MatchState, minute: number) => {
+      const kickoff = "2026-10-21T18:45:00Z";
+      server.state.rounds = [next, homeRound(3, [homeMatch(1, "Arsenal", kickoff, state, [1, 0])])];
+      server.state.capturedAt = `2026-10-21T20:${minute}:00Z`;
+      await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+      await wait(1_000);
+    };
+    await refresh(MatchState.Live, 10);
+    expect(screen.getByText(/Nie zapisano przed meczem/)).toBeVisible();
+    await refresh(MatchState.Finished, 40);
+    expect(screen.queryByText(/Nie zapisano przed meczem/)).toBeNull();
+
+    const before = reads();
+    await refresh(MatchState.Finished, 41);
+    await refresh(MatchState.Finished, 42);
+    expect(reads() - before).toBe(0);
+  });
+
+  it("does not report a pick that was saved although the answer got lost", async () => {
+    const server = await editMovedRound();
+    const serve = globalThis.fetch;
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      const response = await serve(path, options);
+      if (options?.method !== "POST") return response;
+      await new Promise((resolve) => setTimeout(resolve, 70_000));
+      throw new TypeError("Failed to fetch");
+    });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" })));
+
+    await wait(61_000);
+    expect(goals("Dinamo", "Dinamo")).toBeVisible();
+    expect(screen.queryByText(/Nie zapisano przed meczem/)).toBeNull();
+    await wait(20_000);
+    expect(server.state.saved).toEqual({ [matchId(1)]: [4, 1] });
+    expect(goals("Dinamo", "Dinamo")).toBeVisible();
+    expect(screen.queryByText(/Nie zapisano przed meczem/)).toBeNull();
+  });
+});
+
 it("keeps the draft when moving from Start to My Picks", async () => {
   serveHome({ rounds: [later, closest] });
   const home = renderHome();

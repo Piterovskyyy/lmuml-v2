@@ -25,6 +25,8 @@ export function resultsDelayed(
 export function useResultsDelay(
   matches: readonly FootballMatch[],
   capturedAt: string | null | undefined,
+  /** The server sets the time of the results, so their age is counted on its clock. */
+  serverClockOffset = 0,
 ) {
   const [now, setNow] = useState(Date.now);
   const watching = Boolean(capturedAt) && matches.length > 0;
@@ -34,5 +36,5 @@ export function useResultsDelay(
     const timer = window.setInterval(() => setNow(Date.now()), CHECK_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [watching]);
-  return resultsDelayed(matches, capturedAt, now);
+  return resultsDelayed(matches, capturedAt, now + serverClockOffset);
 }

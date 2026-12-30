@@ -2,13 +2,19 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { MatchDaySelect } from "@/features/matches/components/MatchDaySelect";
 import { MatchRow } from "@/features/matches/components/MatchRow";
+import { isFinal, isResolvedMatch } from "@/features/matches/model/competition-stage";
 import {
   groupMatchesByDate,
   type MatchDateGroup,
-  MatchOrder,
-  orderMatchDays,
 } from "@/features/matches/model/match-presentation";
 import { ALL_MATCH_DAYS, useMatchDayFilter } from "@/features/matches/model/use-match-day-filter";
+
+/** A final can share its round with semi-finals from a month earlier, which are over by then. */
+function finalFirst(days: MatchDateGroup[], round: readonly FootballMatch[]) {
+  const finalDay = days.find(({ matches }) => matches.some(isFinal));
+  if (!finalDay || !round.every((match) => isFinal(match) || isResolvedMatch(match))) return days;
+  return [finalDay, ...days.filter((day) => day !== finalDay)];
+}
 
 export function PublishedRoundMatches({
   matches,
@@ -38,8 +44,7 @@ export function PublishedRoundMatches({
   for (const day of groupMatchesByDate(matches, openedMatch ?? openedRow)) {
     (day.matches.some((match) => open.has(match.id)) ? openDays : closedDays).push(day);
   }
-  // A final can share its round with semi-finals from a month earlier.
-  const days = [...openDays, ...orderMatchDays(closedDays, MatchOrder.Nearest, new Date())];
+  const days = [...openDays, ...finalFirst(closedDays, matches)];
   const { day, selectDay, visibleDays } = useMatchDayFilter(days);
   const targetDay =
     focusRequest &&

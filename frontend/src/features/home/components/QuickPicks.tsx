@@ -22,6 +22,7 @@ import {
 import { SavePicksButton } from "@/features/predictions/components/SavePicksButton";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { draftChanged, scoreFromDraft } from "@/features/predictions/model/prediction-score";
+import { useRoundDrafts } from "@/features/predictions/model/round-draft-store";
 import {
   pickNotice,
   roundSaveStatus,
@@ -52,6 +53,8 @@ type Props = {
   ref?: Ref<QuickPicksHandle>;
   playerId: string;
   round: HomeRound;
+  /** Rounds the card showed earlier, until their last kickoff. */
+  closedRounds: readonly HomeRound[];
   /** Other open rounds with missing picks. */
   otherRounds: readonly OpenRound[];
   active: boolean;
@@ -73,10 +76,51 @@ function focusNextEmpty({ target, nativeEvent, currentTarget }: FormEvent<HTMLEl
   if (next && !next.value) next.focus({ preventScroll: true });
 }
 
+/** Reads the round again, because a save that lost its answer can still have stored the picks. */
+function MissedPicks({
+  playerId,
+  round,
+  active,
+  csrfToken,
+  refreshSession,
+  refreshFixtures,
+}: Omit<Props, "ref" | "closedRounds" | "otherRounds" | "onEdit" | "onMissingChange">) {
+  const { drafts } = useRoundDrafts(playerId, round.id);
+  const predictions = useRoundPredictions(
+    playerId,
+    round.id,
+    round.matches,
+    active && round.matches.some(({ id }) => drafts[id]),
+    csrfToken,
+    refreshSession,
+    refreshFixtures,
+  );
+  const { tooLate } = summarizeRoundPicks(predictions, round.matches);
+  if (picksPending(predictions.editor) || tooLate.length === 0) return null;
+  const names = (withSavedPick: boolean) =>
+    tooLate
+      .filter((match) => (predictions.entry(match).saved !== null) === withSavedPick)
+      .map(({ homeTeam, awayTeam }) => `${homeTeam.name} – ${awayTeam.name}`)
+      .join(", ");
+  const missing = names(false);
+  const outdated = names(true);
+  return (
+    <p role="status">
+      {[
+        missing && predictionCopy.missedKickoff(missing),
+        outdated && predictionCopy.missedChange(outdated),
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    </p>
+  );
+}
+
 export function QuickPicks({
   ref,
   playerId,
   round,
+  closedRounds,
   otherRounds,
   active,
   csrfToken,
@@ -274,6 +318,13 @@ export function QuickPicks({
           </Button>
         </div>
       )}
+      {closedRounds.map((closed) => (
+        <MissedPicks
+          key={closed.id}
+          round={closed}
+          {...{ playerId, active, csrfToken, refreshSession, refreshFixtures }}
+        />
+      ))}
       {tooLate.map((match) => (
         <p key={match.id} role="status">
           {match.homeTeam.name} – {match.awayTeam.name}:{" "}

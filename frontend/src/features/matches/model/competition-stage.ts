@@ -46,6 +46,10 @@ export function isKnockoutMatch(match: FootballMatch): boolean {
   return stage !== null && stage !== TournamentStage.League;
 }
 
+export function isFinal(match: FootballMatch): boolean {
+  return tournamentStage(match.tournamentRound) === TournamentStage.Final;
+}
+
 export function isResolvedMatch(match: FootballMatch): boolean {
   const { state } = match.status;
   return state === MatchState.Finished || state === MatchState.Awarded;

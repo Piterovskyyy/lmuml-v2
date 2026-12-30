@@ -119,6 +119,8 @@ type HomeState = {
   saved: Record<string, [number, number]>;
   /** When the provider last answered. By default a minute ago. */
   capturedAt?: string;
+  /** How far the clock of the server is ahead of this device, in minutes. */
+  serverAheadBy?: number;
   failing: ("session" | "rounds" | "ranking" | "recap" | "shared" | "picks" | "save")[];
 };
 
@@ -138,9 +140,11 @@ export function serveHome(initial: Partial<HomeState> = {}) {
   let writes = 0;
 
   function respond(source: HomeState["failing"][number], body: unknown) {
-    return state.failing.includes(source)
-      ? new Response(null, { status: 503 })
-      : Response.json(body);
+    if (state.failing.includes(source)) return new Response(null, { status: 503 });
+    const { serverAheadBy } = state;
+    if (serverAheadBy === undefined) return Response.json(body);
+    const date = new Date(Date.now() + serverAheadBy * 60_000).toUTCString();
+    return Response.json(body, { headers: { Date: date } });
   }
 
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {

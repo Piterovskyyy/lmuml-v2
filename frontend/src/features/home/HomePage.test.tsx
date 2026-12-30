@@ -730,6 +730,26 @@ it("gives the time of the results when the provider stops answering during a mat
   expect(screen.getByText(/^Na żywo: 1\.\smiejsce$/)).toBeInTheDocument();
 });
 
+it.each([
+  { who: "a player", session: signedIn, failing: [] },
+  { who: "a guest", session: guest, failing: [] },
+  { who: "a player without the ranking", session: signedIn, failing: ["ranking" as const] },
+])("judges the delay for $who by the server clock, not by the phone", async (viewer) => {
+  const { session, failing } = viewer;
+  // The phone says 19:30. The results are a minute old for a server that says 19:20.
+  const state = { session, failing: [...failing], rounds: [liveRound] };
+  serveHome({ ...state, serverAheadBy: -10, capturedAt: "2026-10-21T17:19:00Z" });
+  const fast = renderHome();
+  expect(await screen.findByRole("button", { name: /Arsenal/ })).toHaveTextContent("30. min");
+  expect(document.body).not.toHaveTextContent(/Wyniki z|O 19:19|Czekamy/);
+  fast.unmount();
+
+  // A slow phone sees results from its future, although the provider has been silent for 9 minutes.
+  serveHome({ ...state, serverAheadBy: 10, capturedAt: "2026-10-21T17:31:00Z" });
+  renderHome();
+  expect(await screen.findByRole("heading", { name: "Wyniki z 19:31" })).toBeVisible();
+});
+
 it("shows a guest the time of delayed results", async () => {
   serveHome({ session: guest, rounds: [liveRound], capturedAt: "2026-10-21T17:21:00Z" });
   renderHome();

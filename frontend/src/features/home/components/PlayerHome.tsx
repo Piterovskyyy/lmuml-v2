@@ -67,8 +67,8 @@ export function PlayerHome({
   const quickPicks = useRef<QuickPicksHandle>(null);
   const [missing, setMissing] = useState<MissingPicks>();
   // Another round can become the closest one while the player is still typing in this one.
-  const [editedRoundId, setEditedRoundId] = useState<string>();
-  const editedRound = rounds.find(({ id }) => id === editedRoundId);
+  const [editedRoundIds, setEditedRoundIds] = useState<readonly string[]>([]);
+  const editedRound = rounds.find(({ id }) => id === editedRoundIds[0]);
   const picksRound = editedRound?.matches.some((match) => canEditPrediction(match, now))
     ? editedRound
     : // After the last kickoff the edited round stays, to report picks that were not saved in time.
@@ -115,12 +115,18 @@ export function PlayerHome({
         ref={quickPicks}
         playerId={playerId}
         round={picksRound}
+        closedRounds={rounds.filter(
+          ({ id, matches }) =>
+            id !== picksRound.id &&
+            editedRoundIds.includes(id) &&
+            matches.some((match) => isUnderway(match, now)),
+        )}
         otherRounds={otherRounds}
         active={confirmed}
         csrfToken={player.csrfToken}
         refreshSession={refreshSession}
         refreshFixtures={data.refresh}
-        onEdit={setEditedRoundId}
+        onEdit={(id) => setEditedRoundIds((ids) => (ids[0] === id ? ids : [id, ...ids]))}
         onMissingChange={setMissing}
       />
     </DeferredContent>

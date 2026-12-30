@@ -746,28 +746,59 @@ it.each([
 it.each([
   { who: "a player", session: { authenticated: true, player, csrfToken: "token" } },
   { who: "a guest", session: { authenticated: false, player: null, csrfToken: "guest" } },
-])("shows $who the final before the semi-finals of the same round", async ({ session }) => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2025-05-31T19:30:00Z"));
-  const rounds = publishedRounds();
-  const final = fixture(5, "2025-05-31T19:00:00Z", "Arsenal");
-  final.status = { ...final.status, state: MatchState.Live, elapsedMinutes: 30 };
-  rounds.rounds[1].matches.push(final);
-  vi.stubGlobal("fetch", async (path: string) => {
-    if (path === sessionPath) return Response.json(session);
-    if (path === apiPath) return Response.json(rounds);
-    return Response.json({ predictions: [], serverNow: new Date().toISOString() });
-  });
-  const { container } = render(<PublishedPredictionsPage seasonCode={season.code} />);
-  if (session.authenticated) await screen.findByRole("form", { name: "Typy w kolejce" });
-  await screen.findByRole("article", { name: "Arsenal — Inter" });
-  const days = [...container.querySelectorAll(".published-day h3")].map((day) => day.textContent);
-  expect(days).toEqual([
-    expect.stringContaining("31 maja 2025"),
-    expect.stringContaining("30 kwietnia 2025"),
-    expect.stringContaining("29 kwietnia 2025"),
-  ]);
-});
+])(
+  "puts the final first for $who once the semi-finals of its round are over",
+  async ({ session }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-05-31T19:30:00Z"));
+    const rounds = publishedRounds();
+    const semiFinals = rounds.rounds[1].matches;
+    const final = {
+      ...fixture(5, "2025-05-31T19:00:00Z", "Arsenal"),
+      tournamentRound: "Final",
+    };
+    final.status = { ...final.status, state: MatchState.Live, elapsedMinutes: 30 };
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path === sessionPath) return Response.json(session);
+      if (path === apiPath) return Response.json(rounds);
+      return Response.json({ predictions: [], serverNow: new Date().toISOString() });
+    });
+
+    async function daysOnScreen() {
+      const { container, unmount } = render(<PublishedPredictionsPage seasonCode={season.code} />);
+      if (session.authenticated) await screen.findByRole("form", { name: "Typy w kolejce" });
+      await screen.findByRole("article", { name: "Barcelona — Inter" });
+      const days = [...container.querySelectorAll(".published-day h3")].map((day) =>
+        day.textContent?.match(/\d+ (kwietnia|maja|czerwca)/)?.at(0),
+      );
+      unmount();
+      return days;
+    }
+
+    // Without a final a finished round keeps the order of its days.
+    expect(await daysOnScreen()).toEqual(["29 kwietnia", "30 kwietnia"]);
+    semiFinals.push(final);
+    expect(await daysOnScreen()).toEqual(["31 maja", "29 kwietnia", "30 kwietnia"]);
+    final.status = { ...final.status, state: MatchState.Finished, elapsedMinutes: 90 };
+    expect(await daysOnScreen()).toEqual(["31 maja", "29 kwietnia", "30 kwietnia"]);
+
+    // Until the semi-finals are over, the final waits in its place.
+    semiFinals[0].status = { ...semiFinals[0].status, state: MatchState.Live };
+    final.status = { ...final.status, state: MatchState.TimeUnconfirmed };
+    expect(await daysOnScreen()).toEqual(["29 kwietnia", "30 kwietnia", "31 maja"]);
+
+    // Between the legs of the semi-finals only the second one takes picks.
+    semiFinals[0].status = { ...semiFinals[0].status, state: MatchState.Finished };
+    semiFinals[1].status = { ...semiFinals[1].status, state: MatchState.Scheduled };
+    semiFinals[1].kickoffAt = "2025-06-01T19:00:00Z";
+    final.kickoffAt = "2025-06-20T19:00:00Z";
+    expect(await daysOnScreen()).toEqual(
+      session.authenticated
+        ? ["1 czerwca", "29 kwietnia", "20 czerwca"]
+        : ["29 kwietnia", "1 czerwca", "20 czerwca"],
+    );
+  },
+);
 
 it("moves to the next missing score across match days and focuses its first empty field", async () => {
   const rounds = editableRounds();
