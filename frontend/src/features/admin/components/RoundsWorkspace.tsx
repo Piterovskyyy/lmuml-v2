@@ -289,6 +289,7 @@ export function RoundsWorkspace({
             seasonCode={seasonCode}
             csrfToken={csrfToken}
             onSessionExpired={onSessionExpired}
+            onResultsImported={reloadWorkspace}
           />
         </>
       )}

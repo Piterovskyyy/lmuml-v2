@@ -3,6 +3,7 @@ import { Activity, CalendarClock, ChevronDown, Database, Gauge } from "lucide-re
 import type { FootballMonitor } from "../api/football-monitor";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
 import { polishCount } from "@/lib/polish-count";
+import { requestLimitResetTime } from "../model/request-limit";
 import "./football-monitor.css";
 
 const dateTime = new Intl.DateTimeFormat("pl-PL", {
@@ -10,18 +11,9 @@ const dateTime = new Intl.DateTimeFormat("pl-PL", {
   dateStyle: "short",
   timeStyle: "short",
 });
-const time = new Intl.DateTimeFormat("pl-PL", {
-  timeZone: DISPLAY_TIME_ZONE,
-  hour: "numeric",
-  minute: "2-digit",
-});
 const day = new Intl.DateTimeFormat("pl-PL", { timeZone: "UTC", day: "numeric", month: "short" });
 const number = new Intl.NumberFormat("pl-PL");
 
-/** The provider starts a new day at midnight UTC, which is 1:00 or 2:00 in Poland. */
-function resetTime(observedAt: string) {
-  return time.format(new Date(observedAt).setUTCHours(24, 0, 0, 0));
-}
 const operations = new Map([
   ["details", "Szczegóły meczu"],
   ["fixture_details", "Szczegóły meczu"],
@@ -79,7 +71,7 @@ function Account({ data }: { data: FootballMonitor }) {
           <p>
             Zostało <b>{number.format(account.remaining)}</b>. Stan z{" "}
             {dateTime.format(new Date(account.observedAt))}. Limit odnawia się o{" "}
-            {resetTime(account.observedAt)} czasu polskiego.
+            {requestLimitResetTime(account.observedAt)} czasu polskiego.
           </p>
         </>
       ) : (

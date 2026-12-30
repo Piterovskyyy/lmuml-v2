@@ -462,7 +462,7 @@ Po wygaśnięciu sesji panel mówi, która operacja się nie wykonała. Wybrany 
 
 Aby ustawić domyślny sezon dla graczy, wybierz istniejący sezon z listy, użyj przycisku ustawienia aktywnego sezonu i potwierdź. Wybór zapisuje się w PostgreSQL. Odczytują go gracze przy otwarciu aplikacji i proces `--watch` uruchomiony bez wskazania ligi i sezonu.
 
-Sekcja „Synchronizacja wyników” pokazuje dla wybranego sezonu czas pobrania najnowszej zapisanej próbki terminarza i wynik ostatniej zakończonej próby automatycznej. Próbka może pochodzić także z ręcznego importu. Poza oknem meczowym, przy zajętym kwadransie lub wyczerpaniu limitu lokalnych prób proces pomija pobranie. Panel udostępnia niezależne odświeżenie statusu.
+Sekcja „Synchronizacja wyników” pokazuje dla wybranego sezonu czas pobrania najnowszej zapisanej próbki terminarza. Wynik ostatniej próby automatycznej pojawia się tylko wtedy, gdy zapisał ją tryb `--watch`; tryb `--watch-pro` zapisuje swoje błędy w „Centrum API-Football”. Po udanym „Pobierz wyniki” panel sam odświeża rundy. Próbka może pochodzić także z ręcznego importu. Poza oknem meczowym, przy zajętym kwadransie lub wyczerpaniu limitu lokalnych prób proces pomija pobranie. Panel udostępnia niezależne odświeżenie statusu.
 
 Przy uruchamianiu wdrożonej aplikacji konfiguracja używa sekretu `LMUML_ADMIN_PASSWORD_HASH` w formacie PBKDF2 Spring Security v5.8. Panel i API powinny działać pod tym samym adresem HTTPS, z `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`. Bez skonfigurowanego hasha przestrzeń `/api/admin/` zwraca 404. [Format skrótu Spring Security](https://docs.spring.io/spring-security/site/docs/current/api/org/springframework/security/crypto/password/Pbkdf2PasswordEncoder.html)
 

@@ -602,8 +602,8 @@ it("loads synchronization for the selected season and refreshes it independently
 
   secondStatus = 200;
   fireEvent.click(panel().getByRole("button", { name: "Odśwież status" }));
-  expect(await panel().findByText("Brak zapisanej próby")).toBeInTheDocument();
-  expect(panel().getByText("Brak danych o pobraniu")).toBeInTheDocument();
+  expect(await panel().findByText("Brak danych o pobraniu")).toBeInTheDocument();
+  expect(panel().queryByText(/próba automatyczna/)).not.toBeInTheDocument();
   expect(
     fetchMock.mock.calls.filter(([url]) => url === `/api/admin/rounds?season=${second.code}`),
   ).toHaveLength(1);
