@@ -207,6 +207,37 @@ it.each(screens)("returns to the field being typed in after a break on $name", a
   hidden.mockRestore();
 });
 
+it("still points to missing picks after a break when their card is off the screen", async () => {
+  const showOnScreen = mockIntersectionObserver();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const look = (away: boolean) =>
+    act(async () => {
+      hidden.mockReturnValue(away);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  const live = homeMatch(9, "Dinamo", "2026-10-21T17:00:00Z", MatchState.Live, [0, 0]);
+  const { state } = serveHome({ rounds: [closest, homeRound(3, [live])] });
+  renderHome();
+  await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+  const field = goals("Bayern", "Bayern");
+  act(() => field.focus());
+  pick("Bayern", ["2", "2"]);
+  showOnScreen(screen.getByRole("form", { name: "Szybkie typowanie" }).parentElement!, false);
+  vi.spyOn(field, "getBoundingClientRect").mockReturnValue({
+    top: 2_000,
+    bottom: 2_048,
+  } as DOMRect);
+  expect(screen.getByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
+
+  await look(true);
+  act(() => screen.getByRole("main").focus());
+  // The same score is saved on another device in the meantime.
+  state.saved = { [matchId(2)]: [2, 2] };
+  await look(false);
+  expect(await screen.findByRole("button", { name: "Wpisz typy" })).toBeVisible();
+  hidden.mockRestore();
+});
+
 it.each(screens)(
   "keeps the focus on the button that saved the picks on $name",
   async ({ Page }) => {
