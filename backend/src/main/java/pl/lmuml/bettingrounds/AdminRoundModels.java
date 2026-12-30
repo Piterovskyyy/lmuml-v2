@@ -44,7 +44,8 @@ final class AdminRoundModels {
     record Plan(Season season, int nextNumber, List<Group> groups, List<Round> rounds,
                 List<CalendarEntry> calendar, Proposal proposal, String noProposalReason, List<Problem> problems) {}
 
-    record Workspace(@JsonUnwrapped Plan plan, boolean remindersEnabled) {}
+    /** The reminders problem says which server setting is wrong. Without an organiser address there is none. */
+    record Workspace(@JsonUnwrapped Plan plan, boolean remindersEnabled, String remindersProblem) {}
 
     @JsonIgnoreProperties("name")
     record DraftRequest(String seasonCode, Integer number, List<GroupSelection> groups) {}

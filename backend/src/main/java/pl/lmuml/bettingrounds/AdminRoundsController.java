@@ -46,7 +46,7 @@ final class AdminRoundsController {
 
     @GetMapping
     Workspace plan(@RequestParam String season) {
-        return new Workspace(rounds.plan(season), reminders.enabled());
+        return new Workspace(rounds.plan(season), reminders.enabled(), reminders.problem());
     }
 
     @PostMapping

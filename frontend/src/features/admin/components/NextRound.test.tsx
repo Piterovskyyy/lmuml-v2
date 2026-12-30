@@ -222,4 +222,16 @@ it("explains a proposal that cannot be approved yet and a missing one", async ()
   fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
   expect(await panel.findByText("Baraże: w terminarzu nie ma pary.")).toBeInTheDocument();
   expect(panel.queryByText(/Przypomnienia e-mail/)).not.toBeInTheDocument();
+
+  current = workspace({
+    remindersEnabled: false,
+    remindersProblem: "LMUML_ADMIN_REMINDER_EMAIL musi być jednym adresem e-mail.",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
+  expect(
+    await panel.findByText(
+      "Przypomnienia e-mail nie działają. LMUML_ADMIN_REMINDER_EMAIL musi być jednym adresem e-mail.",
+    ),
+  ).toBeInTheDocument();
+  expect(panel.queryByText(/są wyłączone/)).not.toBeInTheDocument();
 });

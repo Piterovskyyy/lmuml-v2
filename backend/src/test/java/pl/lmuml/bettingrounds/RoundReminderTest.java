@@ -100,6 +100,7 @@ class RoundReminderTest {
 
     @Test
     void sendsNothingWithoutACompleteSetupOrWithoutAnythingToDo() {
+        assertThat(mail("", "").problem()).as("reminders nobody asked for").isNull();
         for (var incomplete : List.of(mail("", "https://lmuml.example.test"), mail("organiser@example.test", ""),
                 new RoundReminderMail(new StaticListableBeanFactory().getBeanProvider(JavaMailSender.class),
                         "organiser@example.test", "no-reply@example.test", "https://lmuml.example.test"))) {
@@ -119,6 +120,31 @@ class RoundReminderTest {
     }
 
     @Test
+    void reportsAWrongSetupInsteadOfFailingEveryMorning() {
+        var valid = "https://lmuml.example.test";
+        for (var to : List.of("a@example.test, b@example.test", "to nie adres", "organiser")) {
+            assertThat(mail(to, valid).problem()).as(to).startsWith("LMUML_ADMIN_REMINDER_EMAIL");
+        }
+        for (var url : List.of("", "lmuml.example.test", "http://lmuml.example.test", "https://lmuml example.test")) {
+            assertThat(mail("organiser@example.test", url).problem()).as(url)
+                    .startsWith("LMUML_PLAYER_PASSWORD_RESET_PUBLIC_URL");
+        }
+        assertThat(mail("organiser@example.test", "bez adresu", valid).problem()).startsWith("LMUML_PLAYER_PASSWORD_RESET_FROM");
+        assertThat(new RoundReminderMail(new StaticListableBeanFactory().getBeanProvider(JavaMailSender.class),
+                "organiser@example.test", "no-reply@example.test", valid).problem()).contains("serwera poczty");
+
+        var wrong = mail("a@example.test, b@example.test", valid);
+        assertThat(wrong.enabled()).isFalse();
+        new RoundReminder(rounds, wrong).schedule();
+        verifyNoInteractions(rounds, sender);
+        for (var correct : List.of("organiser@example.test", "Organizator <organiser@example.test>")) {
+            assertThat(mail(correct, valid).problem()).isNull();
+            assertThat(mail(correct, valid).enabled()).isTrue();
+        }
+        assertThat(mail("organiser@example.test", "http://localhost:5173").enabled()).isTrue();
+    }
+
+    @Test
     void survivesAMailOrDatabaseFailure() {
         waitingRound();
         var reminder = new RoundReminder(rounds, mail("organiser@example.test", "https://lmuml.example.test"));
@@ -131,8 +157,9 @@ class RoundReminderTest {
     @Test
     void tellsThePanelWhetherRemindersAreOnNextToThePlan() {
         var season = new SeasonSchedule("2027-01-14T20:00:00Z").league(7, "2027-01-19T20:00:00Z");
-        var json = JsonMapper.builder().build().valueToTree(new Workspace(plan(season), false));
+        var json = JsonMapper.builder().build().valueToTree(new Workspace(plan(season), false, "Zły adres."));
         assertThat(json.path("remindersEnabled").asBoolean(true)).isFalse();
+        assertThat(json.path("remindersProblem").asString()).isEqualTo("Zły adres.");
         assertThat(json.path("proposal").path("groupKeys").path(0).asString()).isEqualTo(MATCHDAY_7);
         assertThat(json.has("plan")).isFalse();
     }
@@ -145,9 +172,13 @@ class RoundReminderTest {
     }
 
     private RoundReminderMail mail(String to, String publicUrl) {
+        return mail(to, "no-reply@example.test", publicUrl);
+    }
+
+    private RoundReminderMail mail(String to, String from, String publicUrl) {
         var beans = new StaticListableBeanFactory();
         beans.addBean("sender", sender);
-        return new RoundReminderMail(beans.getBeanProvider(JavaMailSender.class), to, "no-reply@example.test", publicUrl);
+        return new RoundReminderMail(beans.getBeanProvider(JavaMailSender.class), to, from, publicUrl);
     }
 
     private static Plan plan(SeasonSchedule season) {

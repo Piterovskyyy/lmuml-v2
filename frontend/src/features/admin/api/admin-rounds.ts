@@ -114,6 +114,7 @@ const workspaceSchema = z.object({
   noProposalReason: z.string().nullish(),
   problems: z.array(z.object({ message: z.string().min(1), urgent: z.boolean() })).default([]),
   remindersEnabled: z.boolean().optional(),
+  remindersProblem: z.string().nullish(),
 });
 
 export type AdminSession = z.infer<typeof sessionSchema>;

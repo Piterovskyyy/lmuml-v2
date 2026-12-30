@@ -42,11 +42,16 @@ export function NextRound({
       ) : (
         <p>{workspace.noProposalReason ?? "Nie ma teraz rundy do zatwierdzenia."}</p>
       )}
-      {workspace.remindersEnabled === false && (
-        <p className="admin-muted">
-          Przypomnienia e-mail są wyłączone. Na serwerze brakuje adresu organizatora albo ustawień
-          poczty.
+      {workspace.remindersProblem ? (
+        <p className="admin-error">
+          Przypomnienia e-mail nie działają. {workspace.remindersProblem}
         </p>
+      ) : (
+        workspace.remindersEnabled === false && (
+          <p className="admin-muted">
+            Przypomnienia e-mail są wyłączone. Na serwerze nie ustawiono adresu organizatora.
+          </p>
+        )
       )}
     </section>
   );
