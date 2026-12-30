@@ -1417,6 +1417,47 @@ class ApiFootballCatalogImporterIT {
     }
 
     @Test
+    void stopsAskingForATimelineThatStaysInvalid() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        importerSql.update("""
+                INSERT INTO lmuml.match_event_snapshots (match_id, captured_at, home_team_id, away_team_id)
+                SELECT id, ?, home_team_id, away_team_id FROM lmuml.matches
+                """, LATE.minusSeconds(30).atOffset(ZoneOffset.UTC));
+        // Three hours after the kickoff, only the missing timeline makes a finished match due.
+        owner.update("UPDATE lmuml.matches SET kickoff_at = ?, provider_observed_at = ?",
+                LATE.minusSeconds(181 * 60).atOffset(ZoneOffset.UTC), LATE.atOffset(ZoneOffset.UTC));
+
+        int requests = 0;
+        for (var now = LATE; now.isBefore(LATE.plusSeconds(3000)); now = now.plusSeconds(300)) {
+            if (proStore.fixturesToRefresh(seasonId, now).isEmpty()) continue;
+            requests++;
+            // The response confirms the result again, but its timeline cannot be saved.
+            owner.update("UPDATE lmuml.matches SET provider_observed_at = ?", now.atOffset(ZoneOffset.UTC));
+        }
+
+        assertThat(requests).isEqualTo(3);
+    }
+
+    @Test
+    void datesAResultAndItsTimelineEquallyWhenTheClockIsMorePreciseThanTheDatabase() {
+        run(2024, 7001, EARLY, "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        var season = proStore.activeSeason(LATE).orElseThrow();
+        var payload = providerPayload(JSON.readTree(proResult(7001).json()).toString().replace("\"goals\":", """
+                "events":[{"time":{"elapsed":27},"team":{"id":201},"player":{"id":7,"name":"Scorer"},
+                 "type":"Goal","detail":"Normal Goal"}],"goals":"""));
+
+        assertThat(proFixtures.refresh(season, List.of(7001L), LATE.plusNanos(700), payload,
+                new ApiFootballClient(RestClient.create(), JSON))).isOne();
+
+        assertThat(owner.queryForObject("""
+                SELECT match.provider_observed_at = events.captured_at
+                FROM lmuml.matches match JOIN lmuml.match_event_snapshots events ON events.match_id = match.id
+                """, Boolean.class)).isTrue();
+    }
+
+    @Test
     void putsMatchesInPlayAheadOfOtherFixturesWhenMoreThanOneBatchIsDue() {
         run(2024, 7001, EARLY, "Catalog");
         var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);

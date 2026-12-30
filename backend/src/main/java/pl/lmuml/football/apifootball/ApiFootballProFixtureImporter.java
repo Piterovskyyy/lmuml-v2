@@ -2,6 +2,7 @@ package pl.lmuml.football.apifootball;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -39,8 +40,10 @@ final class ApiFootballProFixtureImporter {
         this.json = json;
     }
 
-    int refresh(Season season, List<Long> ids, Instant capturedAt, ApiFootballPayload payload,
+    int refresh(Season season, List<Long> ids, Instant requestedAt, ApiFootballPayload payload,
                 ApiFootballClient client) {
+        // The database rounds to microseconds, which would date the result after its own timeline.
+        var capturedAt = requestedAt.truncatedTo(ChronoUnit.MICROS);
         var raw = json.readTree(payload.json());
         var response = ApiFootballFixturePayload.fixtureResponse(ids, raw);
         var incoming = usableResults(season, ids, response, client);
