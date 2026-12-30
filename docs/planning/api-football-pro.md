@@ -22,7 +22,7 @@ Build the backend, apply the Flyway migrations, import a provider season, and ma
 mise exec -- node scripts/sync-api-football.mjs --watch-pro
 ```
 
-For a container deployment, run the backend image as a separate worker with `SPRING_PROFILES_ACTIVE=api-football-pro-sync`, importer database credentials, and the API-Football configuration. This profile starts without an HTTP listener. Run one automatic sync mode for the active season.
+For a container deployment, run the backend image as a separate worker with `SPRING_PROFILES_ACTIVE=api-football-pro-sync`, importer database credentials, and the API-Football configuration. This profile starts without an HTTP listener. Run one automatic sync mode for the active season. When the provider's season end date passes, the worker still refreshes the catalog once a day, so stages added after a draw resume the full sync.
 
 The worker checks the subscription through `/status`. The configured minimum is an active plan with a daily allowance of 7,500 requests and more than 30 remaining. Low quota and HTTP 429 pause new imports. Account information stays outside the public API. The read-only portfolio demo uses fictional records and runs without a provider subscription. [Release procedure](../operations/release.md) · [Portfolio demo](../../deploy/demo/README.md)
 
@@ -32,7 +32,7 @@ The worker checks the subscription through `/status`. The configured minimum is 
 | --- | --- |
 | `/leagues` and `/fixtures` | Refresh the active season's catalog and coverage daily. Fixture results support the schedule, league phase, and knockout bracket. |
 | `/fixtures/rounds?dates=true` | Import official stage dates for the admin round builder once per UTC day. LMuML numbers rounds and selects their matches from its own catalog. |
-| `/fixtures?id=…` and `/fixtures?ids=…` | Refresh up to 20 known fixtures per request, including scores, status, and supported details. The worker checks every five minutes during the hour before kickoff, so that lineups arrive while picks are open, and about every 30 seconds during play. A later refresh reflects post-match reports. |
+| `/fixtures?id=…` and `/fixtures?ids=…` | Refresh up to 20 known fixtures per request, including scores, status, and supported details. The worker checks every five minutes during the hour before kickoff, so that lineups arrive while picks are open, and about every 30 seconds during play. During the 24 hours before kickoff it looks for schedule changes once per quarter of an hour. Postponed, abandoned and unrecognized statuses are checked every five minutes in the same window. A published fixture without a kickoff time is checked once per quarter of an hour. A later refresh reflects post-match reports. |
 | `/fixtures/events`, `/fixtures/lineups`, `/fixtures/players` | Load the timeline, starting elevens, benches, ratings, and individual match statistics. These dedicated paths can refresh one section. |
 | `/fixtures/statistics` | Show team totals and, where covered from the 2024 season, each half. The worker requests `half=true` 135 minutes to 48 hours after kickoff once match totals exist, with up to three attempts at least two hours apart. |
 | `/standings` | Refresh the supported single-table standings and retain a history of official positions after a league-phase matchday settles. |
@@ -74,7 +74,7 @@ Fixture revisions over WebSocket tell the frontend when to refresh its REST data
 | Historical player season statistics | 120 | 120 |
 | Player trophies | 12 | 12 |
 | Player absence history | 12 | 12 |
-| Fixture detail batches | 900 | 480 |
+| Fixture detail batches | 900 | 556 |
 | Half-by-half statistics | 36 | 18 |
 | Standings | 2 | 2 |
 | Player leaderboards | 4 | 4 |
@@ -84,9 +84,9 @@ Fixture revisions over WebSocket tell the frontend when to refresh its REST data
 | Domestic league positions | 36 | 36 |
 | Fixture availability | 12 | 1 |
 | Model forecasts | 36 | 18 |
-| **Total** | **1,874** | **1,349** |
+| **Total** | **1,874** | **1,425** |
 
-The example assumes four hours of fixture refreshes, initial enrichment for 36 teams where applicable, two pages of player statistics per club, and coverage for availability and forecasts. Preview data uses 145 of those requests. Reusing fresh records reduces the total. Full batches for player trophies or absences can cover up to 240 players within each 12-request cap.
+The example assumes four hours of fixture refreshes, 76 quarter-hourly schedule checks during the rest of the day, initial enrichment for 36 teams where applicable, two pages of player statistics per club, and coverage for availability and forecasts. Preview data uses 145 of those requests. Reusing fresh records reduces the total. Full batches for player trophies or absences can cover up to 240 players within each 12-request cap.
 
 An operator can also refresh the four leaderboard categories for a season that is already in the database.
 
