@@ -401,6 +401,28 @@ describe("when the card moves to another round at the last kickoff of the edited
     expect(screen.getByText(missed)).toBeVisible();
   });
 
+  it("stops reading the closed round once its match is over", async () => {
+    const server = await editMovedRound();
+    await wait(61_000);
+    const reads = () => server.requests.filter(({ path }) => path.includes(roundId(3))).length;
+    const refresh = async (state: MatchState, minute: number) => {
+      const kickoff = "2026-10-21T18:45:00Z";
+      server.state.rounds = [next, homeRound(3, [homeMatch(1, "Arsenal", kickoff, state, [1, 0])])];
+      server.state.capturedAt = `2026-10-21T20:${minute}:00Z`;
+      await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+      await wait(1_000);
+    };
+    await refresh(MatchState.Live, 10);
+    expect(screen.getByText(/Nie zapisano przed meczem/)).toBeVisible();
+    await refresh(MatchState.Finished, 40);
+    expect(screen.queryByText(/Nie zapisano przed meczem/)).toBeNull();
+
+    const before = reads();
+    await refresh(MatchState.Finished, 41);
+    await refresh(MatchState.Finished, 42);
+    expect(reads() - before).toBe(0);
+  });
+
   it("does not report a pick that was saved although the answer got lost", async () => {
     const server = await editMovedRound();
     const serve = globalThis.fetch;

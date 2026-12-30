@@ -104,7 +104,10 @@ export function PlayerHome({
         playerId={playerId}
         round={picksRound}
         closedRounds={rounds.filter(
-          ({ id }) => id !== picksRound.id && editedRoundIds.includes(id),
+          ({ id, matches }) =>
+            id !== picksRound.id &&
+            editedRoundIds.includes(id) &&
+            matches.some((match) => isUnderway(match, now)),
         )}
         otherRounds={otherRounds}
         active={confirmed}
