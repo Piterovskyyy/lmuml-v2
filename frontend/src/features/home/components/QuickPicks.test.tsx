@@ -424,12 +424,13 @@ it.each(screens)(
     type(goals("Bayern", "Bayern"), "9");
 
     await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
-    expect(screen.getByText("Nie zapisano przed meczem: 1.")).toBeVisible();
+    const missed = "Nie zapisano zmiany przed meczem: 1. Liczy się poprzedni typ.";
+    expect(screen.getByText(missed)).toBeVisible();
     expect(screen.queryByText("Wszystkie typy zapisane.")).toBeNull();
     type(goals("Celtic", "Celtic"), "0");
-    expect(screen.getByText("Gotowe do zapisania: 1. Nie zapisano przed meczem: 1.")).toBeVisible();
+    expect(screen.getByText(`Gotowe do zapisania: 1. ${missed}`)).toBeVisible();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" })));
-    expect(screen.getByText("Zapisano teraz: 1. Nie zapisano przed meczem: 1.")).toBeVisible();
+    expect(screen.getByText(`Zapisano teraz: 1. ${missed}`)).toBeVisible();
 
     view.unmount();
     const [arsenal, , celtic] = closest.matches;

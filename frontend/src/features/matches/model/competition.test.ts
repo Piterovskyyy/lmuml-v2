@@ -139,3 +139,31 @@ it("keeps the result of the final beside another entry of it", () => {
   final.status.state = MatchState.Scheduled;
   expect(buildKnockoutBracket([other, final])[0].ties[0].legs).toEqual([final]);
 });
+
+it.each([
+  ["postponed", MatchState.Postponed, MatchState.Scheduled],
+  ["abandoned", MatchState.Abandoned, MatchState.Finished],
+])("shows only the new entry of a %s second leg", (_, oldState, newState) => {
+  const leg = (id: string, state: MatchState, overrides: Partial<FootballMatch> = {}) => {
+    const match = fixture({ id, tournamentRound: TournamentStage.RoundOf16, ...overrides });
+    match.status.state = state;
+    return match;
+  };
+  const reversed = { homeTeam: secondTeam, awayTeam: firstTeam };
+  const first = leg("first", MatchState.Finished);
+  const old = leg("old", oldState, { ...reversed, kickoffAt: "2025-02-18T20:00:00Z" });
+  const again = leg("again", newState, { ...reversed, kickoffAt: "2025-02-25T20:00:00Z" });
+  const [{ ties }] = buildKnockoutBracket([first, old, again]);
+  expect(ties.map(({ legs }) => legs)).toEqual([[first, again]]);
+});
+
+it("keeps the second leg when the provider lists its teams in the wrong order", () => {
+  const first = fixture({ tournamentRound: TournamentStage.RoundOf16 });
+  const second = fixture({
+    id: "second",
+    tournamentRound: TournamentStage.RoundOf16,
+    kickoffAt: "2025-02-18T20:00:00Z",
+  });
+  second.status.state = MatchState.Scheduled;
+  expect(buildKnockoutBracket([first, second])[0].ties[0].legs).toEqual([first, second]);
+});

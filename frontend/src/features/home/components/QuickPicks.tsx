@@ -95,25 +95,12 @@ function MissedPicks({
     refreshSession,
     refreshFixtures,
   );
-  const { tooLate } = summarizeRoundPicks(predictions, round.matches);
+  const { tooLate, tooLateChanges } = summarizeRoundPicks(predictions, round.matches);
   if (picksPending(predictions.editor) || tooLate.length === 0) return null;
-  const names = (withSavedPick: boolean) =>
-    tooLate
-      .filter((match) => (predictions.entry(match).saved !== null) === withSavedPick)
-      .map(({ homeTeam, awayTeam }) => `${homeTeam.name} – ${awayTeam.name}`)
-      .join(", ");
-  const missing = names(false);
-  const outdated = names(true);
-  return (
-    <p role="status">
-      {[
-        missing && predictionCopy.missedKickoff(missing),
-        outdated && predictionCopy.missedChange(outdated),
-      ]
-        .filter(Boolean)
-        .join(" ")}
-    </p>
-  );
+  const names = (matches: readonly FootballMatch[]) =>
+    matches.map(({ homeTeam, awayTeam }) => `${homeTeam.name} – ${awayTeam.name}`).join(", ");
+  const missing = tooLate.filter((match) => !tooLateChanges.includes(match));
+  return <p role="status">{predictionCopy.missedKickoff(names(missing), names(tooLateChanges))}</p>;
 }
 
 export function QuickPicks({
