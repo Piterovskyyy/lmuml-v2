@@ -571,6 +571,44 @@ it.each([
   expect(scrollTo).toHaveBeenCalledTimes(example.scrolls);
 });
 
+it.each([
+  { match: "finished", number: 7, scrolls: 0 },
+  { match: "live", number: 8, scrolls: 1 },
+])("counts a draft of a $match match when the server returns: $scrolls", async (example) => {
+  const played = homeRound(3, [
+    homeMatch(7, "Dinamo", "2026-09-16T19:00:00Z", MatchState.Finished, [1, 1]),
+    homeMatch(8, "Everton", "2026-10-21T17:00:00Z", MatchState.Live, [0, 0]),
+  ]);
+  const { homeTeam, awayTeam } = played.matches.find(({ id }) => id === matchId(example.number))!;
+  const draft = {
+    homeTeamId: homeTeam.id,
+    awayTeamId: awayTeam.id,
+    expectedRevision: null,
+    score: { home: "1", away: "0" },
+  };
+  localStorage.setItem(
+    `lmuml.round-drafts.v1.${signedIn.player!.id}.${played.id}`,
+    JSON.stringify({ [matchId(example.number)]: draft }),
+  );
+  const scrollTo = vi.fn();
+  vi.stubGlobal("scrollTo", scrollTo);
+  const server = serveHome({ rounds: [closest, played] });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  server.state.failing = ["session"];
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  hidden.mockReturnValue(false);
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  await screen.findByRole("alert");
+
+  server.state.failing = [];
+  act(() => void window.dispatchEvent(new Event("online")));
+  expect(await screen.findByRole("heading", { name: "Brakuje 3 typów" })).toBeVisible();
+  expect(scrollTo).toHaveBeenCalledTimes(example.scrolls);
+  hidden.mockRestore();
+});
+
 it("does not call a pick unsaved or missing while Start checks a save that lost its answer", async () => {
   vi.useRealTimers();
   vi.useFakeTimers();

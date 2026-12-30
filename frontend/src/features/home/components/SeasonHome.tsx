@@ -15,11 +15,11 @@ export function SeasonHome({ seasonCode }: { seasonCode: string }) {
   const { state, player, refresh: refreshSession } = usePredictionSession(true);
   const sessionFailed = state.status === "error";
   const checking = state.status === "checking";
-  useTopAfterInterruption(player?.player.id, state.status);
   const data = useHomeData(seasonCode, {
     checking,
     playerId: sessionFailed ? undefined : player?.player.id,
   });
+  useTopAfterInterruption(player?.player.id, state.status, data);
 
   // Do not greet a player as a guest, and do not guess the stage of the day before the matches come.
   const waitingForSession = checking && !player;
