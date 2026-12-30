@@ -363,7 +363,11 @@ class RoundBuilderIT {
     @Test
     void watchesTheImportOnlyOfTheActiveProviderSeason() {
         String imported = "api-football-2-2026";
-        catalog.update("INSERT INTO lmuml.season_fixture_refresh_times (season_id, captured_at) VALUES (?, now() - interval '27 hours')", SEASON_ID);
+        addLeagueMatch();
+        catalog.update("UPDATE lmuml.matches SET provider_observed_at = now() - interval '27 hours' WHERE season_id = ?", SEASON_ID);
+        // Results arrive during the evening even when the daily schedule import has stopped.
+        catalog.update("UPDATE lmuml.matches SET provider_observed_at = now() WHERE api_football_id = 7001");
+        catalog.update("INSERT INTO lmuml.season_fixture_refresh_times (season_id, captured_at) VALUES (?, now())", SEASON_ID);
         catalog.update("INSERT INTO lmuml.active_season (singleton, season_id) VALUES (TRUE, ?)", SEASON_ID);
         assertThat(builder.plan(SEASON).problems()).as("a demo season is never imported").isEmpty();
 

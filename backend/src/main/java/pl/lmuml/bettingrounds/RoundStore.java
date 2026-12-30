@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import javax.sql.DataSource;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -75,20 +76,18 @@ class RoundStore {
                 .query(String.class).optional();
     }
 
-    /** The last schedule import of the season players see now. Other seasons are not refreshed, so they have none. */
+    /**
+     * The last full import of the season players see now. Other seasons are not refreshed, so they have none.
+     * {@code fixture_snapshot_times} would not do: a refresh of one result moves it as well.
+     */
     Optional<Instant> lastActiveImport(UUID seasonId) {
-        return jdbc.sql("""
-                SELECT snapshot.captured_at
-                FROM lmuml.active_season a
-                JOIN lmuml.seasons s ON s.id = a.season_id
-                JOIN lmuml.competitions c ON c.id = s.competition_id
-                JOIN lmuml.fixture_snapshot_times snapshot
-                    ON snapshot.league_id = c.api_football_id AND snapshot.season = s.start_year
+        return jdbc.sql("SELECT " + FullImport.capturedAt("s.id") + """
+                AS captured_at FROM lmuml.active_season a JOIN lmuml.seasons s ON s.id = a.season_id
                 WHERE s.id = :seasonId AND s.code LIKE 'api-football-%'
                 """)
                 .param("seasonId", seasonId)
-                .query((row, index) -> instant(row, "captured_at"))
-                .optional();
+                .query((row, index) -> Optional.ofNullable(instant(row, "captured_at")))
+                .optional().flatMap(Function.identity());
     }
 
     void lockSeasonFixtures(UUID seasonId) {
