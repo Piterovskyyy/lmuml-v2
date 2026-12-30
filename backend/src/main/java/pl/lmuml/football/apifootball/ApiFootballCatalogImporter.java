@@ -8,6 +8,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 final class ApiFootballCatalogImporter {
 
+    /** Name of the incident recorded for every fixture that an import left out. The organiser's panel counts them. */
+    static final String SKIPPED_FIXTURES = "skipped_fixtures";
+
     private final ApiFootballImportMapper mapper;
     private final ApiFootballSnapshotStore snapshots;
     private final ApiFootballCatalogWriter catalog;
@@ -34,12 +37,14 @@ final class ApiFootballCatalogImporter {
             snapshots.save(prepared.leagues());
             snapshots.save(prepared.fixtures());
             var batch = prepared.batch();
-            catalog.write(batch);
-            return new ImportResult(1, 1, batch.teams().size(), batch.matches().size());
+            var plan = catalog.write(batch);
+            return new ImportResult(1, 1, batch.teams().size(),
+                    batch.matches().size() - plan.postponed().size() - plan.superseded().size(),
+                    batch.skippedFixtures().size() + plan.postponed().size());
         });
     }
 
     record PreparedCatalog(ApiFootballSnapshot leagues, ApiFootballSnapshot fixtures, ApiFootballImportBatch batch) {}
 
-    record ImportResult(int competitions, int seasons, int teams, int matches) {}
+    record ImportResult(int competitions, int seasons, int teams, int matches, int skipped) {}
 }

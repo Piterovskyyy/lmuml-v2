@@ -21,6 +21,7 @@ export enum RoundStatus {
 export enum RoundConflictCode {
   StaleDraft = "STALE_DRAFT",
   MatchStarted = "MATCH_STARTED",
+  NoConfirmedKickoff = "NO_CONFIRMED_KICKOFF",
 }
 
 export enum SyncAttemptOutcome {
@@ -48,6 +49,9 @@ const sessionSchema = z.object({ authenticated: z.boolean(), csrfToken: z.string
 const instant = z.iso.datetime({ offset: true });
 const seasonSyncStatusSchema = z.object({
   staleFixtures: z.int().nonnegative().optional(),
+  skippedFixtures: z
+    .object({ count: z.int().nonnegative(), matches: z.array(z.string().min(1)) })
+    .optional(),
   monitor: footballMonitorSchema.optional(),
   lastSuccessfulAt: instant.nullable(),
   lastAttempt: z
@@ -78,6 +82,7 @@ const groupSchema = z.object({
   tournamentRound: z.string().min(1),
   matches: z.array(fixtureSchema),
   assignedRoundId: z.guid().nullable(),
+  warning: z.string().nullish(),
 });
 const calendarPhaseSchema = z.object({
   tournamentRound: z.string().min(1),
@@ -94,6 +99,14 @@ const roundSchema = z.object({
   publishedAt: instant.nullable(),
   awaitingFinal: z.boolean(),
   pendingFinalMatch: fixtureSchema.nullable(),
+  firstKickoffAt: instant.nullish(),
+});
+const proposalSchema = z.object({
+  draftId: z.guid().nullable(),
+  number: z.number().int().positive(),
+  groupKeys: z.array(z.string().min(1)),
+  firstKickoffAt: instant.nullable(),
+  obstacle: z.string().nullable(),
 });
 const workspaceSchema = z.object({
   season: seasonSchema,
@@ -101,6 +114,11 @@ const workspaceSchema = z.object({
   groups: z.array(groupSchema),
   rounds: z.array(roundSchema),
   calendar: z.array(calendarPhaseSchema).default([]),
+  proposal: proposalSchema.nullish(),
+  noProposalReason: z.string().nullish(),
+  problems: z.array(z.object({ message: z.string().min(1), urgent: z.boolean() })).default([]),
+  remindersEnabled: z.boolean().optional(),
+  remindersProblem: z.string().nullish(),
 });
 
 export type AdminSession = z.infer<typeof sessionSchema>;
@@ -109,11 +127,25 @@ export type SeasonSyncStatus = z.infer<typeof seasonSyncStatusSchema>;
 export type AdminRound = z.infer<typeof roundSchema>;
 export type MatchGroup = z.infer<typeof groupSchema>;
 export type RoundWorkspace = z.infer<typeof workspaceSchema>;
+export type RoundProposal = z.infer<typeof proposalSchema>;
+export type GroupSelection = { key: string; matchIds: string[] };
 export type SaveDraft = {
   seasonCode: string;
   number: number;
-  groups: { key: string; matchIds: string[] }[];
+  groups: GroupSelection[];
 };
+
+/** Warnings of the selected blocks, ready to be put after another sentence. */
+export function groupWarnings(groups: readonly MatchGroup[]): string {
+  return groups
+    .flatMap(({ label, warning }) => (warning ? [` Uwaga, ${label}: ${warning}`] : []))
+    .join("");
+}
+
+/** The server rejects a request whose matches differ from the current schedule. */
+export function selectGroups(groups: readonly MatchGroup[]): GroupSelection[] {
+  return groups.map(({ key, matches }) => ({ key, matchIds: matches.map(({ id }) => id) }));
+}
 
 export class AdminApiError extends Error {
   constructor(
@@ -154,7 +186,12 @@ function change(
   path: string,
   csrfToken: string,
   method: "POST" | "PUT" | "DELETE",
-  body?: URLSearchParams | SaveDraft | { matchId: string } | { seasonCode: string },
+  body?:
+    | URLSearchParams
+    | SaveDraft
+    | { groups: GroupSelection[] }
+    | { matchId: string }
+    | { seasonCode: string },
 ) {
   return request(path, {
     method,
@@ -199,7 +236,15 @@ export const adminApi = {
     change("login", csrfToken, "POST", new URLSearchParams({ username: ADMIN_USERNAME, password })),
   logout: (csrfToken: string) => change("logout", csrfToken, "POST"),
   save: (csrfToken: string, draft: SaveDraft) => change("rounds", csrfToken, "POST", draft),
-  publish: (csrfToken: string, id: string) => change(`rounds/${id}/publish`, csrfToken, "POST"),
+  // A repeated request returns the round that already exists, possibly under another number.
+  approve: async (csrfToken: string, round: SaveDraft) => {
+    const response = await change("rounds/approve", csrfToken, "POST", round);
+    return roundSchema.parse(await response.json());
+  },
+  publish: async (csrfToken: string, id: string, groups: GroupSelection[]) => {
+    const response = await change(`rounds/${id}/publish`, csrfToken, "POST", { groups });
+    return roundSchema.parse(await response.json());
+  },
   discard: (csrfToken: string, id: string) => change(`rounds/${id}`, csrfToken, "DELETE"),
   attachFinal: (csrfToken: string, id: string, matchId: string) =>
     change(`rounds/${id}/final`, csrfToken, "POST", { matchId }),

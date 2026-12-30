@@ -1,5 +1,6 @@
 package pl.lmuml.football.apifootball;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.*;
 class ApiFootballProRefreshWorkerTest {
     private final ApiFootballClient client = mock(ApiFootballClient.class);
     private final ApiFootballProRefreshStore store = mock(ApiFootballProRefreshStore.class);
+    private final ApiFootballCatalogImporter catalog = mock(ApiFootballCatalogImporter.class);
     private final ApiFootballFixtureRoundCalendarImporter roundCalendar = mock(ApiFootballFixtureRoundCalendarImporter.class);
     private final ApiFootballProFixtureImporter fixtures = mock(ApiFootballProFixtureImporter.class);
     private final ApiFootballFixtureStatisticsImporter halfStatistics = mock(ApiFootballFixtureStatisticsImporter.class);
@@ -42,7 +44,7 @@ class ApiFootballProRefreshWorkerTest {
     private final ApiFootballProVenueSchedule venueSchedule = mock(ApiFootballProVenueSchedule.class);
     private final ApiFootballVenueImporter venues = mock(ApiFootballVenueImporter.class);
     private final ApiFootballProRefreshWorker worker = new ApiFootballProRefreshWorker(store, client,
-            JsonMapper.builder().build(), mock(ApiFootballCatalogImporter.class), roundCalendar, fixtures, halfStatistics,
+            JsonMapper.builder().build(), catalog, roundCalendar, fixtures, halfStatistics,
             mock(ApiFootballStandingsImporter.class), mock(ApiFootballPlayerLeaderboardImporter.class),
             schedule, previews, teamProfiles, teamPlayers, teamSquads, coachSchedule, coaches,
             careerSchedule, careers, playerProfiles, performanceSchedule, playerPerformance,
@@ -255,6 +257,35 @@ class ApiFootballProRefreshWorkerTest {
         worker.process();
 
         verify(client).recordImportError("fixture_details");
+    }
+
+    @Test
+    void recordsEveryFixtureThatACatalogWasSavedWithout() {
+        var leagues = payload("leagues", "id", """
+                {"league":{"id":2},"seasons":[{"year":2026}]}""");
+        var schedule = payload("fixtures", "league", """
+                {"league":{"id":2,"season":2026}}""");
+        when(store.fixturesToRefresh(eq(season.id()), any())).thenReturn(List.of());
+        when(store.dailyCatalogDue(eq(season), any())).thenReturn(true);
+        when(store.reserve(any(), any())).thenReturn(true);
+        when(client.accountUsage()).thenReturn(new ApiFootballClient.AccountUsage(true, 0, 7500));
+        when(client.fetchLeagues(2, 2026)).thenReturn(leagues);
+        when(client.fetchFixtures(2, 2026)).thenReturn(schedule);
+        when(catalog.importSnapshots(any(), any()))
+                .thenReturn(new ApiFootballCatalogImporter.ImportResult(1, 1, 36, 187, 2));
+
+        worker.process();
+
+        verify(client, times(2)).recordImportError("skipped_fixtures");
+    }
+
+    private static ApiFootballPayload payload(String endpoint, String leagueParameter, String item) {
+        var payload = mock(ApiFootballPayload.class);
+        when(payload.json()).thenReturn("""
+                {"get":"%s","parameters":{"%s":"2","season":"2026"},"errors":[],"results":1,
+                 "paging":{"current":1,"total":1},"response":[%s]}
+                """.formatted(endpoint, leagueParameter, item).getBytes(StandardCharsets.UTF_8));
+        return payload;
     }
 
     @Test

@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import javax.sql.DataSource;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -70,6 +71,25 @@ class RoundStore {
                 .single();
     }
 
+    Optional<String> activeSeason() {
+        return jdbc.sql("SELECT s.code FROM lmuml.active_season a JOIN lmuml.seasons s ON s.id = a.season_id")
+                .query(String.class).optional();
+    }
+
+    /**
+     * The last full import of the season players see now. Other seasons are not refreshed, so they have none.
+     * {@code fixture_snapshot_times} would not do: a refresh of one result moves it as well.
+     */
+    Optional<Instant> lastActiveImport(UUID seasonId) {
+        return jdbc.sql("SELECT " + FullImport.capturedAt("s.id") + """
+                AS captured_at FROM lmuml.active_season a JOIN lmuml.seasons s ON s.id = a.season_id
+                WHERE s.id = :seasonId AND s.code LIKE 'api-football-%'
+                """)
+                .param("seasonId", seasonId)
+                .query((row, index) -> Optional.ofNullable(instant(row, "captured_at")))
+                .optional().flatMap(Function.identity());
+    }
+
     void lockSeasonFixtures(UUID seasonId) {
         SeasonFixturesLock.acquire(jdbc, seasonId);
     }
@@ -85,21 +105,27 @@ class RoundStore {
                 .orElseGet(List::of);
     }
 
-    List<Fixture> fixtures(UUID seasonId) {
+    List<Fixture> fixtures(UUID seasonId, List<SavedGroup> saved) {
+        return withoutReplaced(schedule(seasonId), saved);
+    }
+
+    List<Fixture> schedule(UUID seasonId) {
         return jdbc.sql("""
                 SELECT m.id, m.kickoff_at, m.api_round, m.provider_status, m.home_team_id, m.away_team_id,
-                    home.name AS home_team, away.name AS away_team
+                    home.name AS home_team, away.name AS away_team,
+                    COALESCE(m.provider_observed_at >= %s, TRUE) AS listed
                 FROM lmuml.matches m
                 JOIN lmuml.teams home ON home.id = m.home_team_id
                 JOIN lmuml.teams away ON away.id = m.away_team_id
                 WHERE m.season_id = :seasonId
                 ORDER BY m.kickoff_at NULLS LAST, m.id
-                """)
+                """.formatted(FullImport.capturedAt(":seasonId")))
                 .param("seasonId", seasonId)
                 .query((row, index) -> new Fixture(new Match(row.getObject("id", UUID.class),
                         instant(row, "kickoff_at"), row.getString("home_team"), row.getString("away_team")),
                         row.getObject("home_team_id", UUID.class), row.getObject("away_team_id", UUID.class),
-                        row.getString("api_round"), row.getString("provider_status")))
+                        row.getString("api_round"), row.getString("provider_status"),
+                        row.getBoolean("listed")))
                 .list();
     }
 
@@ -125,9 +151,11 @@ class RoundStore {
 
     List<SavedGroup> groups(UUID seasonId) {
         return jdbc.sql("""
-                SELECT g.group_key, g.tournament_round, g.betting_round_id, m.match_id
+                SELECT g.group_key, g.tournament_round, g.betting_round_id, m.match_id,
+                    r.published_at IS NOT NULL AS published
                 FROM lmuml.betting_round_groups g
                 LEFT JOIN lmuml.betting_round_matches m USING (season_id, group_key)
+                JOIN lmuml.betting_rounds r ON r.id = g.betting_round_id
                 WHERE g.season_id = :seasonId
                 ORDER BY g.group_key, m.match_id
                 """)
@@ -139,7 +167,8 @@ class RoundStore {
                         var group = groups.get(key);
                         if (group == null) {
                             group = new SavedGroup(key, rows.getString("tournament_round"),
-                                    rows.getObject("betting_round_id", UUID.class), new ArrayList<>());
+                                    rows.getObject("betting_round_id", UUID.class),
+                                    rows.getBoolean("published"), new ArrayList<>());
                             groups.put(key, group);
                         }
                         UUID matchId = rows.getObject("match_id", UUID.class);

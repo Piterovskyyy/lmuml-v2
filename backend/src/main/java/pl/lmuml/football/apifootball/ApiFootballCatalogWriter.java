@@ -4,14 +4,18 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pl.lmuml.football.seasons.SeasonFixturesLock;
 import tools.jackson.databind.JsonNode;
@@ -19,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 final class ApiFootballCatalogWriter {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ApiFootballCatalogWriter.class);
     private final DataSource dataSource;
     private final JdbcClient jdbc;
     private final JsonMapper json;
@@ -29,7 +34,8 @@ final class ApiFootballCatalogWriter {
         this.json = json;
     }
 
-    void write(ApiFootballImportBatch batch) {
+    /** Returns which fixtures of the batch were left out. */
+    ApiFootballRenumberedFixtures.Plan write(ApiFootballImportBatch batch) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || !(TransactionSynchronizationManager.getResource(dataSource) instanceof ConnectionHolder connection)) {
             throw new IllegalTransactionStateException("Catalog writes require an active transaction for their data source.");
@@ -42,16 +48,48 @@ final class ApiFootballCatalogWriter {
             for (ApiFootballImportBatch.Team team : batch.teams()) {
                 teamIds.put(team.providerId(), writeTeam(team, batch.fixtureSnapshot().capturedAt()));
             }
-            for (ApiFootballImportBatch.Match match : batch.matches()) {
+            var renumbering = new ApiFootballRenumberedFixtures(jdbc).find(seasonId, batch);
+            // Imports of match details lock the same rows in the order of the stored provider IDs.
+            var matches = batch.matches().stream()
+                    .filter(renumbering::saves)
+                    .sorted(Comparator.comparingLong(renumbering::storedProviderId)).toList();
+            for (ApiFootballImportBatch.Match match : matches) {
+                var stored = renumbering.renumbered().get(match.providerId());
+                if (stored != null) renumberMatch(stored, match.providerId());
                 writeMatch(seasonId, match, requiredTeam(teamIds, match.homeTeamId()),
                         requiredTeam(teamIds, match.awayTeamId()), batch.fixtureSnapshot().capturedAt());
             }
             publishRevision(seasonId, batch.fixtureSnapshot().capturedAt());
+            logAfterCommit(renumbering);
+            return renumbering;
         } catch (RuntimeException failure) {
             // The caller cannot commit an earlier snapshot after suppressing a catalog failure.
             connection.setRollbackOnly();
             throw failure;
         }
+    }
+
+    // Everything else refers to the match by its own ID, so the betting round, predictions and details stay in place.
+    private void renumberMatch(ApiFootballRenumberedFixtures.StoredFixture stored, long providerId) {
+        int renumbered = jdbc.sql("""
+                UPDATE lmuml.matches SET api_football_id = :newId WHERE id = :id AND api_football_id = :oldId
+                """).param("newId", providerId).param("id", stored.id()).param("oldId", stored.providerId()).update();
+        if (renumbered != 1) throw new IllegalStateException("A renumbered fixture changed during its import.");
+    }
+
+    private static void logAfterCommit(ApiFootballRenumberedFixtures.Plan renumbering) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                renumbering.renumbered().forEach((providerId, stored) -> LOG.warn(
+                        "API-Football fixture {} is now fixture {}. Match {} keeps its betting round and predictions",
+                        stored.providerId(), providerId, stored.id()));
+                if (!renumbering.postponed().isEmpty()) {
+                    LOG.warn("Left API-Football fixtures {} for the next import: each may be a stored match under a new ID",
+                            renumbering.postponed());
+                }
+            }
+        });
     }
 
     // Called once per accepted batch, in the same transaction as the fixtures.

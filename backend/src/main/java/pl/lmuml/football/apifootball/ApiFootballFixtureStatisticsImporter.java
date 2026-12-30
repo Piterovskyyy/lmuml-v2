@@ -63,7 +63,7 @@ final class ApiFootballFixtureStatisticsImporter {
     private UUID lockMatch(long fixtureId) {
         // Keep participant mapping stable while both sides are written.
         return jdbc.sql("""
-                SELECT id FROM lmuml.matches WHERE api_football_id = :fixtureId FOR UPDATE
+                SELECT id FROM lmuml.matches WHERE api_football_id = :fixtureId FOR NO KEY UPDATE
                 """)
                 .param("fixtureId", fixtureId)
                 .query(UUID.class)

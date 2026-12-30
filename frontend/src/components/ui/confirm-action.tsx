@@ -27,7 +27,7 @@ export function ConfirmAction({
   title?: string;
   description: string;
   icon?: ReactNode;
-  triggerVariant?: "outline" | "ghost";
+  triggerVariant?: "default" | "outline" | "ghost";
   busy: boolean;
   destructive?: boolean;
   onConfirm: () => void;

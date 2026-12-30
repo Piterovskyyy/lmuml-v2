@@ -10,6 +10,10 @@ spring:
       validation-timeout: 1000
       # Database outages affect readiness, not the lifetime of the Java process.
       initialization-fail-timeout: -1
+      # Address parameters win over these. Without them a lost connection or a forgotten lock blocks a request forever.
+      data-source-properties:
+        socketTimeout: 30
+        options: -c lock_timeout=2s
   flyway:
     enabled: false
     default-schema: lmuml
@@ -40,6 +44,7 @@ lmuml:
     enabled: ${LMUML_CATALOG_CACHE_ENABLED:false}
   admin:
     password-hash: ${LMUML_ADMIN_PASSWORD_HASH:}
+    reminder-email: ${LMUML_ADMIN_REMINDER_EMAIL:}
   player:
     enabled: ${LMUML_PLAYER_AUTH_ENABLED:false}
     password-reset:

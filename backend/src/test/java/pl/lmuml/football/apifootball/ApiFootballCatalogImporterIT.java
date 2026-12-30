@@ -1,6 +1,8 @@
 package pl.lmuml.football.apifootball;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -9,16 +11,19 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -380,9 +385,10 @@ class ApiFootballCatalogImporterIT {
         var calendar = new ApiFootballFixtureRoundCalendarImporter(importerSql.getDataSource(), JSON);
         var kind = ApiFootballProRefreshStore.RequestKind.ROUND_CALENDAR;
         var initial = calendarPayload("""
-                {"round":"Round of 16","dates":["2025-03-11","2025-03-04","2025-03-04"]},
+                {"round":"Round Of 16 ","dates":["2025-03-11","2025-03-04","2025-03-04"]},
+                {"round":"Round of 16","dates":["2025-03-05","2025-03-04"]},
                 {"round":"Final","dates":[]}
-                """, 2);
+                """, 3);
 
         assertThat(proStore.roundCalendarDue(season, EARLY)).isTrue();
         assertThat(proStore.reserve(kind, EARLY)).isTrue();
@@ -403,7 +409,7 @@ class ApiFootballCatalogImporterIT {
         assertThat(JSON.readTree(owner.queryForObject("""
                 SELECT rounds::text FROM lmuml.season_fixture_round_calendars WHERE season_id = ?
                 """, String.class, seasonId))).isEqualTo(JSON.readTree("""
-                [{"tournamentRound":"Round of 16","dates":["2025-03-04","2025-03-11"]}]
+                [{"tournamentRound":"Round of 16","dates":["2025-03-04","2025-03-05","2025-03-11"]}]
                 """));
         assertThat(proStore.roundCalendarDue(season, EARLY.plusSeconds(86_400))).isTrue();
     }
@@ -892,6 +898,31 @@ class ApiFootballCatalogImporterIT {
     }
 
     @Test
+    void checksForNewStagesOnceADayAfterTheProviderEndDate() {
+        run(2024, 7001, EARLY, "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        owner.update("UPDATE lmuml.matches SET kickoff_at = ?", EARLY.minusSeconds(20 * 86400).atOffset(ZoneOffset.UTC));
+        owner.update("UPDATE lmuml.seasons SET ends_on = ?", EARLY.atOffset(ZoneOffset.UTC).toLocalDate().minusDays(20));
+
+        assertThat(proStore.activeSeason(LATE)).isEmpty();
+        assertThat(proStore.activeSeason(LATE.plusSeconds(86400))).isPresent();
+    }
+
+    @Test
+    void keepsTheSeasonActiveWhileMatchesRemainAfterTheProviderEndDate() {
+        run(2024, 7001, EARLY, "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        owner.update("UPDATE lmuml.seasons SET ends_on = ?", EARLY.atOffset(ZoneOffset.UTC).toLocalDate().minusDays(20));
+
+        for (int hours : List.of(-47, 0, 20 * 24)) {
+            owner.update("UPDATE lmuml.matches SET kickoff_at = ?", LATE.plusSeconds(hours * 3600L).atOffset(ZoneOffset.UTC));
+            assertThat(proStore.activeSeason(LATE)).as("kickoff in %d h", hours).isPresent();
+        }
+        owner.update("UPDATE lmuml.matches SET kickoff_at = ?", LATE.minusSeconds(49 * 3600).atOffset(ZoneOffset.UTC));
+        assertThat(proStore.activeSeason(LATE)).isEmpty();
+    }
+
+    @Test
     void proFixtureUpdatesResultsAndVersionWithoutReplacingFullCatalogSnapshot() {
         run(2024, 7001, EARLY, "Catalog");
         owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
@@ -1273,6 +1304,7 @@ class ApiFootballCatalogImporterIT {
 
     @Test
     void checksForLineupsEveryFiveMinutesInTheHourBeforeKickoffAndResultsTwiceAMinute() {
+        var details = ApiFootballProRefreshStore.RequestKind.FIXTURE_DETAILS;
         run(2024, 7001, EARLY, "Catalog");
         var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
         var kickoff = LATE.plusSeconds(3600);
@@ -1284,13 +1316,181 @@ class ApiFootballCatalogImporterIT {
         assertThat(proStore.fixturesToRefresh(seasonId, kickoff)).containsExactly(7001L);
         owner.update("UPDATE lmuml.matches SET provider_observed_at = ?",
                 LATE.minusSeconds(3600).atOffset(ZoneOffset.UTC));
+        // Before the last hour, a fixture has to wait for the next quarter of an hour.
+        assertThat(proStore.reserve(details, LATE.minusSeconds(60))).isTrue();
         assertThat(proStore.fixturesToRefresh(seasonId, LATE.minusSeconds(1))).isEmpty();
         assertThat(proStore.fixturesToRefresh(seasonId, LATE)).containsExactly(7001L);
 
-        var details = ApiFootballProRefreshStore.RequestKind.FIXTURE_DETAILS;
         assertThat(proStore.reserve(details, kickoff)).isTrue();
         assertThat(proStore.reserve(details, kickoff.plusSeconds(29))).isFalse();
         assertThat(proStore.reserve(details, kickoff.plusSeconds(30))).isTrue();
+    }
+
+    @Test
+    void looksForKickoffChangesOncePerQuarterOfAnHourDuringTheDayBeforeAMatch() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var noon = Instant.parse("2026-11-02T12:00:00Z");
+        owner.update("UPDATE lmuml.matches SET kickoff_at = ?, provider_status = 'NS'",
+                noon.plusSeconds(24 * 3600).atOffset(ZoneOffset.UTC));
+
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.minusSeconds(1))).isEmpty();
+        assertThat(proStore.fixturesToRefresh(seasonId, noon)).containsExactly(7001L);
+        // The provider may keep sending an unusable fixture, so the pace cannot depend on a saved observation.
+        assertThat(proStore.reserve(ApiFootballProRefreshStore.RequestKind.FIXTURE_DETAILS, noon)).isTrue();
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.plusSeconds(899))).isEmpty();
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.plusSeconds(900))).containsExactly(7001L);
+    }
+
+    @Test
+    void putsMatchesInPlayAheadOfUpcomingOnesWhenMoreThanOneBatchIsDue() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var inPlay = java.util.stream.LongStream.rangeClosed(7101, 7118).boxed().toList();
+        inPlay.forEach(id -> addAutomaticDetailMatch(id, "2H", LATE.minusSeconds(4000)));
+        for (long id = 7201; id <= 7218; id++) addAutomaticDetailMatch(id, "NS", LATE.plusSeconds(20 * 3600));
+        // Upcoming fixtures have waited longest and would otherwise fill the batch.
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = ?", LATE.minusSeconds(3600).atOffset(ZoneOffset.UTC));
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = ? WHERE provider_status = '2H'",
+                LATE.minusSeconds(30).atOffset(ZoneOffset.UTC));
+
+        assertThat(proStore.fixturesToRefresh(seasonId, LATE)).hasSize(20).containsAll(inPlay);
+    }
+
+    @Test
+    void keepsCheckingFixturesWithAnUnsettledOrUnknownStatusEveryFiveMinutes() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var kickoff = LATE.plusSeconds(1800);
+        for (var status : List.of("PST", "TBD", "ABD", "NEW")) {
+            owner.update("UPDATE lmuml.matches SET kickoff_at = ?, provider_status = ?, provider_observed_at = ?",
+                    kickoff.atOffset(ZoneOffset.UTC), status, LATE.atOffset(ZoneOffset.UTC));
+            assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(299))).as(status).isEmpty();
+            assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(300))).as(status).containsExactly(7001L);
+            // A real postponement must not use the pace of a match in play.
+            owner.update("UPDATE lmuml.matches SET provider_observed_at = ?", kickoff.atOffset(ZoneOffset.UTC));
+            assertThat(proStore.fixturesToRefresh(seasonId, kickoff.plusSeconds(299))).as(status).isEmpty();
+            assertThat(proStore.fixturesToRefresh(seasonId, kickoff.plusSeconds(300))).as(status).containsExactly(7001L);
+        }
+        for (var status : List.of("FT", "AET", "PEN", "CANC", "AWD", "WO")) {
+            owner.update("UPDATE lmuml.matches SET provider_status = ?, provider_observed_at = ?",
+                    status, kickoff.atOffset(ZoneOffset.UTC));
+            assertThat(proStore.fixturesToRefresh(seasonId, kickoff.plusSeconds(300))).as(status).isEmpty();
+        }
+    }
+
+    @Test
+    void checksAPublishedFixtureWithoutAKickoffOncePerQuarterOfAnHour() {
+        run(2024, 7001, EARLY, "Catalog");
+        run(2024, 7002, EARLY.plusSeconds(1), "Unpublished");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var noon = Instant.parse("2026-11-02T12:00:00Z");
+        owner.update("UPDATE lmuml.matches SET kickoff_at = NULL, provider_status = 'NS'");
+        publishRoundWith(seasonId, 7001);
+
+        assertThat(proStore.fixturesToRefresh(seasonId, noon)).containsExactly(7001L);
+        // The provider may keep omitting the fixture, so the pace cannot depend on a saved observation.
+        assertThat(proStore.reserve(ApiFootballProRefreshStore.RequestKind.FIXTURE_DETAILS, noon)).isTrue();
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.plusSeconds(899))).isEmpty();
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.plusSeconds(900))).containsExactly(7001L);
+        owner.update("UPDATE lmuml.matches SET provider_status = 'CANC'");
+        assertThat(proStore.fixturesToRefresh(seasonId, noon.plusSeconds(900))).isEmpty();
+    }
+
+    @Test
+    void completesTheTimelineOfAResultSavedWithoutMatchDetails() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        importerSql.update("""
+                INSERT INTO lmuml.match_event_snapshots (match_id, captured_at, home_team_id, away_team_id)
+                SELECT id, ?, home_team_id, away_team_id FROM lmuml.matches
+                """, LATE.minusSeconds(30).atOffset(ZoneOffset.UTC));
+        for (int minutesAfterKickoff : List.of(118, 181)) {
+            owner.update("UPDATE lmuml.matches SET kickoff_at = ?, provider_observed_at = ?",
+                    LATE.minusSeconds(minutesAfterKickoff * 60L).atOffset(ZoneOffset.UTC), LATE.atOffset(ZoneOffset.UTC));
+
+            assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(299))).isEmpty();
+            assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(300))).containsExactly(7001L);
+        }
+
+        importerSql.update("UPDATE lmuml.match_event_snapshots SET captured_at = ?", LATE.atOffset(ZoneOffset.UTC));
+        assertThat(proStore.fixturesToRefresh(seasonId, LATE.plusSeconds(3000))).isEmpty();
+    }
+
+    @Test
+    void stopsAskingForATimelineThatStaysInvalid() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        importerSql.update("""
+                INSERT INTO lmuml.match_event_snapshots (match_id, captured_at, home_team_id, away_team_id)
+                SELECT id, ?, home_team_id, away_team_id FROM lmuml.matches
+                """, LATE.minusSeconds(30).atOffset(ZoneOffset.UTC));
+        // Three hours after the kickoff, only the missing timeline makes a finished match due.
+        owner.update("UPDATE lmuml.matches SET kickoff_at = ?, provider_observed_at = ?",
+                LATE.minusSeconds(181 * 60).atOffset(ZoneOffset.UTC), LATE.atOffset(ZoneOffset.UTC));
+
+        int requests = 0;
+        for (var now = LATE; now.isBefore(LATE.plusSeconds(3000)); now = now.plusSeconds(300)) {
+            if (proStore.fixturesToRefresh(seasonId, now).isEmpty()) continue;
+            requests++;
+            // The response confirms the result again, but its timeline cannot be saved.
+            owner.update("UPDATE lmuml.matches SET provider_observed_at = ?", now.atOffset(ZoneOffset.UTC));
+        }
+
+        assertThat(requests).isEqualTo(3);
+    }
+
+    @Test
+    void datesAResultAndItsTimelineEquallyWhenTheClockIsMorePreciseThanTheDatabase() {
+        run(2024, 7001, EARLY, "Catalog");
+        owner.update("INSERT INTO lmuml.active_season (singleton, season_id) SELECT true, id FROM lmuml.seasons");
+        var season = proStore.activeSeason(LATE).orElseThrow();
+        var payload = providerPayload(JSON.readTree(proResult(7001).json()).toString().replace("\"goals\":", """
+                "events":[{"time":{"elapsed":27},"team":{"id":201},"player":{"id":7,"name":"Scorer"},
+                 "type":"Goal","detail":"Normal Goal"}],"goals":"""));
+
+        assertThat(proFixtures.refresh(season, List.of(7001L), LATE.plusNanos(700), payload,
+                new ApiFootballClient(RestClient.create(), JSON))).isOne();
+
+        assertThat(owner.queryForObject("""
+                SELECT match.provider_observed_at = events.captured_at
+                FROM lmuml.matches match JOIN lmuml.match_event_snapshots events ON events.match_id = match.id
+                """, Boolean.class)).isTrue();
+    }
+
+    @Test
+    void putsMatchesInPlayAheadOfOtherFixturesWhenMoreThanOneBatchIsDue() {
+        run(2024, 7001, EARLY, "Catalog");
+        var seasonId = owner.queryForObject("SELECT id FROM lmuml.seasons", UUID.class);
+        var inPlay = java.util.stream.LongStream.rangeClosed(7101, 7118).boxed().toList();
+        inPlay.forEach(id -> addAutomaticDetailMatch(id, "2H", LATE.minusSeconds(4000)));
+        for (long id = 7201; id <= 7212; id++) addAutomaticDetailMatch(id, "PST", LATE.plusSeconds(1800));
+        for (long id = 7301; id <= 7312; id++) addAutomaticDetailMatch(id, "NS", LATE.plusSeconds(1800));
+        owner.update("UPDATE lmuml.matches SET kickoff_at = NULL WHERE api_football_id > 7300");
+        owner.update("DELETE FROM lmuml.matches WHERE api_football_id = 7001");
+        publishRoundWith(seasonId, java.util.stream.LongStream.rangeClosed(7301, 7312).toArray());
+        // The other fixtures have waited longest and would otherwise fill the batch.
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = ?", LATE.minusSeconds(3600).atOffset(ZoneOffset.UTC));
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = ? WHERE provider_status = '2H'",
+                LATE.minusSeconds(30).atOffset(ZoneOffset.UTC));
+
+        assertThat(proStore.fixturesToRefresh(seasonId, LATE)).hasSize(20).containsAll(inPlay);
+    }
+
+    private void publishRoundWith(UUID seasonId, long... fixtures) {
+        var round = UUID.randomUUID();
+        owner.update("INSERT INTO lmuml.betting_rounds (id, season_id, number, published_at) VALUES (?, ?, 1, ?)",
+                round, seasonId, EARLY.atOffset(ZoneOffset.UTC));
+        owner.update("""
+                INSERT INTO lmuml.betting_round_groups (season_id, group_key, tournament_round, betting_round_id)
+                VALUES (?, 'published-round', 'League Stage - 1', ?)
+                """, seasonId, round);
+        for (long fixture : fixtures) {
+            owner.update("""
+                    INSERT INTO lmuml.betting_round_matches (match_id, season_id, group_key)
+                    SELECT id, season_id, 'published-round' FROM lmuml.matches WHERE api_football_id = ?
+                    """, fixture);
+        }
     }
 
     @Test
@@ -1399,6 +1599,69 @@ class ApiFootballCatalogImporterIT {
                 .isEqualTo("Updated home");
         assertThat(catalogCapturedAt()).isEqualTo(LATE);
         assertThat(manualState()).isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    void refreshSavesTheOtherKickoffsAndReportsAMalformedFixture() {
+        importer.importSnapshots(leagues(2024, EARLY, "Catalog"), schedule(EARLY,
+                upcoming(7001, "2026-12-08T20:00:00Z"), upcoming(7002, "2026-12-08T20:00:00Z")));
+        var client = org.mockito.Mockito.spy(new ApiFootballClient(RestClient.create(), JSON,
+                new FootballRequestJournal(importerSql.getDataSource(), false)));
+        org.mockito.Mockito.doReturn(providerPayload(leagues(2024, LATE, "Catalog").payload().toString()))
+                .when(client).fetchLeagues(2, 2024);
+        org.mockito.Mockito.doReturn(providerPayload(schedule(LATE,
+                upcoming(7001, "2026-12-08T17:45:00Z").replace("\"venue\":{\"id\":5", "\"venue\":{\"id\":0"),
+                upcoming(7002, "2026-12-08T17:45:00Z")).payload().toString())).when(client).fetchFixtures(2, 2024);
+        queueManual("RESULTS");
+        try {
+            new ApiFootballManualSyncConfiguration.Worker(manualSync, client, JSON, importer, standings, null).process();
+
+            assertThat(manualState()).isEqualTo("SUCCEEDED");
+            assertThat(owner.queryForList("SELECT kickoff_at FROM lmuml.matches ORDER BY api_football_id", OffsetDateTime.class))
+                    .extracting(OffsetDateTime::toInstant)
+                    .containsExactly(Instant.parse("2026-12-08T20:00:00Z"), Instant.parse("2026-12-08T17:45:00Z"));
+            assertThat(new FootballMonitor(owner.getDataSource()).read("api-football-2-2024").incidents()).singleElement()
+                    .satisfies(incident -> {
+                        assertThat(incident.endpoint()).isEqualTo("skipped_fixtures");
+                        assertThat(incident.outcome()).isEqualTo("IMPORT_ERROR");
+                    });
+
+            var nextDay = Instant.now().plusSeconds(60);
+            var corrected = importer.importSnapshots(leagues(2024, nextDay, "Catalog"), schedule(nextDay,
+                    upcoming(7001, "2026-12-08T17:45:00Z"), upcoming(7002, "2026-12-08T17:45:00Z")));
+            assertThat(corrected.skipped()).isZero();
+            assertThat(owner.queryForList("SELECT DISTINCT kickoff_at FROM lmuml.matches", OffsetDateTime.class))
+                    .extracting(OffsetDateTime::toInstant).containsExactly(Instant.parse("2026-12-08T17:45:00Z"));
+        } finally {
+            owner.update("DELETE FROM lmuml.football_request_log");
+        }
+    }
+
+    @Test
+    void importingSavedFilesReportsAMalformedFixture(@TempDir Path directory) throws Exception {
+        writeSample(directory, "leagues", leagues(2024, EARLY, "Catalog"));
+        writeSample(directory, "fixtures", schedule(EARLY, upcoming(7001, "2026-12-08T20:00:00Z"),
+                upcoming(7002, "soon")));
+        var source = importerSql.getDataSource();
+        try {
+            new ApiFootballImportConfiguration().apiFootballImport(source, new JdbcTransactionManager(source), JSON,
+                    directory.toString(), false, false, false, false, false, false, false, "").run(null);
+
+            assertThat(owner.queryForList("SELECT api_football_id FROM lmuml.matches", Long.class)).containsExactly(7001L);
+            assertThat(new FootballMonitor(owner.getDataSource()).read("api-football-2-2024").incidents())
+                    .extracting(FootballMonitor.Incident::endpoint).containsExactly("skipped_fixtures");
+        } finally {
+            owner.update("DELETE FROM lmuml.football_request_log");
+        }
+    }
+
+    private static void writeSample(Path directory, String name, ApiFootballSnapshot sample) throws Exception {
+        var payload = sample.payload();
+        Files.writeString(directory.resolve(name + ".json"), payload.toString());
+        Files.writeString(directory.resolve(name + ".metadata.json"), """
+                {"leagueId":%d,"season":%d,"capturedAt":"%s","results":%s,"paging":%s}
+                """.formatted(sample.leagueId(), sample.season(), sample.capturedAt(), payload.get("results"),
+                payload.get("paging")));
     }
 
     @Test
@@ -1701,6 +1964,42 @@ class ApiFootballCatalogImporterIT {
         assertThat(lineupPlayers()).containsExactly("Replacement keeper", "Starter", "Substitute", "Visiting keeper");
         assertThat(statisticShotsBySide()).containsExactly(3, 15);
         assertThat(statisticPlayers()).containsExactly("Replacement keeper", "Second home player", "New away keeper");
+    }
+
+    @Test
+    void importsFixtureDetailsWhileAPredictionForTheSameMatchIsBeingSaved() {
+        run(2024, 7001, EARLY, "Original");
+        var source = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "lmuml_importer_test", "test-only-importer-password");
+        var impatient = new Properties();
+        impatient.setProperty("options", "-c lock_timeout=1s");
+        source.setConnectionProperties(impatient);
+        var concurrent = new ApiFootballFixtureDetailsImporter(source, new JdbcTransactionManager(source));
+        var goal = new Event(12, null, 201L, GOAL, "Scorer", null, 11L, null);
+        var sample = details(EARLY, goal, "Home keeper", 9, "Away keeper");
+        var otherSession = new TransactionTemplate(new JdbcTransactionManager(owner.getDataSource()));
+
+        otherSession.executeWithoutResult(uncommitted -> {
+            uncommitted.setRollbackOnly();
+            var player = UUID.randomUUID();
+            owner.update("""
+                    INSERT INTO lmuml.players (id, email, display_name, password_hash)
+                    VALUES (?, 'saving@example.test', 'Saving player', repeat('0', 96))
+                    """, player);
+            // The history row references the match, as in every saved prediction.
+            owner.update("""
+                    INSERT INTO lmuml.prediction_changes (player_id, match_id, home_team_id, away_team_id,
+                        home_goals, away_goals, revision, action, recorded_at)
+                    SELECT ?, id, home_team_id, away_team_id, 2, 1, gen_random_uuid(), 'SAVED', now() FROM lmuml.matches
+                    """, player);
+            assertThat(concurrent.importSample(sample).imported())
+                    .containsExactly("events", "lineups", "statistics", "players");
+        });
+        otherSession.executeWithoutResult(uncommitted -> {
+            uncommitted.setRollbackOnly();
+            owner.update("UPDATE lmuml.matches SET away_team_id = away_team_id");
+            assertThatThrownBy(() -> concurrent.importSample(sample))
+                    .isInstanceOf(DataAccessException.class).hasMessageContaining("lock timeout");
+        });
     }
 
     @Test
@@ -2034,7 +2333,7 @@ class ApiFootballCatalogImporterIT {
     @Test
     void importsMetadataAndSnapshotsUsingRestrictedRoleAndPreservesIdentityOnReplay() {
         var result = run(2024, 7001, EARLY, "Original");
-        assertThat(result).isEqualTo(new ApiFootballCatalogImporter.ImportResult(1, 1, 2, 1));
+        assertThat(result).isEqualTo(new ApiFootballCatalogImporter.ImportResult(1, 1, 2, 1, 0));
         var ids = identities();
         run(2024, 7001, EARLY, "Original");
         assertThat(identities()).isEqualTo(ids);
@@ -2213,6 +2512,11 @@ class ApiFootballCatalogImporterIT {
     }
 
     private ManualSeasonSyncStore.Job claimManual(String kind) {
+        queueManual(kind);
+        return manualSync.claim().orElseThrow();
+    }
+
+    private void queueManual(String kind) {
         owner.update("""
                 UPDATE lmuml.manual_season_sync_budget
                 SET last_started_at = NULL, utc_day = NULL, requests_used = 0
@@ -2222,7 +2526,6 @@ class ApiFootballCatalogImporterIT {
                 SELECT id, ?, gen_random_uuid(), statement_timestamp(), 'QUEUED'
                 FROM lmuml.seasons WHERE code = 'api-football-2-2024'
                 """, kind);
-        return manualSync.claim().orElseThrow();
     }
 
     private Instant catalogCapturedAt() {
@@ -2329,6 +2632,21 @@ class ApiFootballCatalogImporterIT {
                           "away":{"id":%d,"name":"%s away","logo":"https://example.test/away.png","winner":false}},
                  "goals":{"home":1,"away":1},"score":{"fulltime":{"home":1,"away":0},"extratime":{"home":0,"away":1}}}]}
                 """.formatted(year, match, year, label, awayTeam, label)));
+    }
+
+    private static ApiFootballSnapshot schedule(Instant time, String... fixtures) {
+        return new ApiFootballSnapshot(FIXTURES, 2, 2024, time, JSON.readTree("""
+                {"get":"fixtures","parameters":{"league":"2","season":"2024"},"errors":[],"results":%d,
+                 "paging":{"current":1,"total":1},"response":[%s]}
+                """.formatted(fixtures.length, String.join(",", fixtures))));
+    }
+
+    private static String upcoming(long match, String kickoff) {
+        return """
+                {"fixture":{"id":%d,"date":"%s","status":{"short":"NS"},"venue":{"id":5,"name":"Example Ground"}},
+                 "league":{"id":2,"season":2024},
+                 "teams":{"home":{"id":201,"name":"Home"},"away":{"id":202,"name":"Away"}}}
+                """.formatted(match, kickoff);
     }
 
     private static ApiFootballSnapshot standings(Instant time, long winningTeam) {

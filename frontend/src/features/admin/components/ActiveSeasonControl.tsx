@@ -13,7 +13,7 @@ export function ActiveSeasonControl({
   season: AdminSeason;
   seasons: AdminSeason[];
   csrfToken: string;
-  onSessionExpired: () => void;
+  onSessionExpired: (lostOperation?: string) => void;
 }) {
   const [activeCode, setActiveCode] = useState<string | null>();
   const [checking, setChecking] = useState(true);
@@ -47,7 +47,7 @@ export function ActiveSeasonControl({
       setActiveCode(result.seasonCode);
     } catch (failure) {
       if (isAdminSessionError(failure)) {
-        onSessionExpired();
+        onSessionExpired("Aktywny sezon nie został zmieniony.");
       } else {
         setError("Nie udało się potwierdzić zmiany aktywnego sezonu. Sprawdź obecne ustawienie.");
       }

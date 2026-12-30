@@ -93,6 +93,11 @@ class ApiFootballImportConfiguration {
                         .importSnapshots(samples.leagues(), samples.fixtures());
                 System.out.printf("Import committed: %d competition, %d season, %d teams, %d fixtures, 2 snapshots.%n",
                         result.competitions(), result.seasons(), result.teams(), result.matches());
+                if (result.skipped() > 0) {
+                    System.err.printf("Skipped fixtures: %d. Their stored data was retained.%n", result.skipped());
+                    var journal = new FootballRequestJournal(dataSource, false);
+                    for (int i = 0; i < result.skipped(); i++) journal.importError(ApiFootballCatalogImporter.SKIPPED_FIXTURES);
+                }
                 if (attemptAt != null) {
                     writeAutomaticDetailsPlan(dataSource, json, sampleDirectory, samples.fixtures(), attemptAt);
                 }

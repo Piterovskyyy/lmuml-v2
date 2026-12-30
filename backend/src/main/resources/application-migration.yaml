@@ -2,6 +2,12 @@ spring:
   main:
     web-application-type: none
     keep-alive: false
+  datasource:
+    hikari:
+      # A migration may run and wait as long as it needs.
+      data-source-properties:
+        socketTimeout: 0
+        options: -c lock_timeout=0
   flyway:
     enabled: true
     placeholders:

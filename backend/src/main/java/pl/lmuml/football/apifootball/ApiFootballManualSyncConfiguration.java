@@ -1,6 +1,7 @@
 package pl.lmuml.football.apifootball;
 
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
 import org.slf4j.Logger;
@@ -58,11 +59,13 @@ class ApiFootballManualSyncConfiguration {
         }
 
         private void synchronize(Job job) {
+            // The time before a request, as in the automatic sync: a late response never replaces newer data.
+            var capturedAt = Instant.now();
             if (job.kind() == Kind.DETAILS) {
                 backfill.run(job, queue, client, json);
             } else if (job.kind() == Kind.STANDINGS) {
                 var payload = client.fetchStandings(job.leagueId(), job.season());
-                var prepared = standings.prepare(snapshot(job, Endpoint.STANDINGS, payload));
+                var prepared = standings.prepare(snapshot(job, Endpoint.STANDINGS, capturedAt, payload));
                 queue.completeImport(job, () -> standings.importPrepared(prepared));
             } else {
                 var metadata = client.fetchLeagues(job.leagueId(), job.season());
@@ -70,15 +73,20 @@ class ApiFootballManualSyncConfiguration {
                     queue.completeWithoutImport(job, State.LIMITED);
                     return;
                 }
-                var leagues = snapshot(job, Endpoint.LEAGUES, metadata);
+                var leagues = snapshot(job, Endpoint.LEAGUES, capturedAt, metadata);
                 var fixtures = client.fetchFixtures(job.leagueId(), job.season());
-                var prepared = catalog.prepare(leagues, snapshot(job, Endpoint.FIXTURES, fixtures));
-                queue.completeImport(job, () -> catalog.importPrepared(prepared));
+                var prepared = catalog.prepare(leagues, snapshot(job, Endpoint.FIXTURES, capturedAt, fixtures));
+                var skipped = new AtomicInteger();
+                if (queue.completeImport(job, () -> skipped.set(catalog.importPrepared(prepared).skipped()))) {
+                    for (int i = 0; i < skipped.get(); i++) {
+                        client.recordImportError(ApiFootballCatalogImporter.SKIPPED_FIXTURES);
+                    }
+                }
             }
         }
 
-        private ApiFootballSnapshot snapshot(Job job, Endpoint endpoint, ApiFootballPayload payload) {
-            return new ApiFootballSnapshot(endpoint, job.leagueId(), job.season(), Instant.now(),
+        private ApiFootballSnapshot snapshot(Job job, Endpoint endpoint, Instant capturedAt, ApiFootballPayload payload) {
+            return new ApiFootballSnapshot(endpoint, job.leagueId(), job.season(), capturedAt,
                     json.readTree(payload.json()));
         }
 

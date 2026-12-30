@@ -6,19 +6,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
 import { polishCount } from "@/lib/polish-count";
-import type { AdminRound, MatchGroup, RoundWorkspace, SaveDraft } from "../api/admin-rounds";
+import {
+  selectGroups,
+  type AdminRound,
+  type MatchGroup,
+  type RoundWorkspace,
+  type SaveDraft,
+} from "../api/admin-rounds";
+import { unknownKickoffLabel } from "../model/kickoff-format";
+import { GroupFixtures } from "./GroupFixtures";
 
 const minimumRoundNumber = 1;
 const maximumRoundNumber = 9999;
-const unknownKickoffLabel = "Termin do ustalenia";
 
 const polishDate = new Intl.DateTimeFormat("pl-PL", {
   dateStyle: "medium",
-  timeZone: DISPLAY_TIME_ZONE,
-});
-const polishKickoff = new Intl.DateTimeFormat("pl-PL", {
-  dateStyle: "short",
-  timeStyle: "short",
   timeZone: DISPLAY_TIME_ZONE,
 });
 const calendarDate = new Intl.DateTimeFormat("pl-PL", { dateStyle: "medium", timeZone: "UTC" });
@@ -68,26 +70,9 @@ function GroupChoice({
         </span>
       </label>
       {group.matches.length > 0 && (
-        <details className="admin-fixtures">
-          <summary>Podgląd spotkań</summary>
-          <ul>
-            {group.matches.map((match) => (
-              <li key={match.id}>
-                <span>
-                  {match.homeTeam} – {match.awayTeam}
-                </span>
-                {match.kickoffAt ? (
-                  <time dateTime={match.kickoffAt}>
-                    {polishKickoff.format(new Date(match.kickoffAt))}
-                  </time>
-                ) : (
-                  <span className="admin-muted">{unknownKickoffLabel}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <GroupFixtures matches={group.matches} label="Podgląd spotkań" />
       )}
+      {group.warning && <p className="admin-group-warning">{group.warning}</p>}
     </div>
   );
 }
@@ -145,10 +130,7 @@ export function RoundBuilder({
     onSave({
       seasonCode: workspace.season.code,
       number: selectedNumber,
-      groups: groups.map((group) => ({
-        key: group.key,
-        matchIds: group.matches.map((match) => match.id),
-      })),
+      groups: selectGroups(groups),
     });
   }
 

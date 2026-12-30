@@ -32,9 +32,11 @@ import static pl.lmuml.bettingrounds.AdminRoundModels.*;
 final class AdminRoundsController {
 
     private final RoundBuilder rounds;
+    private final RoundReminderMail reminders;
 
-    AdminRoundsController(RoundBuilder rounds) {
+    AdminRoundsController(RoundBuilder rounds, RoundReminderMail reminders) {
         this.rounds = rounds;
+        this.reminders = reminders;
     }
 
     @GetMapping("/seasons")
@@ -43,8 +45,8 @@ final class AdminRoundsController {
     }
 
     @GetMapping
-    Plan plan(@RequestParam String season) {
-        return rounds.plan(season);
+    Workspace plan(@RequestParam String season) {
+        return new Workspace(rounds.plan(season), reminders.enabled(), reminders.problem());
     }
 
     @PostMapping
@@ -53,9 +55,14 @@ final class AdminRoundsController {
         return rounds.create(draft);
     }
 
+    @PostMapping("/approve")
+    Round approve(@RequestBody DraftRequest proposal) {
+        return rounds.approve(proposal);
+    }
+
     @PostMapping("/{id}/publish")
-    Round publish(@PathVariable UUID id) {
-        return rounds.publish(id);
+    Round publish(@PathVariable UUID id, @RequestBody(required = false) PublishRequest seen) {
+        return rounds.publish(id, seen == null ? null : seen.groups());
     }
 
     @PostMapping("/{id}/final")
@@ -74,7 +81,7 @@ final class AdminRoundsController {
         var status = switch (error.failure) {
             case INVALID -> HttpStatus.BAD_REQUEST;
             case MISSING -> HttpStatus.NOT_FOUND;
-            case CONFLICT, STALE_DRAFT, MATCH_STARTED -> HttpStatus.CONFLICT;
+            case CONFLICT, STALE_DRAFT, MATCH_STARTED, NO_CONFIRMED_KICKOFF -> HttpStatus.CONFLICT;
         };
         var problem = ProblemDetail.forStatusAndDetail(status, error.getMessage());
         if (status == HttpStatus.CONFLICT) problem.setProperty("code", error.failure.name());

@@ -92,7 +92,7 @@ final class ApiFootballFixtureDetailsImporter {
                 JOIN lmuml.teams home ON home.id = m.home_team_id
                 JOIN lmuml.teams away ON away.id = m.away_team_id
                 WHERE m.api_football_id = :fixtureId
-                """ + (forUpdate ? "FOR UPDATE OF m" : ""))
+                """ + (forUpdate ? "FOR NO KEY UPDATE OF m" : ""))
                 .param("fixtureId", fixtureId)
                 .query((row, index) -> new Participants(row.getLong("home_provider_id"), row.getLong("away_provider_id")))
                 .optional()

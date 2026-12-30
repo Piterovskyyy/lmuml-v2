@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppPage } from "@/lib/player-routes";
@@ -367,7 +367,7 @@ describe("App navigation", () => {
 
     resolveSeason(Response.json({ seasonCode: "liga-2026" }));
     await screen.findByRole("heading", { name: "Ranking testowy" });
-    expect(screen.getByRole("main")).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
     expect(window.location.hash).toBe("#ranking");
   });
 

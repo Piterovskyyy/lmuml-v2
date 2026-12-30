@@ -2,6 +2,10 @@ spring:
   main:
     web-application-type: none
     keep-alive: false
+  datasource:
+    hikari:
+      data-source-properties:
+        options: -c lock_timeout=0
   flyway:
     enabled: false
 

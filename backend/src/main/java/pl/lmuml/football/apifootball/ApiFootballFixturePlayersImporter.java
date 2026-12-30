@@ -56,7 +56,7 @@ final class ApiFootballFixturePlayersImporter {
 
     private UUID lockMatch(long fixtureId) {
         // Keep both catalog teams stable and serialize imports of this match until commit.
-        return jdbc.sql("SELECT id FROM lmuml.matches WHERE api_football_id = :fixtureId FOR UPDATE")
+        return jdbc.sql("SELECT id FROM lmuml.matches WHERE api_football_id = :fixtureId FOR NO KEY UPDATE")
                 .param("fixtureId", fixtureId)
                 .query(UUID.class).optional()
                 .orElseThrow(() -> new IllegalArgumentException("Import this fixture before its player statistics."));

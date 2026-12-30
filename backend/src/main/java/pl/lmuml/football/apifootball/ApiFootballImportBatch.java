@@ -7,11 +7,16 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 
 record ApiFootballImportBatch(Competition competition, Season season, List<Team> teams, List<Match> matches,
+                              List<Long> skippedFixtures,
                               ApiFootballSnapshot leagueSnapshot, ApiFootballSnapshot fixtureSnapshot) {
+
+    /** Stands in {@code skippedFixtures} for a fixture without a usable provider ID. */
+    static final long UNREADABLE_ID = 0;
 
     ApiFootballImportBatch {
         teams = List.copyOf(teams);
         matches = List.copyOf(matches);
+        skippedFixtures = List.copyOf(skippedFixtures);
     }
 
     record Competition(long providerId, String name, String type, String logoUrl,

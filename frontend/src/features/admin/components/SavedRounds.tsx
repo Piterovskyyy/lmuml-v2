@@ -1,15 +1,9 @@
 import { ClipboardList } from "lucide-react";
 import { ConfirmAction } from "@/components/ui/confirm-action";
-import { DISPLAY_TIME_ZONE } from "@/features/matches/model/match-presentation";
 import { polishCount } from "@/lib/polish-count";
-import { RoundStatus, type RoundWorkspace } from "../api/admin-rounds";
+import { groupWarnings, RoundStatus, selectGroups, type RoundWorkspace } from "../api/admin-rounds";
+import { formatKickoff } from "../model/kickoff-format";
 import { RoundActionKind, type RoundAction } from "../model/round-action";
-
-const polishKickoff = new Intl.DateTimeFormat("pl-PL", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: DISPLAY_TIME_ZONE,
-});
 
 export function SavedRounds({
   workspace,
@@ -33,14 +27,20 @@ export function SavedRounds({
         {workspace.rounds.map((round) => {
           const final = round.pendingFinalMatch;
           const draft = round.status === RoundStatus.Draft;
-          const kickoffs = workspace.groups
-            .filter((group) => round.groupKeys.includes(group.key))
+          const groups = workspace.groups.filter((group) => round.groupKeys.includes(group.key));
+          const warnings = groupWarnings(groups);
+          const kickoffs = groups
             .flatMap((group) => group.matches)
             .flatMap(({ kickoffAt }) => (kickoffAt ? [Date.parse(kickoffAt)] : []));
-          const startedCount = kickoffs.filter((kickoff) => kickoff <= Date.now()).length;
+          // The server leaves out matches that were called off. Their old dates do not matter.
+          const deadline = draft && round.firstKickoffAt ? Date.parse(round.firstKickoffAt) : null;
+          const startedCount =
+            deadline !== null && deadline <= Date.now()
+              ? kickoffs.filter((kickoff) => kickoff <= Date.now()).length
+              : 0;
           const publicationDeadline =
-            draft && kickoffs.length > 0
-              ? `Pierwszy mecz według terminarza: ${polishKickoff.format(Math.min(...kickoffs))}. Po tym terminie rundy nie da się opublikować.`
+            deadline !== null
+              ? `Pierwszy mecz według terminarza: ${formatKickoff(deadline)}. Po tym terminie rundy nie da się opublikować.`
               : "";
           return (
             <li key={round.id} className="admin-saved-round">
@@ -55,10 +55,11 @@ export function SavedRounds({
                 {round.groupKeys.map((key) => groupLabels.get(key) ?? key).join(", ")}
               </p>
               {publicationDeadline && <p>{publicationDeadline}</p>}
+              {warnings && <p className="admin-error">{warnings.trim()}</p>}
               {round.awaitingFinal && (
                 <p className="admin-final-note">
                   {final
-                    ? `Finał do dodania: ${final.homeTeam} – ${final.awayTeam}`
+                    ? `Finał do dodania: ${final.homeTeam} – ${final.awayTeam}.${final.kickoffAt ? ` Dodaj go przed ${formatKickoff(final.kickoffAt)}, potem się nie da.` : ""}`
                     : "Zarezerwowano finał. Czekamy na spotkanie w terminarzu."}
                 </p>
               )}
@@ -68,13 +69,19 @@ export function SavedRounds({
                     <ConfirmAction
                       label="Opublikuj rundę"
                       description={
-                        `${workspace.season.name}. Opublikujesz rundę ${round.number}. Liczba spotkań w rundzie: ${round.matchCount}. Publikacji nie można cofnąć. ${publicationDeadline}` +
+                        `${workspace.season.name}. Opublikujesz rundę ${round.number}. Liczba spotkań w rundzie: ${round.matchCount}. Publikacji nie można cofnąć. ${publicationDeadline}${warnings}` +
                         (startedCount > 0
                           ? ` Według zegara urządzenia minął termin rozpoczęcia ${startedCount} z ${round.matchCount} ${round.matchCount === 1 ? "spotkania" : "spotkań"}. Jeśli serwer to potwierdzi, cała runda pozostanie szkicem.`
                           : "")
                       }
                       busy={busy}
-                      onConfirm={() => onAction({ kind: RoundActionKind.Publish, id: round.id })}
+                      onConfirm={() =>
+                        onAction({
+                          kind: RoundActionKind.Publish,
+                          id: round.id,
+                          groups: selectGroups(groups),
+                        })
+                      }
                     />
                     <ConfirmAction
                       label="Usuń szkic"
