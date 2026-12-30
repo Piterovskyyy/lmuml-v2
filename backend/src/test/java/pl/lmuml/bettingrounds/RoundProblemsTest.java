@@ -181,7 +181,8 @@ class RoundProblemsTest {
         var season = new SeasonSchedule("2027-01-15T12:00:00Z")
                 .league(7, "2027-01-19T20:00:00Z").league(8, "2027-01-27T20:00:00Z").draft(4, MATCHDAY_8);
         assertThat(season.problems()).singleElement().satisfies(problem -> {
-            assertThat(problem.message()).startsWith("Faza ligowa · kolejka 7: pierwszy mecz 19.01.2027, 21:00, wcześniej");
+            assertThat(problem.message()).isEqualTo("Faza ligowa · kolejka 7: pierwszy mecz 19.01.2027, 21:00, a blok nie "
+                    + "jest w żadnej rundzie. Zapisz go w panelu w nowej rundzie, bo szkic rundy 4 jest późniejszy.");
             assertThat(problem.urgent()).isTrue();
         });
         season.at("2027-01-20T12:00:00Z");
@@ -190,6 +191,17 @@ class RoundProblemsTest {
         assertThat(season.problems()).isEmpty();
         season.at("2027-01-27T20:00:00Z");
         assertThat(only(season)).startsWith("Szkic rundy 4: mecz już się rozpoczął");
+    }
+
+    @Test
+    void doesNotLetADraftWithoutDatesHideANearerBlock() {
+        var season = new SeasonSchedule("2027-01-17T07:00:00Z").league(7, "2027-01-19T20:00:00Z");
+        season.match("League Stage - 8", 0, 1, null, "TBD");
+        season.draft(2, MATCHDAY_8);
+        assertThat(season.problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.message()).startsWith("Faza ligowa · kolejka 7: pierwszy mecz 19.01.2027, 21:00, a blok");
+            assertThat(problem.urgent()).isTrue();
+        });
     }
 
     private static String only(SeasonSchedule season) {

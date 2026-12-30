@@ -136,14 +136,15 @@ final class RoundOutlook {
                         + "opublikować. Usuń go, a bloki, które się nie zaczęły, wrócą do wyboru.", soon(matches)));
             }
         }
-        if (proposal == null || proposal.draftId() == null || proposal.firstKickoffAt() == null) return;
+        if (proposal == null || proposal.draftId() == null) return;
         for (var group : freeBlocks()) {
             var matches = fixturesOf(List.of(group));
             var first = firstKickoff(matches);
-            if (first != null && first.isBefore(proposal.firstKickoffAt()) && matches.stream().noneMatch(this::started)) {
-                problems.add(new Problem(group.label() + ": pierwszy mecz " + format(first) + ", wcześniej niż w szkicu "
-                        + "rundy " + proposal.number() + ", a blok nie jest w żadnej rundzie. Zapisz go w nowej rundzie poniżej.",
-                        soon(matches)));
+            boolean nearer = first != null && (proposal.firstKickoffAt() == null || first.isBefore(proposal.firstKickoffAt()));
+            if (nearer && matches.stream().noneMatch(this::started)) {
+                problems.add(new Problem(group.label() + ": pierwszy mecz " + format(first) + ", a blok nie jest w żadnej "
+                        + "rundzie. Zapisz go w panelu w nowej rundzie, bo szkic rundy " + proposal.number()
+                        + " jest późniejszy.", soon(matches)));
             }
         }
     }
