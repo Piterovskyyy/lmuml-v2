@@ -63,7 +63,7 @@ Stary numer z odwołaniem (`CANC`) traktujemy tak, jakby zniknął, gdy ta sama 
 
 Nowy numer może przyjść z wcześniejszym terminem. Typ oddany po prawdziwym pierwszym gwizdku, ale przed terminem znanym wtedy aplikacji, liczy się. Tak samo jest przy zwykłej zmianie godziny, ale taką zmianę aplikacja zauważa w ostatniej dobie przed meczem w ciągu około 15 minut. Nowy numer poznaje dopiero przy pełnym imporcie: codziennym albo ręcznym „Pobierz wyniki”. Czas, w którym można oddać spóźniony typ, jest więc dłuższy.
 
-Nie rozpoznajemy meczu, w którym razem z numerem zmieniła się runda, drużyna lub gospodarz. Nie łączymy też dwóch meczów, które są już w katalogu, np. gdy dostawca przez pewien czas podawał oba numery i żadnego nie odwołał.
+Nie rozpoznajemy meczu, w którym razem z numerem zmieniła się runda, drużyna lub gospodarz. Nie łączymy też dwóch meczów, które są już w katalogu. Wystarczy, że dostawca w jednym imporcie podał oba numery i żaden nie był odwołany. Późniejsze odwołanie jednego z nich niczego wtedy nie łączy, a typy zostają przy meczu, na który je oddano, także odwołanym.
 
 ## Weryfikacja i ograniczenia
 
