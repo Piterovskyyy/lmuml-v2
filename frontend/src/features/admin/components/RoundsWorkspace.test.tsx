@@ -269,7 +269,7 @@ it("saves full blocks selected across phase filters and publishes only after con
     }
     if (url === `/api/admin/rounds/${roundId}/publish` && init?.method === "POST") {
       workspace.rounds[0].status = RoundStatus.Published;
-      return new Response(null, { status: 204 });
+      return Response.json(workspace.rounds[0]);
     }
     return new Response(null, { status: 404 });
   });
@@ -324,6 +324,7 @@ it("saves full blocks selected across phase filters and publishes only after con
   expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/publish"))).toBe(false);
   fireEvent.click(within(dialog).getByRole("button", { name: "Opublikuj rundę" }));
   await waitFor(() => expect(screen.getByText("Opublikowana")).toBeInTheDocument());
+  expect(screen.getByText(`${workspace.rounds[0].name} została opublikowana.`)).toBeInTheDocument();
 });
 
 function savedRoundWorkspace(status: RoundStatus, kickoffs: (string | null)[]): RoundWorkspace {

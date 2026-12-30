@@ -47,7 +47,21 @@ function workspace(changes: Partial<RoundWorkspace> = {}): RoundWorkspace {
   };
 }
 
-function open(read: () => RoundWorkspace, write: () => Response = () => Response.json({})) {
+function publishedRound(number: number) {
+  return Response.json({
+    id: draftId,
+    number,
+    name: `Runda ${number}`,
+    status: RoundStatus.Published,
+    groupKeys: [block(7)],
+    matchCount: 2,
+    publishedAt: "2027-01-14T12:00:00Z",
+    awaitingFinal: false,
+    pendingFinalMatch: null,
+  });
+}
+
+function open(read: () => RoundWorkspace, write: () => Response = () => publishedRound(4)) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") return write();
     if (url === "/api/admin/rounds/seasons") return Response.json([season]);
@@ -71,7 +85,7 @@ it("approves exactly the listed matches after one confirmation", async () => {
       approved ? workspace({ proposal: null, noProposalReason: "Zostaje finał." }) : workspace(),
     () => {
       approved = true;
-      return Response.json({});
+      return publishedRound(4);
     },
   );
   const panel = await nextRound();
@@ -117,6 +131,18 @@ it("publishes a saved draft with the matches on the screen", async () => {
   expect(JSON.parse(String(init?.body))).toEqual({
     groups: [{ key: block(7), matchIds: [first, second] }],
   });
+});
+
+it("names the round that the server published, also when another tab chose its number", async () => {
+  open(
+    () => workspace(),
+    () => publishedRound(7),
+  );
+  const panel = await nextRound();
+  fireEvent.click(panel.getByRole("button", { name: "Zatwierdź rundę" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Zatwierdź rundę" }));
+  expect(await screen.findByText("Runda 7 została opublikowana.")).toBeInTheDocument();
 });
 
 it("asks for a refresh when the schedule changed before the approval", async () => {

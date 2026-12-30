@@ -9,6 +9,7 @@ import {
   adminApi,
   isAdminSessionError,
   RoundConflictCode,
+  type AdminRound,
   type AdminSeason,
   type RoundWorkspace,
   type SaveDraft,
@@ -30,7 +31,13 @@ const conflictMessages: Record<RoundConflictCode, string> = {
     "Mecz już się rozpoczął lub minął jego termin. Nie dodano żadnego meczu do typowania. Bloku z takim meczem nie można opublikować nawet częściowo. Odśwież dane. Szkic z kilkoma blokami możesz usunąć i zapisać na nowo bez tego bloku.",
 };
 
-type RunOutcome = { success: string; lost: string; resetBuilder?: boolean };
+type RunOutcome<T> = {
+  success: string | ((result: T) => string);
+  lost: string;
+  resetBuilder?: boolean;
+};
+
+const published = ({ name }: AdminRound) => `${name} została opublikowana.`;
 
 type WorkspaceChoices = { seasonCode: string; selections: Record<string, RoundSelection> };
 
@@ -121,9 +128,9 @@ export function RoundsWorkspace({
     setReload((value) => value + 1);
   }
 
-  async function run(
-    operation: () => Promise<Response>,
-    { success, lost, resetBuilder = false }: RunOutcome,
+  async function run<T>(
+    operation: () => Promise<T>,
+    { success, lost, resetBuilder = false }: RunOutcome<T>,
   ) {
     if (pendingWrite.current) return;
     pendingWrite.current = true;
@@ -131,12 +138,12 @@ export function RoundsWorkspace({
     setError("");
     setMessage("");
     try {
-      await operation();
+      const result = await operation();
       if (resetBuilder) {
         keepSelection({ selectedKeys: [] });
         setData(null);
       }
-      setMessage(success);
+      setMessage(typeof success === "string" ? success : success(result));
       reloadWorkspace();
     } catch (error) {
       if (isAdminSessionError(error)) onSessionExpired(lost);
@@ -177,7 +184,7 @@ export function RoundsWorkspace({
           ? adminApi.publish(csrfToken, draftId, groups)
           : adminApi.approve(csrfToken, { seasonCode, number, groups }),
       {
-        success: `Runda ${number} została opublikowana.`,
+        success: published,
         lost: `Runda ${number} nie została opublikowana.`,
       },
     );
@@ -187,7 +194,7 @@ export function RoundsWorkspace({
     switch (action.kind) {
       case RoundActionKind.Publish:
         void run(() => adminApi.publish(csrfToken, action.id, action.groups), {
-          success: "Runda została opublikowana.",
+          success: published,
           lost: "Runda nie została opublikowana.",
         });
         break;

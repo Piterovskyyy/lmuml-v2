@@ -232,10 +232,15 @@ export const adminApi = {
     change("login", csrfToken, "POST", new URLSearchParams({ username: ADMIN_USERNAME, password })),
   logout: (csrfToken: string) => change("logout", csrfToken, "POST"),
   save: (csrfToken: string, draft: SaveDraft) => change("rounds", csrfToken, "POST", draft),
-  approve: (csrfToken: string, round: SaveDraft) =>
-    change("rounds/approve", csrfToken, "POST", round),
-  publish: (csrfToken: string, id: string, groups: GroupSelection[]) =>
-    change(`rounds/${id}/publish`, csrfToken, "POST", { groups }),
+  // A repeated request returns the round that already exists, possibly under another number.
+  approve: async (csrfToken: string, round: SaveDraft) => {
+    const response = await change("rounds/approve", csrfToken, "POST", round);
+    return roundSchema.parse(await response.json());
+  },
+  publish: async (csrfToken: string, id: string, groups: GroupSelection[]) => {
+    const response = await change(`rounds/${id}/publish`, csrfToken, "POST", { groups });
+    return roundSchema.parse(await response.json());
+  },
   discard: (csrfToken: string, id: string) => change(`rounds/${id}`, csrfToken, "DELETE"),
   attachFinal: (csrfToken: string, id: string, matchId: string) =>
     change(`rounds/${id}/final`, csrfToken, "POST", { matchId }),
