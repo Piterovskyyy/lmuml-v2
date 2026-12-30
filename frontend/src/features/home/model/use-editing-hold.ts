@@ -43,9 +43,10 @@ export function useEditingHold<Value>() {
 }
 
 /**
- * New results, a lost connection or a kickoff change the height of what is above the fields,
- * so scroll by the same distance before that layout is painted. Scroll anchoring does not help:
- * WebKit has none, and Chrome jumps to the top when the first kickoff reorders the cards.
+ * New results, a lost connection or a kickoff change the height of what is above the fields.
+ * Remember where on the screen the fields are and scroll back to it before that layout is painted.
+ * Scroll anchoring does not help: WebKit has none, and Chrome jumps to the top when the first
+ * kickoff reorders the cards.
  */
 function useScrollWithLayout(
   active: boolean,
@@ -55,37 +56,53 @@ function useScrollWithLayout(
   useLayoutEffect(() => {
     const page = card.current?.parentElement;
     if (!active || !page) return;
-    const { style } = document.documentElement;
-    style.setProperty("overflow-anchor", "none");
-    // The place in the document does not depend on how far the player has scrolled.
-    const measure = () => ({
-      top: fields.current && fields.current.getBoundingClientRect().top + window.scrollY,
-      width: page.clientWidth,
-    });
+    const root = document.documentElement;
+    root.style.setProperty("overflow-anchor", "none");
+
+    const measure = () =>
+      fields.current && {
+        top: fields.current.getBoundingClientRect().top,
+        scrolled: window.scrollY,
+        width: page.clientWidth,
+        height: root.scrollHeight,
+      };
     let last = measure();
-    // At the edge of the page a part of the distance is left. When the content comes back,
-    // the page must not scroll by that part, unless the player has scrolled in the meantime.
-    let left = { distance: 0, at: window.scrollY };
-    const observer = new ResizeObserver(() => {
+    let place = last?.top ?? 0;
+    const keepPlace = () => {
       const next = measure();
-      const before = window.scrollY;
-      let distance = before === left.at ? left.distance : 0;
       // Turning the phone lays out everything again, and the browser picks the place itself.
-      if (last.top !== null && next.top !== null && next.width === last.width) {
-        distance += next.top - last.top;
-        if (distance) window.scrollBy({ top: distance, behavior: "instant" });
-        distance -= window.scrollY - before;
-      } else {
-        distance = 0;
+      if (!last || !next || next.width !== last.width) {
+        last = next;
+        place = next?.top ?? 0;
+        return;
       }
-      left = { distance, at: window.scrollY };
-      last = next;
-    });
+      const scrolled = next.scrolled - last.scrolled;
+      // When a page gets shorter than the player has scrolled, the browser moves it to its new end.
+      const atEnd = next.scrolled + window.innerHeight >= next.height - 1;
+      const byBrowser = scrolled < 0 && next.height < last.height && atEnd;
+      if (scrolled && !byBrowser) place = last.top - scrolled;
+      // At the edge of the page a part of the distance is left. The place stays the same, so the
+      // fields return to it with the content, unless the player scrolls in the meantime.
+      const distance = next.top - place;
+      if (Math.abs(distance) >= 1) window.scrollBy({ top: distance, behavior: "instant" });
+      last = measure();
+    };
+
     // On a wide screen a card can change its height without changing the height of the page.
-    for (const part of [page, ...page.children]) observer.observe(part);
+    const layout = new ResizeObserver(keepPlace);
+    for (const part of [document.body, ...page.children]) layout.observe(part);
+    // The first kickoff adds the card of live matches.
+    const cards = new MutationObserver((changes) => {
+      for (const { addedNodes } of changes)
+        for (const node of addedNodes) if (node instanceof Element) layout.observe(node);
+    });
+    cards.observe(page, { childList: true });
+    window.addEventListener("scroll", keepPlace, { passive: true });
     return () => {
-      observer.disconnect();
-      style.removeProperty("overflow-anchor");
+      layout.disconnect();
+      cards.disconnect();
+      window.removeEventListener("scroll", keepPlace);
+      root.style.removeProperty("overflow-anchor");
     };
   }, [active, card, fields]);
 }
