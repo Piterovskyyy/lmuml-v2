@@ -168,12 +168,17 @@ it("shows problems and repeats the warning of an incomplete block before the app
   open(() => ({
     ...data,
     groups: [{ ...proposed!, warning }, other!],
-    problems: [{ message: problem, urgent: true }],
+    problems: [
+      { message: "Terminarz ma mecz bez godziny.", urgent: false },
+      { message: problem, urgent: true },
+    ],
   }));
   const panel = await nextRound();
-  expect(
-    within(panel.getByRole("list", { name: "Do sprawdzenia" })).getByText(problem),
-  ).toBeInTheDocument();
+  const problems = within(panel.getByRole("list", { name: "Do sprawdzenia" }));
+  expect(problems.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    problem,
+    "Terminarz ma mecz bez godziny.",
+  ]);
   expect(panel.getByText(warning)).toBeInTheDocument();
   expect(
     within(screen.getByRole("group", { name: "Bloki meczowe" })).getByText(warning),

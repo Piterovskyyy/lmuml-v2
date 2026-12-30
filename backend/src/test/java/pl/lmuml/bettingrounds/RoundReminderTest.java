@@ -89,7 +89,9 @@ class RoundReminderTest {
         season.match("Semi-Finals", 0, 1, "2027-04-27T19:00:00Z", "NS");
         assertThat(season.problems()).hasSize(1);
         assertThat(RoundReminder.content(plan(season), season.now)).as("months ahead").isEmpty();
-        season.at("2027-04-25T07:00:00Z");
+        season.at("2027-04-13T07:00:00Z");
+        assertThat(RoundReminder.content(plan(season), season.now)).as("more than two weeks ahead").isEmpty();
+        season.at("2027-04-14T07:00:00Z");
         var content = RoundReminder.content(plan(season), season.now).orElseThrow();
         assertThat(content.subject()).isEqualTo("LMuML: sprawdź rundy w panelu");
         assertThat(content.text()).startsWith("Do sprawdzenia:\n- Nieznana nazwa etapu „Semi-Finals”")

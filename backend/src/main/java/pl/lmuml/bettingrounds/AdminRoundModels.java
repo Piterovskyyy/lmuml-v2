@@ -38,7 +38,7 @@ final class AdminRoundModels {
     /** The round the organiser can approve now. A saved draft has an id, a computed proposal does not. */
     record Proposal(UUID draftId, int number, List<String> groupKeys, Instant firstKickoffAt, String obstacle) {}
 
-    /** Urgent problems affect a match in the next few days. */
+    /** Urgent problems go into the reminder e-mail. */
     record Problem(String message, boolean urgent) {}
 
     record Plan(Season season, int nextNumber, List<Group> groups, List<Round> rounds,

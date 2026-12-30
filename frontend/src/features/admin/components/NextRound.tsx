@@ -25,12 +25,15 @@ export function NextRound({
   onApprove: (approval: RoundApproval) => void;
 }) {
   const { proposal } = workspace;
+  const urgentFirst = [...workspace.problems].sort(
+    (a, b) => Number(b.urgent) - Number(a.urgent),
+  );
   return (
     <section className="admin-panel admin-next-round" aria-labelledby="next-round-title">
       <h2 id="next-round-title">Następna runda</h2>
-      {workspace.problems.length > 0 && (
+      {urgentFirst.length > 0 && (
         <ul aria-label="Do sprawdzenia">
-          {workspace.problems.map(({ message, urgent }) => (
+          {urgentFirst.map(({ message, urgent }) => (
             <li key={message} className={urgent ? "admin-error" : "admin-muted"}>
               {message}
             </li>

@@ -205,8 +205,8 @@ class RoundProblemsTest {
         season.match("League Stage", 2, 3, "2027-01-20T19:00:00Z", "FT");
         season.match("Play-offs", 4, 5, "2027-05-04T19:00:00Z", "NS");
         assertThat(season.problems()).containsExactly(
-                new Problem("Mecze bez nazwy etapu, liczba meczów: 1. " + UNKNOWN_STAGE, false),
-                new Problem("Nieznana nazwa etapu „Play-offs”, liczba meczów: 1. " + UNKNOWN_STAGE, false),
+                new Problem("Mecze bez nazwy etapu, liczba meczów: 1. " + UNKNOWN_STAGE, true),
+                new Problem("Nieznana nazwa etapu „Play-offs”, liczba meczów: 1. " + UNKNOWN_STAGE, true),
                 new Problem("Nieznana nazwa etapu „Semi-Finals”, liczba meczów: 2. " + UNKNOWN_STAGE, true));
     }
 

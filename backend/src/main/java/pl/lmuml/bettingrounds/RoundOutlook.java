@@ -30,6 +30,8 @@ final class RoundOutlook {
     /** The daily import plus two hours of slack. */
     private static final Duration IMPORT_EVERY = Duration.ofHours(26);
     private static final Duration SOON = Duration.ofDays(5);
+    /** Only an unknown stage name needs a new version of the app, so it is reported earlier. */
+    private static final Duration SOON_FOR_NEW_VERSION = Duration.ofDays(14);
     /** Counted from the last match of the block. */
     private static final Duration LOST_BLOCK_VISIBLE = Duration.ofDays(3);
     private static final Pattern QUALIFIER = Pattern.compile("Qualif|Prelim", Pattern.CASE_INSENSITIVE);
@@ -204,7 +206,8 @@ final class RoundOutlook {
         unknown.forEach((round, matches) -> problems.add(new Problem(
                 (round.isBlank() ? "Mecze bez nazwy etapu" : "Nieznana nazwa etapu „" + round + "”")
                         + ", liczba meczów: " + matches.size() + ". Aplikacja nie doda ich do żadnej rundy. "
-                        + "Jeśli to mecze Ligi Mistrzów, potrzebna jest poprawka w aplikacji.", soon(matches))));
+                        + "Jeśli to mecze Ligi Mistrzów, potrzebna jest poprawka w aplikacji.",
+                firstKickoff(matches).isBefore(now.plus(SOON_FOR_NEW_VERSION)))));
     }
 
     /** The provider uses the bare name "Play-offs" for the last qualifying round, before the league phase. */
