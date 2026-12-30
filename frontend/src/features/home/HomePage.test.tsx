@@ -349,10 +349,9 @@ it("points to unsaved picks from an earlier visit at once and keeps their place 
   expect(place).not.toBeInTheDocument();
 });
 
-describe("in a browser without scroll anchoring", () => {
-  /** Lays out the picks at a place in the document, on a page that scrolls like in WebKit. */
+describe("while the player edits the picks", () => {
+  /** Lays out the picks at a place in the document, on a page that does not scroll by itself. */
   async function editPicks(scrolled: number) {
-    vi.spyOn(CSS, "supports").mockReturnValue(false);
     const layouts = new Map<Element, () => void>();
     vi.stubGlobal(
       "ResizeObserver",
@@ -385,7 +384,7 @@ describe("in a browser without scroll anchoring", () => {
     return { server, view, layOut };
   }
 
-  it("scrolls by as much as the page above the picks changes while the player edits them", async () => {
+  it("scrolls by as much as the page above the picks changes", async () => {
     const { server, view, layOut } = await editPicks(200);
     server.state.failing = ["ranking"];
     await receiveResults(1);
@@ -398,7 +397,11 @@ describe("in a browser without scroll anchoring", () => {
     layOut(550);
     expect(view.scrolled).toBe(200);
 
+    // Two mechanisms at once would scroll twice.
+    const { style } = document.documentElement;
+    expect(style.getPropertyValue("overflow-anchor")).toBe("none");
     scrollPicks(false);
+    expect(style.getPropertyValue("overflow-anchor")).toBe("");
     layOut(700);
     expect(view.scrolled).toBe(200);
   });
