@@ -43,6 +43,20 @@ describe("seasonResult", () => {
     expect(seasonResult([final], undefined, capturedAt)).toBe("Sezon się skończył.");
   });
 
+  it("names no winner while the final has no score after 90 minutes", () => {
+    const scores = { ...final.scores, regulationTime: { home: null, away: null } };
+    const result = seasonResult([{ ...final, scores }], ranking(standings), capturedAt);
+    expect(result).toBe("Sezon się skończył.");
+  });
+
+  it("names the winner after a walkover, which gives no points", () => {
+    const walkover = {
+      ...homeMatch(1, "Barcelona", "2027-06-05T19:00:00Z", MatchState.Awarded),
+      tournamentRound: TournamentStage.Final,
+    };
+    expect(seasonResult([walkover], ranking(standings), capturedAt)).toContain("Wygrywa Daria");
+  });
+
   it("says nothing before the end of the final", () => {
     const live = { ...final, status: { ...final.status, state: MatchState.Live } };
     expect(seasonResult([live], ranking(standings), capturedAt)).toBeUndefined();
