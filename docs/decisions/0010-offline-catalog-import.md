@@ -56,7 +56,7 @@ Mecz w katalogu dostaje nowy numer, gdy jednocześnie:
 
 Zmienia się tylko `api_football_id`, potem zwykły zapis aktualizuje termin i stan. UUID, miejsce w rundzie, typy i szczegóły zostają, więc wynik spod nowego numeru rozlicza wcześniej oddane typy. Importer nadal niczego nie usuwa. Każda zmiana numeru jest w dzienniku serwera.
 
-Gdy warunki nie są spełnione, nowy numer tworzy osobny mecz, tak jak dotąd. Wyjątkiem jest sytuacja, w której nie wiadomo, czy stary numer zniknął: jest wśród pominiętych meczów, pominięty mecz nie ma czytelnego numeru albo stary numer odświeżono już po pobraniu tej odpowiedzi. Zapis nowego numeru utrwaliłby wtedy podwójny mecz, więc czeka on do następnego importu i jest liczony razem z pominiętymi.
+Gdy warunki nie są spełnione, nowy numer tworzy osobny mecz, tak jak dotąd. Wyjątkiem jest sytuacja, w której nie wiadomo, czy stary numer zniknął: jest wśród pominiętych meczów, pominięty mecz nie ma czytelnego numeru albo stary numer odświeżono już po pobraniu tej odpowiedzi. Zapis nowego numeru utrwaliłby wtedy podwójny mecz, więc czeka on do następnego importu i jest liczony razem z pominiętymi. Czeka najwyżej tak długo, aż od ostatniej poprawnej odpowiedzi ze starym numerem miną dwa dni. Potem przejmuje mecz, nawet jeśli dostawca nadal podaje błędny wpis.
 
 Nowy numer może przyjść z wcześniejszym terminem. Typ oddany po prawdziwym pierwszym gwizdku, ale przed terminem znanym wtedy aplikacji, liczy się tak samo jak przy zwykłej zmianie godziny.
 

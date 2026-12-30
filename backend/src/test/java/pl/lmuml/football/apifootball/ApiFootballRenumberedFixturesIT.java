@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -220,6 +221,27 @@ class ApiFootballRenumberedFixturesIT {
         importSchedule(YESTERDAY, fixture(OLD), OTHER);
 
         assertRenumbersOnlyInTheNextImport(fixture(OLD).json().replace("\"id\":7001", "\"id\":null"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            "id":5    | "id":0
+            "id":7001 | "id":null
+            """)
+    void stopsWaitingForAnOldNumberThatWasNotConfirmedForTwoDays(String field, String invalid) {
+        var lastConfirmed = TODAY.minus(Duration.ofDays(2));
+        importSchedule(lastConfirmed, fixture(OLD), OTHER);
+        var match = matches().get(OLD);
+        var skipped = fixture(OLD).json().replace(field, invalid);
+
+        importer.importSnapshots(leagues(YEAR, TODAY.minusSeconds(1)),
+                schedule(YEAR, TODAY.minusSeconds(1), 1, fixture(NEW).json(), OTHER.json(), skipped));
+        assertThat(matches()).containsOnlyKeys(OLD, OTHER.id());
+
+        var result = importer.importSnapshots(leagues(YEAR, TODAY),
+                schedule(YEAR, TODAY, 1, fixture(NEW).json(), OTHER.json(), skipped));
+        assertThat(result.skipped()).isEqualTo(1);
+        assertThat(matches()).containsOnlyKeys(OTHER.id(), NEW).containsEntry(NEW, match);
     }
 
     private void assertRenumbersOnlyInTheNextImport(String skipped) {

@@ -1,5 +1,6 @@
 package pl.lmuml.football.apifootball;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
@@ -19,6 +20,7 @@ import pl.lmuml.football.apifootball.ApiFootballImportBatch.Match;
  */
 final class ApiFootballRenumberedFixtures {
     private static final Set<String> FINISHED_STATUSES = Set.of("FT", "AET", "PEN", "AWD", "WO");
+    private static final Duration LONGEST_WAIT = Duration.ofDays(2);
 
     private final JdbcClient jdbc;
 
@@ -57,10 +59,13 @@ final class ApiFootballRenumberedFixtures {
     }
 
     // A skipped fixture still has its ID at the provider, and so has one that was refreshed after this response.
+    // An ID that no valid response has confirmed for two days no longer holds back the new one.
     private static boolean mayStillBeListed(StoredFixture stored, ApiFootballImportBatch batch) {
         var skipped = batch.skippedFixtures();
+        var capturedAt = batch.fixtureSnapshot().capturedAt();
+        if (stored.observedAt() == null || !stored.observedAt().isAfter(capturedAt.minus(LONGEST_WAIT))) return false;
         return skipped.contains(stored.providerId()) || skipped.contains(ApiFootballImportBatch.UNREADABLE_ID)
-                || stored.observedAt() != null && stored.observedAt().isAfter(batch.fixtureSnapshot().capturedAt());
+                || stored.observedAt().isAfter(capturedAt);
     }
 
     private List<StoredFixture> storedFixtures(UUID seasonId) {
