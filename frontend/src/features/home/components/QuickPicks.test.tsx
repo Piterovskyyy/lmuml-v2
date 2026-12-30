@@ -377,11 +377,11 @@ describe("when the card moves to another round at the last kickoff of the edited
   const next = homeRound(5, [homeMatch(4, "Dinamo", "2026-10-22T19:00:00Z")]);
   const wait = (milliseconds: number) => act(async () => vi.advanceTimersByTimeAsync(milliseconds));
 
-  async function editMovedRound() {
+  async function editMovedRound(state: Parameters<typeof serveHome>[0] = {}) {
     vi.useRealTimers();
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-21T18:44:00Z"));
-    const server = serveHome({ rounds: [next, moved] });
+    const server = serveHome({ rounds: [next, moved], ...state });
     await act(async () => renderHome());
     await act(() => vi.dynamicImportSettled());
     await wait(1);
@@ -399,6 +399,16 @@ describe("when the card moves to another round at the last kickoff of the edited
     pick("Dinamo", ["2", "0"]);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" })));
     expect(screen.getByText(missed)).toBeVisible();
+  });
+
+  it("says that the earlier pick counts when only its change was not saved", async () => {
+    await editMovedRound({ saved: { [matchId(1)]: [2, 1] } });
+    await wait(61_000);
+    expect(
+      screen.getByText(
+        "Nie zapisano zmiany przed meczem: Arsenal – Milan. Liczy się poprzedni typ.",
+      ),
+    ).toBeVisible();
   });
 
   it("stops reading the closed round once its match is over", async () => {

@@ -34,6 +34,8 @@ export const predictionCopy = {
   unsavedCount: (count: number) => `Niezapisane typy: ${count}`,
   readyToSave: (count: number) => `Gotowe do zapisania: ${count}.`,
   missedKickoff: (picks: number | string) => `Nie zapisano przed meczem: ${picks}.`,
+  missedChange: (picks: string) =>
+    `Nie zapisano zmiany przed meczem: ${picks}. Liczy się poprzedni typ.`,
   serverUnavailable: "Brak połączenia z serwerem. Nie udało się sprawdzić sesji ani zapisu typów.",
   picksUnavailable: "Nie udało się pobrać Twoich typów.",
   draftsKept: "Wpisane wyniki są nadal na tym urządzeniu.",

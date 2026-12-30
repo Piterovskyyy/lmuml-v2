@@ -97,8 +97,23 @@ function MissedPicks({
   );
   const { tooLate } = summarizeRoundPicks(predictions, round.matches);
   if (picksPending(predictions.editor) || tooLate.length === 0) return null;
-  const names = tooLate.map(({ homeTeam, awayTeam }) => `${homeTeam.name} – ${awayTeam.name}`);
-  return <p role="status">{predictionCopy.missedKickoff(names.join(", "))}</p>;
+  const names = (withSavedPick: boolean) =>
+    tooLate
+      .filter((match) => (predictions.entry(match).saved !== null) === withSavedPick)
+      .map(({ homeTeam, awayTeam }) => `${homeTeam.name} – ${awayTeam.name}`)
+      .join(", ");
+  const missing = names(false);
+  const outdated = names(true);
+  return (
+    <p role="status">
+      {[
+        missing && predictionCopy.missedKickoff(missing),
+        outdated && predictionCopy.missedChange(outdated),
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    </p>
+  );
 }
 
 export function QuickPicks({
