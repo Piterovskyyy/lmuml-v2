@@ -12,6 +12,7 @@ import {
   serveHome,
   signedIn,
 } from "@/test/home-server";
+import { goOnline } from "@/test/go-online";
 import { mockIntersectionObserver } from "@/test/mock-intersection-observer";
 import { mockWebSocket } from "@/test/mock-web-socket";
 import { HomePage } from "../HomePage";
@@ -559,7 +560,7 @@ it.each([
   expect(scrollTo).not.toHaveBeenCalled();
 
   server.state.failing = [];
-  act(() => void window.dispatchEvent(new Event("online")));
+  await goOnline();
   expect(await screen.findByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
   expect(scrollTo).toHaveBeenCalledTimes(example.scrolls);
 
@@ -603,7 +604,7 @@ it.each([
   await screen.findByRole("alert");
 
   server.state.failing = [];
-  act(() => void window.dispatchEvent(new Event("online")));
+  await goOnline();
   expect(await screen.findByRole("heading", { name: "Brakuje 3 typów" })).toBeVisible();
   expect(scrollTo).toHaveBeenCalledTimes(example.scrolls);
   hidden.mockRestore();

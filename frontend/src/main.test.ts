@@ -1,6 +1,8 @@
 import { act } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import page from "../index.html?raw";
+// Loads the whole app before the test starts, so a busy machine does not use up its time limit.
+import "./app/App";
 
 afterEach(() => vi.unstubAllGlobals());
 
