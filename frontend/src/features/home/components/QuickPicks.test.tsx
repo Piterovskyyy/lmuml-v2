@@ -372,6 +372,56 @@ it("says in My Picks that a change missed the last kickoff of the round", async 
   expect(screen.queryByRole("button", { name: /^Zapisz typy/ })).toBeNull();
 });
 
+describe("when the card moves to another round at the last kickoff of the edited one", () => {
+  const moved = homeRound(3, [homeMatch(1, "Arsenal", "2026-10-21T18:45:00Z")]);
+  const next = homeRound(5, [homeMatch(4, "Dinamo", "2026-10-22T19:00:00Z")]);
+  const wait = (milliseconds: number) => act(async () => vi.advanceTimersByTimeAsync(milliseconds));
+
+  async function editMovedRound() {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-21T18:44:00Z"));
+    const server = serveHome({ rounds: [next, moved] });
+    await act(async () => renderHome());
+    await act(() => vi.dynamicImportSettled());
+    await wait(1);
+    pick("Arsenal", ["4", "1"]);
+    return server;
+  }
+
+  it("still says which picks were not saved in time", async () => {
+    await editMovedRound();
+    expect(screen.queryByText(/Nie zapisano przed meczem/)).toBeNull();
+
+    await wait(61_000);
+    const missed = "Nie zapisano przed meczem: Arsenal – Milan.";
+    expect(screen.getByText(missed)).toBeVisible();
+    pick("Dinamo", ["2", "0"]);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" })));
+    expect(screen.getByText(missed)).toBeVisible();
+  });
+
+  it("does not report a pick that was saved although the answer got lost", async () => {
+    const server = await editMovedRound();
+    const serve = globalThis.fetch;
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      const response = await serve(path, options);
+      if (options?.method !== "POST") return response;
+      await new Promise((resolve) => setTimeout(resolve, 70_000));
+      throw new TypeError("Failed to fetch");
+    });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" })));
+
+    await wait(61_000);
+    expect(goals("Dinamo", "Dinamo")).toBeVisible();
+    expect(screen.queryByText(/Nie zapisano przed meczem/)).toBeNull();
+    await wait(20_000);
+    expect(server.state.saved).toEqual({ [matchId(1)]: [4, 1] });
+    expect(goals("Dinamo", "Dinamo")).toBeVisible();
+    expect(screen.queryByText(/Nie zapisano przed meczem/)).toBeNull();
+  });
+});
+
 it("keeps the draft when moving from Start to My Picks", async () => {
   serveHome({ rounds: [later, closest] });
   const home = renderHome();

@@ -33,7 +33,7 @@ export const predictionCopy = {
   noOpenMatches: "W tej rundzie nie ma już meczów otwartych do typowania.",
   unsavedCount: (count: number) => `Niezapisane typy: ${count}`,
   readyToSave: (count: number) => `Gotowe do zapisania: ${count}.`,
-  missedKickoff: (count: number) => `Nie zapisano przed meczem: ${count}.`,
+  missedKickoff: (picks: number | string) => `Nie zapisano przed meczem: ${picks}.`,
   serverUnavailable: "Brak połączenia z serwerem. Nie udało się sprawdzić sesji ani zapisu typów.",
   picksUnavailable: "Nie udało się pobrać Twoich typów.",
   draftsKept: "Wpisane wyniki są nadal na tym urządzeniu.",
