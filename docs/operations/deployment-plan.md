@@ -48,6 +48,7 @@ The source repository is public. Production credentials and player data belong i
 | --- | --- |
 | Publiczny adres aplikacji, publiczna konfiguracja klienta | Jawna konfiguracja frontendu; nie traktujemy jej jako sekretu |
 | Klucz dostawcy wyników, hasło bazy, ewentualne dane administracyjne Auth | Wyłącznie backend/host, poza repo, obrazem i frontendem |
+| `LMUML_ADMIN_REMINDER_EMAIL`, adres organizatora (nieobowiązkowy) | Backend/host, poza repo. [Przypomnienia](#przypomnienia-dla-organizatora) |
 | Dostęp do rejestru i wdrożenia | Ograniczone sekrety odpowiedniego zadania CI/CD; bez drukowania w logach |
 | Hasło szyfrowania kopii i instrukcja odzyskania | Oddzielone od samych kopii; odzyskiwalne po utracie VPS |
 
@@ -97,6 +98,17 @@ Formularz rejestracji pokazuje sposób wykorzystania adresu e-mail, ciasteczka s
 ## Proces ręcznej synchronizacji
 
 Uruchomić drugi proces z tego samego obrazu backendu w profilu `api-football-manual-sync` po migracji V25. Wystarczy dostęp do PostgreSQL jako importer, `LMUML_API_FOOTBALL_ENABLED=true` i `LMUML_API_FOOTBALL_API_KEY`. Proces działa bez portu HTTP. Panel używa osobnego klienta bazy z ograniczoną rolą API. PostgreSQL utrzymuje kolejkę, zapobiega podwójnym próbom i rezerwuje cztery zapytania na dobę UTC dla ręcznych pobrań. [Uruchomienie lokalne](../development/local-environment.md#ręczna-synchronizacja-z-panelu).
+
+## Przypomnienia dla organizatora
+
+Nieobowiązkowa zmienna `LMUML_ADMIN_REMINDER_EMAIL` to adres osoby, która zatwierdza rundy. Backend wysyła na nią najwyżej jeden e-mail dziennie, o 8:00 czasu polskiego, i tylko wtedy, gdy:
+
+- pierwszy mecz proponowanej rundy albo szkicu zaczyna się za najwyżej 5 dni,
+- problem z panelu dotyczy meczu w ciągu 5 dni, np. brakuje meczu w parze albo finał nie został dodany,
+- terminarz ma nieznaną nazwę etapu, a pierwszy taki mecz zaczyna się za najwyżej 14 dni, bo wtedy potrzebna jest poprawka w aplikacji,
+- terminarz aktywnego sezonu nie odświeżył się od 26 godzin.
+
+Wiadomość zawiera nazwę rundy, termin, opis problemu i link do `/admin/`. Mówi, co zrobić, albo że na razie nic nie trzeba. Nie zawiera danych graczy. Wysyłka korzysta z ustawień `spring.mail` oraz z nadawcy i adresu aplikacji od resetu hasła: `LMUML_PLAYER_PASSWORD_RESET_FROM` i `LMUML_PLAYER_PASSWORD_RESET_PUBLIC_URL`. Bez `LMUML_ADMIN_REMINDER_EMAIL` nic się nie wysyła, a panel pisze, że przypomnienia są wyłączone. Gdy adres jest ustawiony, backend przy starcie sprawdza resztę: jeden adres odbiorcy, poprawnego nadawcę, adres aplikacji z `https://` i serwer poczty. Błąd nie zatrzymuje aplikacji. Log i panel podają nazwę złego ustawienia. Po poprawce trzeba uruchomić backend ponownie. Nieudana wysyłka zostawia w logu wpis bez adresu i treści; następna próba jest kolejnego dnia rano. Restart backendu dokładnie o 8:00 pomija przypomnienie z tego dnia.
 
 ## Pierwsze udostępnienie i przełączenie
 

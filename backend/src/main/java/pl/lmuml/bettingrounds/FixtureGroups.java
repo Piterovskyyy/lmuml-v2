@@ -1,16 +1,21 @@
 package pl.lmuml.bettingrounds;
 
+import java.text.Collator;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static pl.lmuml.bettingrounds.AdminRoundModels.Group;
 import static pl.lmuml.bettingrounds.AdminRoundModels.Match;
@@ -18,8 +23,13 @@ import static pl.lmuml.bettingrounds.AdminRoundModels.Match;
 final class FixtureGroups {
 
     static final String FINAL_KEY = "final";
-    private static final String FINAL_ROUND = "Final";
+    static final String FINAL_ROUND = "Final";
     private static final Pattern LEAGUE_ROUND = Pattern.compile("League Stage - (\\d+)");
+    private static final int MAX_NAMED = 6;
+    // The button does nothing without the manual import process or after its daily limit.
+    private static final String BEFORE_APPROVAL = "Po zatwierdzeniu nie da się dodać ani usunąć meczu. Najpierw naciśnij "
+            + "„Pobierz wyniki”, a jeśli to nie zadziała i jest czas, poczekaj na jutrzejsze pobranie terminarza. "
+            + "Gdy ostrzeżenie zostanie, i tak zatwierdź rundę przed pierwszym meczem.";
     private static final Comparator<Match> BY_KICKOFF =
             Comparator.comparing(Match::kickoffAt, Comparator.nullsLast(Comparator.naturalOrder()))
                     .thenComparing(Match::id);
@@ -29,7 +39,63 @@ final class FixtureGroups {
 
     private FixtureGroups() {}
 
-    static List<Group> plan(List<Fixture> fixtures, List<SavedGroup> saved, boolean championsLeague) {
+    /**
+     * The provider leaves behind matches that nobody will play: called off ones that it lists again under a new number, and
+     * ones that the last full schedule no longer contains. They must not hold up a whole stage. One of them goes only when
+     * another match took its place. Otherwise the import may have skipped a real match, so it stays and gets a warning.
+     */
+    static List<Fixture> withoutReplaced(List<Fixture> schedule, List<SavedGroup> saved) {
+        var assigned = assignments(saved);
+        var published = saved.stream().filter(SavedGroup::published).flatMap(group -> group.matchIds().stream())
+                .collect(Collectors.toSet());
+        return schedule.stream().filter(fixture -> assigned.containsKey(fixture.match().id())
+                || !displaced(fixture, schedule) && schedule.stream().noneMatch(other -> sameTie(fixture, other)
+                        && (other.standing() > fixture.standing()
+                                // Players already have this match, and a published round never changes.
+                                || !other.expected() && published.contains(other.match().id())))).toList();
+    }
+
+    private static boolean sameTie(Fixture a, Fixture b) {
+        if (a.tournamentRound() == null || !a.tournamentRound().equals(b.tournamentRound())) return false;
+        if (FINAL_ROUND.equals(a.tournamentRound())) return true;
+        if (a.homeTeamId().equals(b.homeTeamId()) && a.awayTeamId().equals(b.awayTeamId())) return true;
+        // In a two-legged tie the reversed teams are the other leg.
+        return KnockoutStage.fromRound(a.tournamentRound()) == null && a.pair().equals(b.pair());
+    }
+
+    /** Its teams play someone else in this round, or the stage already has all its pairs. */
+    private static boolean displaced(Fixture fixture, List<Fixture> schedule) {
+        var round = fixture.tournamentRound();
+        var stage = round == null ? null : KnockoutStage.fromRound(round);
+        if (fixture.expected() || stage == null && (fixture.listed() || !isLeagueRound(round))) return false;
+        var pairs = schedule.stream().filter(other -> other.expected() && round.equals(other.tournamentRound()))
+                .map(Fixture::pair).collect(Collectors.toSet());
+        return !pairs.contains(fixture.pair())
+                && (stage != null && pairs.size() >= stage.pairs || pairs.stream().anyMatch(fixture.pair()::sharesTeam));
+    }
+
+    /** Matches that players will not get, because their block was published without them. */
+    static List<Fixture> late(List<Fixture> schedule, List<SavedGroup> saved, boolean championsLeague) {
+        var fixtures = withoutReplaced(schedule, saved);
+        var assigned = assignments(saved);
+        var published = saved.stream().filter(group -> group.published() && !group.matchIds().isEmpty())
+                .map(SavedGroup::key).collect(Collectors.toSet());
+        var blocks = new HashMap<UUID, String>();
+        catalogGroups(fixtures, assigned, championsLeague)
+                .forEach(group -> group.matches().forEach(match -> blocks.put(match.id(), group.key())));
+        finalFixtures(fixtures).forEach(fixture -> blocks.put(fixture.match().id(), FINAL_KEY));
+        return schedule.stream().filter(Fixture::expected).filter(fixture -> !assigned.containsKey(fixture.match().id()))
+                .filter(fixture -> {
+                    if (!fixtures.contains(fixture) || published.contains(blocks.get(fixture.match().id()))) return true;
+                    var stage = championsLeague && fixture.tournamentRound() != null
+                            ? KnockoutStage.fromRound(fixture.tournamentRound()) : null;
+                    return stage != null && published.containsAll(stage.keys());
+                }).toList();
+    }
+
+    /** Takes the whole schedule, because the warnings also name entries that no block contains. */
+    static List<Group> plan(List<Fixture> schedule, List<SavedGroup> saved, boolean championsLeague) {
+        var fixtures = withoutReplaced(schedule, saved);
         var byId = new HashMap<UUID, Fixture>();
         fixtures.forEach(fixture -> byId.put(fixture.match().id(), fixture));
 
@@ -37,7 +103,7 @@ final class FixtureGroups {
         for (var group : saved) {
             var matches = group.matchIds().stream().map(byId::get).map(Fixture::match).sorted(BY_KICKOFF).toList();
             groups.put(group.key(), new Group(group.key(), label(group.key(), group.tournamentRound()),
-                    group.tournamentRound(), matches, group.roundId()));
+                    group.tournamentRound(), matches, group.roundId(), null));
         }
 
         var assigned = assignments(saved);
@@ -51,7 +117,10 @@ final class FixtureGroups {
         } else if (championsLeague && hasSemifinals) {
             offer(groups, assigned, group(FINAL_KEY, FINAL_ROUND, List.of()));
         }
-        return groups.values().stream().sorted(BY_FIRST_MATCH).toList();
+        var published = saved.stream().filter(SavedGroup::published).map(SavedGroup::key).collect(Collectors.toSet());
+        return groups.values().stream().map(group -> published.contains(group.key()) ? group
+                : new Group(group.key(), group.label(), group.tournamentRound(), group.matches(), group.assignedRoundId(),
+                        warning(schedule, fixtures, group, championsLeague))).sorted(BY_FIRST_MATCH).toList();
     }
 
     static boolean matchesCatalog(List<Fixture> fixtures, List<SavedGroup> saved, List<SavedGroup> selected,
@@ -91,13 +160,15 @@ final class FixtureGroups {
         byRound.forEach((round, matches) -> {
             var stage = KnockoutStage.fromRound(round);
             if (championsLeague && stage != null) {
-                groups.addAll(split(stage, matches, assigned));
-            } else if (!championsLeague || LEAGUE_ROUND.matcher(round).matches()) {
+                groups.addAll(split(stage, matches, assigned).blocks());
+            } else if (!championsLeague || isLeagueRound(round)) {
                 var key = "round:" + round;
                 // Keep published assignments stable when the provider relabels a single fixture.
                 var eligible = matches.stream()
                         .filter(fixture -> key.equals(assigned.getOrDefault(fixture.match().id(), key))).toList();
-                if (!eligible.isEmpty()) groups.add(group(key, round, eligible));
+                if (!eligible.isEmpty()) {
+                    groups.add(group(key, round, eligible));
+                }
             }
         });
         return groups;
@@ -120,9 +191,19 @@ final class FixtureGroups {
         return finals.size() == 1 && finals.getFirst().confirmed() ? finals.getFirst().match() : null;
     }
 
+    /** The deadline for publishing these matches. Null when none of them has a date. */
+    static Instant firstKickoff(List<Fixture> matches) {
+        return matches.stream().filter(fixture -> !fixture.calledOff()).map(fixture -> fixture.match().kickoffAt())
+                .filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
+    }
+
     static boolean includesCalendarRound(String round, boolean championsLeague) {
-        return !championsLeague || LEAGUE_ROUND.matcher(round).matches()
+        return !championsLeague || isLeagueRound(round)
                 || KnockoutStage.fromRound(round) != null || FINAL_ROUND.equals(round);
+    }
+
+    static boolean isLeagueRound(String round) {
+        return round != null && LEAGUE_ROUND.matcher(round).matches();
     }
 
     static String phaseLabel(String round) {
@@ -135,59 +216,119 @@ final class FixtureGroups {
         }
     }
 
-    private static List<Group> split(KnockoutStage stage, List<Fixture> fixtures, Map<UUID, String> assigned) {
+    /** What the organiser should know before approving the block. It never stops them. */
+    private static String warning(List<Fixture> schedule, List<Fixture> fixtures, Group group, boolean championsLeague) {
+        var ids = matchIds(group);
+        var matches = fixtures.stream().filter(fixture -> ids.contains(fixture.match().id())).toList();
+        var unlisted = matches.stream().filter(fixture -> !fixture.listed()).map(Fixture::teams).toList();
+        var calledOff = matches.stream().filter(Fixture::calledOff).toList();
+        var warnings = new ArrayList<String>();
+        if (championsLeague && isLeagueRound(group.tournamentRound())) warnings.addAll(leagueWarnings(fixtures, ids));
+        warnings.addAll(named("Ostatni terminarz nie zawiera", unlisted));
+        warnings.addAll(named("Odwołane lub przełożone", calledOff.stream().map(Fixture::teams).toList()));
+        warnings.addAll(skippedNames(skippedFor(calledOff, schedule, fixtures)));
+        return warnings.isEmpty() ? null : String.join(" ", warnings) + " " + BEFORE_APPROVAL;
+    }
+
+    /**
+     * Entries left out because the last schedule has the same match only as called off. One of them may be its real new
+     * date that the import skipped, and approving the block would then take the match away from the players.
+     */
+    static List<Fixture> skippedFor(List<Fixture> calledOff, List<Fixture> schedule, List<Fixture> fixtures) {
+        return schedule.stream().filter(fixture -> fixture.playable() && !fixtures.contains(fixture)
+                && calledOff.stream().anyMatch(other -> sameTie(fixture, other))).toList();
+    }
+
+    static List<String> skippedNames(List<Fixture> skipped) {
+        return named("Pominięte terminy, których nie ma w ostatnim terminarzu",
+                skipped.stream().map(Fixture::teamsAndDate).toList());
+    }
+
+    /** Every team of the league phase plays exactly once in each of its rounds. */
+    private static List<String> leagueWarnings(List<Fixture> fixtures, Set<UUID> ids) {
+        var appearances = new TreeMap<String, Integer>(Collator.getInstance(Locale.forLanguageTag("pl")));
+        for (var fixture : fixtures) {
+            if (!isLeagueRound(fixture.tournamentRound())) continue;
+            int count = ids.contains(fixture.match().id()) ? 1 : 0;
+            appearances.merge(fixture.match().homeTeam(), count, Integer::sum);
+            appearances.merge(fixture.match().awayTeam(), count, Integer::sum);
+        }
+        var missing = appearances.entrySet().stream().filter(team -> team.getValue() == 0).map(Map.Entry::getKey).toList();
+        var repeated = appearances.entrySet().stream().filter(team -> team.getValue() > 1).map(Map.Entry::getKey).toList();
+        return Stream.of(named("Bez meczu w tej kolejce", missing), named("Więcej niż jeden mecz", repeated))
+                .flatMap(List::stream).toList();
+    }
+
+    private static List<String> named(String label, List<String> names) {
+        if (names.isEmpty()) return List.of();
+        int rest = names.size() - MAX_NAMED;
+        return List.of(label + ": " + names.stream().limit(MAX_NAMED).collect(Collectors.joining(", "))
+                + (rest > 0 ? " i jeszcze " + rest : "") + ".");
+    }
+
+    /** Why the stage has no blocks yet. Empty when it has them. */
+    static List<String> gaps(KnockoutStage stage, List<Fixture> fixtures, List<SavedGroup> saved) {
+        return split(stage, fixtures.stream().filter(fixture -> stage.round.equals(fixture.tournamentRound())).toList(),
+                assignments(saved)).gaps();
+    }
+
+    private static Split split(KnockoutStage stage, List<Fixture> fixtures, Map<UUID, String> assigned) {
         var pairs = new LinkedHashMap<Pair, List<Fixture>>();
         for (var fixture : fixtures) {
-            var pair = Pair.of(fixture.homeTeamId(), fixture.awayTeamId());
-            pairs.computeIfAbsent(pair, ignored -> new ArrayList<>()).add(fixture);
-        }
-        if (pairs.size() != stage.pairs) {
-            return List.of();
+            // A published block may still have a match from before the provider corrected the draw.
+            if (!displaced(fixture, fixtures)) pairs.computeIfAbsent(fixture.pair(), ignored -> new ArrayList<>()).add(fixture);
         }
 
-        String firstKey = stage.key + ":first-leg";
-        String secondKey = stage.key + ":second-leg";
+        String firstKey = stage.keys().getFirst();
+        String secondKey = stage.keys().getLast();
         var firstLegs = new ArrayList<Fixture>();
         var secondLegs = new ArrayList<Fixture>();
+        var gaps = new ArrayList<String>();
+        if (pairs.size() != stage.pairs) {
+            gaps.add("Par w terminarzu: " + pairs.size() + " zamiast " + stage.pairs + ".");
+        }
         for (var pair : pairs.values()) {
-            if (pair.size() != 2) {
-                return List.of();
-            }
             var first = pair.getFirst();
             var second = pair.getLast();
-            if (!first.homeTeamId().equals(second.awayTeamId())) {
-                return List.of();
-            }
             String firstAssignment = assigned.get(first.match().id());
             String secondAssignment = assigned.get(second.match().id());
-            if (firstAssignment != null && !firstAssignment.equals(firstKey) && !firstAssignment.equals(secondKey)
+            boolean bothFree = firstAssignment == null && secondAssignment == null;
+            Instant firstKickoff = first.match().kickoffAt();
+            Instant secondKickoff = second.match().kickoffAt();
+            String gap = null;
+            if (pair.size() == 1) {
+                gap = "brakuje drugiego meczu";
+            } else if (pair.size() > 2) {
+                gap = "meczów w terminarzu jest " + pair.size() + " zamiast 2";
+            } else if (!first.homeTeamId().equals(second.awayTeamId())) {
+                gap = "w obu meczach gospodarzem jest " + first.match().homeTeam();
+            } else if (firstAssignment != null && !firstAssignment.equals(firstKey) && !firstAssignment.equals(secondKey)
                     || secondAssignment != null && !secondAssignment.equals(firstKey) && !secondAssignment.equals(secondKey)
                     || firstAssignment != null && firstAssignment.equals(secondAssignment)) {
-                return List.of();
+                gap = "mecz jest już w innym bloku";
+            } else if (bothFree && (firstKickoff == null || secondKickoff == null)) {
+                gap = "brakuje terminu meczu";
+            } else if (bothFree && firstKickoff.equals(secondKickoff)) {
+                gap = "oba mecze mają ten sam termin";
             }
-            if (firstAssignment == null && secondAssignment == null) {
-                Instant firstKickoff = first.match().kickoffAt();
-                Instant secondKickoff = second.match().kickoffAt();
-                if (firstKickoff == null || secondKickoff == null || firstKickoff.equals(secondKickoff)) {
-                    return List.of();
-                }
-                if (firstKickoff.isAfter(secondKickoff)) {
-                    first = pair.getLast();
-                    second = pair.getFirst();
-                }
-            } else if (secondKey.equals(firstAssignment) || firstKey.equals(secondAssignment)) {
-                first = pair.getLast();
-                second = pair.getFirst();
+            if (gap != null) {
+                gaps.add(first.teams() + ": " + gap + ".");
+                continue;
             }
-            firstLegs.add(first);
-            secondLegs.add(second);
+            boolean reversed = bothFree ? firstKickoff.isAfter(secondKickoff)
+                    : secondKey.equals(firstAssignment) || firstKey.equals(secondAssignment);
+            firstLegs.add(reversed ? second : first);
+            secondLegs.add(reversed ? first : second);
         }
-        return List.of(group(firstKey, stage.round, firstLegs), group(secondKey, stage.round, secondLegs));
+        return gaps.isEmpty()
+                ? new Split(List.of(group(firstKey, stage.round, firstLegs),
+                        group(secondKey, stage.round, secondLegs)), gaps)
+                : new Split(List.of(), gaps);
     }
 
     private static Group group(String key, String round, List<Fixture> fixtures) {
         return new Group(key, label(key, round), round,
-                fixtures.stream().map(Fixture::match).sorted(BY_KICKOFF).toList(), null);
+                fixtures.stream().map(Fixture::match).sorted(BY_KICKOFF).toList(), null, null);
     }
 
     private static String label(String key, String round) {
@@ -211,32 +352,76 @@ final class FixtureGroups {
         return stage.label;
     }
 
-    record Fixture(Match match, UUID homeTeamId, UUID awayTeamId, String tournamentRound, String providerStatus) {
+    /** Listed means that the last full schedule contained the match or that this is not known. */
+    record Fixture(Match match, UUID homeTeamId, UUID awayTeamId, String tournamentRound, String providerStatus,
+                   boolean listed) {
         private static final Set<String> CONFIRMED = Set.of("NS", "1H", "2H", "ET", "P", "LIVE",
                 "HT", "BT", "FT", "AET", "PEN");
+        private static final Set<String> CALLED_OFF = Set.of("CANC", "PST");
+
+        String teams() {
+            return match.homeTeam() + " – " + match.awayTeam();
+        }
+
+        String teamsAndDate() {
+            return teams() + " (" + (match.kickoffAt() == null ? "bez terminu" : RoundOutlook.format(match.kickoffAt())) + ")";
+        }
+
+        Pair pair() {
+            return Pair.of(homeTeamId, awayTeamId);
+        }
+
+        /** The provider still lists the match and nobody has called it off. */
+        boolean expected() {
+            return standing() == 3;
+        }
+
+        /** Which of two entries of one match counts: a listed one before any other, then one that was not called off. */
+        int standing() {
+            return (listed ? 2 : 0) + (playable() ? 1 : 0);
+        }
+
+        private boolean playable() {
+            return !calledOff() && !"ABD".equals(providerStatus);
+        }
 
         boolean confirmed() {
             return match.kickoffAt() != null && CONFIRMED.contains(providerStatus);
         }
 
+        boolean calledOff() {
+            return CALLED_OFF.contains(providerStatus);
+        }
+
+        /** A match that was called off has not begun, even when its old date is over. */
         boolean startedBy(Instant now) {
-            return (match.kickoffAt() != null && !match.kickoffAt().isAfter(now))
-                    || switch (providerStatus) {
-                        case "1H", "2H", "ET", "P", "LIVE", "HT", "BT", "SUSP", "INT", "FT", "AET", "PEN", "ABD" -> true;
-                        default -> false;
-                    };
+            return switch (providerStatus) {
+                case "1H", "2H", "ET", "P", "LIVE", "HT", "BT", "SUSP", "INT", "FT", "AET", "PEN", "ABD" -> true;
+                default -> !calledOff() && !startsAfter(now);
+            };
+        }
+
+        /** Also true without a date. */
+        boolean startsAfter(Instant now) {
+            return match.kickoffAt() == null || match.kickoffAt().isAfter(now);
         }
     }
 
-    record SavedGroup(String key, String tournamentRound, UUID roundId, List<UUID> matchIds) {}
+    record SavedGroup(String key, String tournamentRound, UUID roundId, boolean published, List<UUID> matchIds) {}
 
-    private record Pair(UUID a, UUID b) {
+    private record Split(List<Group> blocks, List<String> gaps) {}
+
+    record Pair(UUID a, UUID b) {
         static Pair of(UUID a, UUID b) {
             return a.compareTo(b) < 0 ? new Pair(a, b) : new Pair(b, a);
         }
+
+        boolean sharesTeam(Pair other) {
+            return a.equals(other.a) || a.equals(other.b) || b.equals(other.a) || b.equals(other.b);
+        }
     }
 
-    private enum KnockoutStage {
+    enum KnockoutStage {
         PLAY_OFF("knockout-play-off", "Knockout Round Play-offs", "Baraże", 8),
         ROUND_OF_16("round-of-16", "Round of 16", "1/8 finału", 8),
         QUARTER_FINAL("quarter-final", "Quarter-finals", "Ćwierćfinały", 4),
@@ -252,6 +437,10 @@ final class FixtureGroups {
             this.round = round;
             this.label = label;
             this.pairs = pairs;
+        }
+
+        List<String> keys() {
+            return List.of(key + ":first-leg", key + ":second-leg");
         }
 
         static KnockoutStage fromRound(String round) {

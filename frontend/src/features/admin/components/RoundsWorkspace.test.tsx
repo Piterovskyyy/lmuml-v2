@@ -1,6 +1,7 @@
 import { chooseOption } from "@/test/choose-option";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { TestRoundsWorkspace } from "@/test/TestRoundsWorkspace";
 import {
   ManualSyncKind,
   ManualSyncState,
@@ -9,11 +10,13 @@ import {
   type RoundWorkspace,
 } from "../api/admin-rounds";
 import { AdminRankingShare } from "./AdminRankingShare";
-import { RoundsWorkspace } from "./RoundsWorkspace";
 import { SavedRounds } from "./SavedRounds";
 import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it("queues an admin sync with CSRF and disables duplicate submissions", async () => {
   const path = "/api/admin/seasons/api-football-2-2026/sync-status";
@@ -65,6 +68,7 @@ it("copies the selected cumulative ranking and offers manual copying if needed",
     season,
     nextNumber: 2,
     groups: [],
+    problems: [],
     calendar: [],
     rounds: [
       {
@@ -102,7 +106,8 @@ it("copies the selected cumulative ranking and offers manual copying if needed",
   const writeText = vi.fn().mockRejectedValueOnce(new Error("Clipboard unavailable"));
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  render(<AdminRankingShare workspace={workspace} onSessionExpired={vi.fn()} />);
+  vi.useFakeTimers({ now: new Date("2024-09-19T20:45:00Z"), toFake: ["Date"] });
+  render(<AdminRankingShare workspace={workspace} refreshCount={0} onSessionExpired={vi.fn()} />);
   const panel = within(screen.getByRole("region", { name: "Ranking do udostępnienia" }));
   expect(fetchMock).not.toHaveBeenCalled();
   fireEvent.click(panel.getByRole("button", { name: "Pokaż podgląd" }));
@@ -119,11 +124,61 @@ it("copies the selected cumulative ranking and offers manual copying if needed",
   fireEvent.click(copy);
   const manual = await panel.findByRole("textbox", { name: "Skopiuj tekst ręcznie" });
   const expected =
-    "Ranking LMuML · Sezon testowy\nDo rundy 1\n\n1. Ada — 10 pkt | Dokładne: 1 | 1/X/2: 1";
+    "Ranking LMuML · Sezon testowy\nDo rundy 1, stan z 19.09.2024, 22:45\n\n1. Ada — 10 pkt | Dokładne: 1 | 1/X/2: 1";
   expect(manual).toHaveValue(expected);
   fireEvent.click(copy);
   expect(await panel.findByText("Ranking skopiowany do schowka.")).toBeInTheDocument();
   expect(writeText).toHaveBeenLastCalledWith(expected);
+});
+
+it("refreshes an open ranking preview together with the panel", async () => {
+  const season = { code: "sample-2024", name: "Sezon testowy" };
+  let points = 10;
+  let answerRanking = () => {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url === "/api/admin/rounds/seasons") return Response.json([season]);
+      if (url === "/api/v1/seasons/active") return Response.json({ seasonCode: season.code });
+      if (url.endsWith("/sync-status")) {
+        return Response.json({ lastSuccessfulAt: null, lastAttempt: null });
+      }
+      if (url.endsWith("/ranking")) {
+        if (points > 10) await new Promise<void>((resolve) => (answerRanking = resolve));
+        return Response.json({
+          seasonName: season.name,
+          rounds: [],
+          roundId: null,
+          throughRoundId: null,
+          entries: [
+            {
+              position: 1,
+              displayName: "Ada",
+              points,
+              exactScores: 1,
+              correctOutcomes: 1,
+              settledPredictions: 1,
+              isCurrentPlayer: false,
+            },
+          ],
+        });
+      }
+      return Response.json({ season, nextNumber: 1, groups: [], rounds: [] });
+    }),
+  );
+  render(<TestRoundsWorkspace onSessionExpired={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Pokaż podgląd" }));
+  expect(await screen.findByText("10 pkt")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Kopiuj ranking" })).toBeEnabled();
+
+  points = 14;
+  fireEvent.click(screen.getByRole("button", { name: "Odśwież dane" }));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Kopiuj ranking" })).toBeDisabled(),
+  );
+  answerRanking();
+  expect(await screen.findByText("14 pkt")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Kopiuj ranking" })).toBeEnabled();
 });
 
 it("saves full blocks selected across phase filters and publishes only after confirmation", async () => {
@@ -180,6 +235,7 @@ it("saves full blocks selected across phase filters and publishes only after con
       },
     ],
     rounds: [],
+    problems: [],
     calendar: [
       { tournamentRound: "Round of 16", label: "1/8 finału", dates: ["2025-03-04", "2025-03-11"] },
       { tournamentRound: "Quarter-finals", label: "Ćwierćfinały", dates: ["2025-04-08"] },
@@ -208,18 +264,19 @@ it("saves full blocks selected across phase filters and publishes only after con
         publishedAt: null,
         awaitingFinal: false,
         pendingFinalMatch: null,
+        firstKickoffAt: workspace.groups[0].matches[0].kickoffAt,
       });
       return new Response(null, { status: 201 });
     }
     if (url === `/api/admin/rounds/${roundId}/publish` && init?.method === "POST") {
       workspace.rounds[0].status = RoundStatus.Published;
-      return new Response(null, { status: 204 });
+      return Response.json(workspace.rounds[0]);
     }
     return new Response(null, { status: 404 });
   });
   vi.stubGlobal("fetch", fetchMock);
 
-  render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={vi.fn()} />);
+  render(<TestRoundsWorkspace onSessionExpired={vi.fn()} />);
   await screen.findByRole("checkbox", { name: /pierwsze mecze/ });
   const phase = screen.getByRole("combobox", { name: "Etap rozgrywek" });
   expect(phase).toHaveValue("");
@@ -268,9 +325,14 @@ it("saves full blocks selected across phase filters and publishes only after con
   expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/publish"))).toBe(false);
   fireEvent.click(within(dialog).getByRole("button", { name: "Opublikuj rundę" }));
   await waitFor(() => expect(screen.getByText("Opublikowana")).toBeInTheDocument());
+  expect(screen.getByText(`${workspace.rounds[0].name} została opublikowana.`)).toBeInTheDocument();
 });
 
-function savedRoundWorkspace(status: RoundStatus, kickoffs: (string | null)[]): RoundWorkspace {
+function savedRoundWorkspace(
+  status: RoundStatus,
+  kickoffs: (string | null)[],
+  firstKickoffAt: string | null,
+): RoundWorkspace {
   const roundId = "40000000-0000-0000-0000-000000000001";
   const match = (kickoffAt: string | null, index: number) => ({
     id: `30000000-0000-0000-0000-00000000000${index}`,
@@ -288,6 +350,7 @@ function savedRoundWorkspace(status: RoundStatus, kickoffs: (string | null)[]): 
   return {
     season: { code: "sample-2026", name: "Sezon testowy" },
     nextNumber: 2,
+    problems: [],
     calendar: [],
     groups: [
       group("other", null, ["2026-09-15T19:00:00Z"]),
@@ -305,17 +368,19 @@ function savedRoundWorkspace(status: RoundStatus, kickoffs: (string | null)[]): 
         publishedAt: null,
         awaitingFinal: true,
         pendingFinalMatch: null,
+        firstKickoffAt,
       },
     ],
   };
 }
 
-it("shows the first kickoff on the draft and in the publication dialog", () => {
-  const workspace = savedRoundWorkspace(RoundStatus.Draft, [
-    null,
-    "2026-12-30T20:00:00Z",
+it("shows the deadline of the server, which skips a called off match with an old date", () => {
+  vi.useFakeTimers({ now: new Date("2026-12-27T12:00:00Z"), toFake: ["Date"] });
+  const workspace = savedRoundWorkspace(
+    RoundStatus.Draft,
+    [null, "2026-12-30T20:00:00Z", "2026-12-29T17:45:00Z", "2026-12-12T20:00:00Z"],
     "2026-12-29T17:45:00Z",
-  ]);
+  );
   render(<SavedRounds workspace={workspace} busy={false} onAction={vi.fn()} />);
 
   const deadline =
@@ -323,13 +388,14 @@ it("shows the first kickoff on the draft and in the publication dialog", () => {
   expect(screen.getByRole("listitem")).toHaveTextContent(deadline);
   fireEvent.click(screen.getByRole("button", { name: "Opublikuj rundę" }));
   expect(screen.getByRole("dialog")).toHaveTextContent(deadline);
+  expect(screen.getByRole("dialog")).not.toHaveTextContent("minął termin");
 });
 
 it.each([
   ["a draft without known kickoffs", RoundStatus.Draft, null],
   ["a published round", RoundStatus.Published, "2026-12-29T17:45:00Z"],
 ])("omits the publication deadline for %s", (_, status, kickoffAt) => {
-  const workspace = savedRoundWorkspace(status, [kickoffAt]);
+  const workspace = savedRoundWorkspace(status, [kickoffAt], kickoffAt);
   render(<SavedRounds workspace={workspace} busy={false} onAction={vi.fn()} />);
   expect(screen.getByRole("listitem")).not.toHaveTextContent(/Pierwszy mecz|Invalid Date/);
 });
@@ -374,6 +440,7 @@ it.each([
         season,
         nextNumber: discarded ? 1 : 2,
         rounds: discarded ? [] : [draft],
+        problems: [],
         calendar: [],
         groups: [
           {
@@ -400,7 +467,7 @@ it.each([
     throw new Error(`Unexpected request ${url}`);
   });
   vi.stubGlobal("fetch", fetchMock);
-  render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={vi.fn()} />);
+  render(<TestRoundsWorkspace onSessionExpired={vi.fn()} />);
 
   async function confirmAction(label: string) {
     fireEvent.click(await screen.findByRole("button", { name: label }));
@@ -451,7 +518,7 @@ it("changes the active season with confirmation and preserves the last verified 
   });
   vi.stubGlobal("fetch", fetchMock);
 
-  render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={vi.fn()} />);
+  render(<TestRoundsWorkspace onSessionExpired={vi.fn()} />);
   const setting = await screen.findByRole("region", { name: "Aktywny sezon dla graczy" });
   const trigger = within(setting).getByRole("button", { name: "Ustaw jako aktywny" });
   const activeLabel = within(setting).getByRole("status");
@@ -522,7 +589,7 @@ it("loads synchronization for the selected season and refreshes it independently
   });
   vi.stubGlobal("fetch", fetchMock);
   const onSessionExpired = vi.fn();
-  render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={onSessionExpired} />);
+  render(<TestRoundsWorkspace onSessionExpired={onSessionExpired} />);
 
   const panel = () => within(screen.getByRole("region", { name: "Synchronizacja wyników" }));
   await screen.findByRole("region", { name: "Synchronizacja wyników" });
@@ -563,7 +630,7 @@ it("rejects round workspace data returned for a different season", async () => {
       throw new Error("Unexpected request " + url);
     }),
   );
-  render(<RoundsWorkspace csrfToken="test-csrf" onSessionExpired={vi.fn()} />);
+  render(<TestRoundsWorkspace onSessionExpired={vi.fn()} />);
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Nie udało się wczytać bloków i kolejek.",

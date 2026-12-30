@@ -44,6 +44,7 @@ lmuml:
     enabled: ${LMUML_CATALOG_CACHE_ENABLED:false}
   admin:
     password-hash: ${LMUML_ADMIN_PASSWORD_HASH:}
+    reminder-email: ${LMUML_ADMIN_REMINDER_EMAIL:}
   player:
     enabled: ${LMUML_PLAYER_AUTH_ENABLED:false}
     password-reset:

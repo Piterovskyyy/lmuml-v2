@@ -107,7 +107,7 @@ export function SeasonSyncStatusPanel({
 }: {
   seasonCode: string;
   csrfToken: string;
-  onSessionExpired: () => void;
+  onSessionExpired: (lostOperation?: string) => void;
 }) {
   const headingId = useId();
   const [state, setState] = useState<LoadState>({ status: LoadStatus.Loading });
@@ -172,7 +172,7 @@ export function SeasonSyncStatusPanel({
       refresh();
     } catch (error) {
       if (isAdminSessionError(error)) {
-        onSessionExpired();
+        onSessionExpired("Pobranie nie zostało zlecone.");
         return;
       }
       setMessage(
