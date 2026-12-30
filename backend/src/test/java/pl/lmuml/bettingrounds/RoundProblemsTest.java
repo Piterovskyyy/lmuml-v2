@@ -210,6 +210,10 @@ class RoundProblemsTest {
                 new Problem("Nieznana nazwa etapu „Finals”, liczba meczów: 1. " + UNKNOWN_STAGE, false),
                 new Problem("Nieznana nazwa etapu „Play-offs”, liczba meczów: 1. " + UNKNOWN_STAGE, true),
                 new Problem("Nieznana nazwa etapu „Semi-Finals”, liczba meczów: 2. " + UNKNOWN_STAGE, true));
+        for (var fixture : List.copyOf(season.fixtures)) {
+            season.dropFromSchedule(fixture);
+        }
+        assertThat(season.problems()).as("the provider has listed them again under the right name").isEmpty();
     }
 
     @Test

@@ -199,7 +199,8 @@ final class RoundOutlook {
         var unknown = new TreeMap<String, List<Fixture>>();
         for (var fixture : fixtures) {
             var round = Objects.requireNonNullElse(fixture.tournamentRound(), "");
-            if (upcoming(fixture) && !includesCalendarRound(round, true) && !qualifier(fixture, round, firstLeagueKickoff)) {
+            if (fixture.listed() && upcoming(fixture) && !includesCalendarRound(round, true)
+                    && !qualifier(fixture, round, firstLeagueKickoff)) {
                 unknown.computeIfAbsent(round, ignored -> new ArrayList<>()).add(fixture);
             }
         }
