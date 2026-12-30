@@ -234,11 +234,13 @@ final class RoundBuilder {
         boolean awaitingFinal = groups.stream()
                 .anyMatch(group -> FINAL_KEY.equals(group.key()) && group.matchIds().isEmpty())
                 && !FixtureGroups.finalOmitted(fixtures, store.publicationTime().toInstant());
+        var matchIds = groups.stream().flatMap(group -> group.matchIds().stream()).collect(Collectors.toSet());
+        var matches = fixtures.stream().filter(fixture -> matchIds.contains(fixture.match().id())).toList();
         return new Round(round.id(), round.number(), round.name(),
                 round.publishedAt() == null ? Status.DRAFT : Status.PUBLISHED,
                 groups.stream().map(SavedGroup::key).toList(),
-                groups.stream().mapToInt(group -> group.matchIds().size()).sum(),
-                round.publishedAt(), awaitingFinal, awaitingFinal ? confirmedFinal(fixtures) : null);
+                matchIds.size(), round.publishedAt(), awaitingFinal, awaitingFinal ? confirmedFinal(fixtures) : null,
+                firstKickoff(matches));
     }
 
     private static void validateDraft(DraftRequest request) {

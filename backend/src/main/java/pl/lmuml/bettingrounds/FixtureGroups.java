@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -184,6 +185,12 @@ final class FixtureGroups {
     static Match confirmedFinal(List<Fixture> fixtures) {
         var finals = finalFixtures(fixtures);
         return finals.size() == 1 && finals.getFirst().confirmed() ? finals.getFirst().match() : null;
+    }
+
+    /** The deadline for publishing these matches. Null when none of them has a date. */
+    static Instant firstKickoff(List<Fixture> matches) {
+        return matches.stream().filter(fixture -> !fixture.calledOff()).map(fixture -> fixture.match().kickoffAt())
+                .filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
     }
 
     static boolean includesCalendarRound(String round, boolean championsLeague) {

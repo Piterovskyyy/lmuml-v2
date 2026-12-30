@@ -264,6 +264,7 @@ it("saves full blocks selected across phase filters and publishes only after con
         publishedAt: null,
         awaitingFinal: false,
         pendingFinalMatch: null,
+        firstKickoffAt: workspace.groups[0].matches[0].kickoffAt,
       });
       return new Response(null, { status: 201 });
     }
@@ -327,7 +328,11 @@ it("saves full blocks selected across phase filters and publishes only after con
   expect(screen.getByText(`${workspace.rounds[0].name} została opublikowana.`)).toBeInTheDocument();
 });
 
-function savedRoundWorkspace(status: RoundStatus, kickoffs: (string | null)[]): RoundWorkspace {
+function savedRoundWorkspace(
+  status: RoundStatus,
+  kickoffs: (string | null)[],
+  firstKickoffAt: string | null,
+): RoundWorkspace {
   const roundId = "40000000-0000-0000-0000-000000000001";
   const match = (kickoffAt: string | null, index: number) => ({
     id: `30000000-0000-0000-0000-00000000000${index}`,
@@ -363,17 +368,19 @@ function savedRoundWorkspace(status: RoundStatus, kickoffs: (string | null)[]): 
         publishedAt: null,
         awaitingFinal: true,
         pendingFinalMatch: null,
+        firstKickoffAt,
       },
     ],
   };
 }
 
-it("shows the first kickoff on the draft and in the publication dialog", () => {
-  const workspace = savedRoundWorkspace(RoundStatus.Draft, [
-    null,
-    "2026-12-30T20:00:00Z",
+it("shows the deadline of the server, which skips a called off match with an old date", () => {
+  vi.useFakeTimers({ now: new Date("2026-12-27T12:00:00Z"), toFake: ["Date"] });
+  const workspace = savedRoundWorkspace(
+    RoundStatus.Draft,
+    [null, "2026-12-30T20:00:00Z", "2026-12-29T17:45:00Z", "2026-12-12T20:00:00Z"],
     "2026-12-29T17:45:00Z",
-  ]);
+  );
   render(<SavedRounds workspace={workspace} busy={false} onAction={vi.fn()} />);
 
   const deadline =
@@ -381,13 +388,14 @@ it("shows the first kickoff on the draft and in the publication dialog", () => {
   expect(screen.getByRole("listitem")).toHaveTextContent(deadline);
   fireEvent.click(screen.getByRole("button", { name: "Opublikuj rundę" }));
   expect(screen.getByRole("dialog")).toHaveTextContent(deadline);
+  expect(screen.getByRole("dialog")).not.toHaveTextContent("minął termin");
 });
 
 it.each([
   ["a draft without known kickoffs", RoundStatus.Draft, null],
   ["a published round", RoundStatus.Published, "2026-12-29T17:45:00Z"],
 ])("omits the publication deadline for %s", (_, status, kickoffAt) => {
-  const workspace = savedRoundWorkspace(status, [kickoffAt]);
+  const workspace = savedRoundWorkspace(status, [kickoffAt], kickoffAt);
   render(<SavedRounds workspace={workspace} busy={false} onAction={vi.fn()} />);
   expect(screen.getByRole("listitem")).not.toHaveTextContent(/Pierwszy mecz|Invalid Date/);
 });

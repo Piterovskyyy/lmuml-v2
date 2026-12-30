@@ -27,7 +27,7 @@ final class AdminRoundModels {
     enum Status { DRAFT, PUBLISHED }
 
     record Round(UUID id, int number, String name, Status status, List<String> groupKeys, int matchCount,
-                 Instant publishedAt, boolean awaitingFinal, Match pendingFinalMatch) {}
+                 Instant publishedAt, boolean awaitingFinal, Match pendingFinalMatch, Instant firstKickoffAt) {}
 
     record CalendarEntry(String tournamentRound, String label, List<LocalDate> dates) {
         CalendarEntry {

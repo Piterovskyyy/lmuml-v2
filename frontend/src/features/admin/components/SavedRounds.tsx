@@ -32,10 +32,15 @@ export function SavedRounds({
           const kickoffs = groups
             .flatMap((group) => group.matches)
             .flatMap(({ kickoffAt }) => (kickoffAt ? [Date.parse(kickoffAt)] : []));
-          const startedCount = kickoffs.filter((kickoff) => kickoff <= Date.now()).length;
+          // The server leaves out matches that were called off. Their old dates do not matter.
+          const deadline = draft && round.firstKickoffAt ? Date.parse(round.firstKickoffAt) : null;
+          const startedCount =
+            deadline !== null && deadline <= Date.now()
+              ? kickoffs.filter((kickoff) => kickoff <= Date.now()).length
+              : 0;
           const publicationDeadline =
-            draft && kickoffs.length > 0
-              ? `Pierwszy mecz według terminarza: ${formatKickoff(Math.min(...kickoffs))}. Po tym terminie rundy nie da się opublikować.`
+            deadline !== null
+              ? `Pierwszy mecz według terminarza: ${formatKickoff(deadline)}. Po tym terminie rundy nie da się opublikować.`
               : "";
           return (
             <li key={round.id} className="admin-saved-round">

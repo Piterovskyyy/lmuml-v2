@@ -1,6 +1,7 @@
 package pl.lmuml.bettingrounds;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -91,6 +92,7 @@ class RoundBuilderIT {
         var cancelled = addLeagueMatch();
         catalog.update("UPDATE lmuml.matches SET kickoff_at = now() - interval '9 days', provider_status = 'CANC' WHERE id = ?", cancelled);
         var draft = create(builder, 1, group(builder, "round:League Stage - 1"));
+        assertThat(draft.firstKickoffAt()).as("the deadline").isAfter(Instant.now());
         assertThat(builder.publish(draft.id(), null).matchCount()).isEqualTo(2);
     }
 

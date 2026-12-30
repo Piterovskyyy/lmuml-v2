@@ -303,9 +303,4 @@ final class RoundOutlook {
         Set<UUID> ids = blocks.stream().flatMap(group -> group.matches().stream()).map(Match::id).collect(Collectors.toSet());
         return fixtures.stream().filter(fixture -> ids.contains(fixture.match().id())).toList();
     }
-
-    private static Instant firstKickoff(List<Fixture> matches) {
-        return matches.stream().filter(fixture -> !fixture.calledOff()).map(fixture -> fixture.match().kickoffAt())
-                .filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
-    }
 }

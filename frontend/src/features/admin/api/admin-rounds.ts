@@ -96,6 +96,7 @@ const roundSchema = z.object({
   publishedAt: instant.nullable(),
   awaitingFinal: z.boolean(),
   pendingFinalMatch: fixtureSchema.nullable(),
+  firstKickoffAt: instant.nullish(),
 });
 const proposalSchema = z.object({
   draftId: z.guid().nullable(),
