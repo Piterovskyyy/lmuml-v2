@@ -155,7 +155,8 @@ final class RoundOutlook {
         for (var group : freeBlocks()) {
             var matches = fixturesOf(List.of(group));
             if (matches.stream().anyMatch(this::started)
-                    && matches.stream().anyMatch(fixture -> fixture.startsAfter(now.minus(LOST_BLOCK_VISIBLE)))) {
+                    && matches.stream().anyMatch(fixture -> !fixture.calledOff()
+                            && fixture.startsAfter(now.minus(LOST_BLOCK_VISIBLE)))) {
                 problems.add(new Problem(group.label() + ": co najmniej jeden mecz już się rozpoczął, a blok nie jest w żadnej "
                         + "opublikowanej rundzie. Nie da się go już dodać do typowania.", false));
             }
@@ -304,7 +305,7 @@ final class RoundOutlook {
     }
 
     private static Instant firstKickoff(List<Fixture> matches) {
-        return matches.stream().filter(fixture -> !fixture.calledOff()).map(fixture -> fixture.match().kickoffAt()).filter(Objects::nonNull)
-                .min(Comparator.naturalOrder()).orElse(null);
+        return matches.stream().filter(fixture -> !fixture.calledOff()).map(fixture -> fixture.match().kickoffAt())
+                .filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
     }
 }

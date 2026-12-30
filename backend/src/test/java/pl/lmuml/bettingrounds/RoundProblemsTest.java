@@ -208,8 +208,9 @@ class RoundProblemsTest {
                 + "w żadnej opublikowanej rundzie. Nie da się go już dodać do typowania.");
         season.at("2027-01-27T19:00:00Z");
         assertThat(only(season)).startsWith("Faza ligowa · kolejka 8:");
+        season.match("League Stage - 8", 42, 43, null, "PST");
         season.at("2027-01-31T19:00:00Z");
-        assertThat(season.problems()).isEmpty();
+        assertThat(season.problems()).as("a postponed match without a date does not keep the warning forever").isEmpty();
     }
 
     @Test
