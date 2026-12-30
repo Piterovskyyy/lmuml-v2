@@ -5,6 +5,7 @@ import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +24,10 @@ class ApiFootballImportMapperTest {
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             "venue":{"id":5}       | "venue":{"id":0}
             "timestamp":1796760000 | "timestamp":5
+            "timestamp":1796760000 | "timestamp":99999999999999999
+            "league":{"id":2,"season":2026} | "league":null
+            "league":{"id":2,"season":2026} | "league":{"id":null,"season":2026}
+            "league":{"id":2,"season":2026} | "league":{"id":2}
             "date":"2026           | "date":"soon 2026
             "short":"NS"           | "short":null
             "elapsed":null         | "elapsed":-1
@@ -64,6 +69,14 @@ class ApiFootballImportMapperTest {
         assertThatThrownBy(() -> map(VALID, invalid)).hasMessageContaining("Duplicate");
         assertThatThrownBy(() -> map(invalid)).hasMessageContaining("no usable fixtures");
         assertThat(map().matches()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"id\":3,\"season\":2026}", "{\"id\":2,\"season\":2025}", "{\"id\":3}",
+            "{\"id\":\"2\",\"season\":2026}"})
+    void rejectsAResponseWithAFixtureFromAnotherLeagueOrSeason(String league) {
+        assertThatThrownBy(() -> map(VALID.replace("{\"id\":2,\"season\":2026}", league), other(7002)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("does not match its request scope");
     }
 
     private static String other(long id) {

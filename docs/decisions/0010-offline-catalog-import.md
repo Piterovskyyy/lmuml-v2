@@ -38,8 +38,8 @@ Przyjęte przed startem aplikacji. Dotyczy każdego importu pełnego terminarza:
 
 Wcześniej jeden mecz z błędnym polem odrzucał cały terminarz, więc zmiana godziny innego spotkania nie trafiała do aplikacji.
 
-- Mecz z brakującym lub nieprawidłowym polem jest pomijany, a pozostałe się zapisują. Jeśli był już w katalogu, zostaje z ostatnimi dobrymi danymi. Wraca sam przy pierwszym imporcie, w którym dostawca poda go poprawnie.
-- Całą odpowiedź odrzucamy, gdy błędna jest ponad jedna dziesiąta meczów (jeden wolno pominąć zawsze) albo nie ma żadnego poprawnego. Powtórzony numer meczu oraz obca liga lub sezon też odrzucają całość, bo podważają zakres odpowiedzi.
+- Mecz z brakującym lub nieprawidłowym polem jest pomijany, a pozostałe się zapisują. Dotyczy to też meczu bez podanej ligi lub sezonu. Jeśli był już w katalogu, zostaje z ostatnimi dobrymi danymi. Wraca sam przy pierwszym imporcie, w którym dostawca poda go poprawnie.
+- Całą odpowiedź odrzucamy, gdy błędna jest ponad jedna dziesiąta meczów (jeden wolno pominąć zawsze) albo nie ma żadnego poprawnego. Powtórzony numer meczu oraz inna liga lub inny sezon niż w zapytaniu też odrzucają całość, bo podważają zakres odpowiedzi.
 - Gdy odpowiedź podaje dwie nazwy lub dwa herby jednej drużyny, zostaje pierwszy wariant.
 - Numery pominiętych meczów są w dzienniku serwera. W „Centrum API-Football” pojawia się zdarzenie „Pominięte mecze w terminarzu” z dopiskiem „Pozostałe zapisano”.
 

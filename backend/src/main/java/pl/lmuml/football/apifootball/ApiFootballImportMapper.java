@@ -95,8 +95,9 @@ final class ApiFootballImportMapper {
     static Match match(ApiFootballFixture value) {
         require(value != null && value.fixture() != null && value.teams() != null
                 && value.teams().home() != null && value.teams().away() != null
-                && value.fixture().status() != null && value.league() != null,
-                "Fixture identity, participants, league and status are required.");
+                && value.fixture().status() != null && value.league() != null && value.league().id() != null
+                && value.league().season() != null,
+                "Fixture identity, participants, league, season and status are required.");
         var fixture = value.fixture();
         long id = positive(fixture.id());
         long home = positive(value.teams().home().id());
@@ -104,7 +105,7 @@ final class ApiFootballImportMapper {
         require(home != away, "A fixture must have two different teams.");
         Instant kickoff = fixture.date() == null ? null : fixture.date().toInstant();
         require(kickoff == null || fixture.timestamp() == null
-                || kickoff.equals(Instant.ofEpochSecond(fixture.timestamp())), "Fixture date and timestamp disagree.");
+                || kickoff.getEpochSecond() == fixture.timestamp(), "Fixture date and timestamp disagree.");
         var venue = fixture.venue();
         Long venueId = venue == null ? null : venue.id();
         if (venueId != null) positive(venueId);
