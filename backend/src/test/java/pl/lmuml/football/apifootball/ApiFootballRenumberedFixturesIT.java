@@ -257,6 +257,20 @@ class ApiFootballRenumberedFixturesIT {
     }
 
     @Test
+    void aThirdNumberContinuesTheMatchThatIsGoneRatherThanTheCancelledOne() {
+        importSchedule(YESTERDAY, fixture(OLD).withStatus("PST"), OTHER);
+        importSchedule(YESTERDAY.plusSeconds(60), fixture(OLD).withStatus("PST"), fixture(NEW), OTHER);
+        var before = matches();
+        assertThat(before).containsOnlyKeys(OLD, NEW, OTHER.id());
+
+        importSchedule(TODAY, fixture(OLD).withStatus("CANC"), fixture(9101), OTHER);
+
+        assertThat(matches()).containsOnly(Map.entry(OLD, before.get(OLD)), Map.entry(9101L, before.get(NEW)),
+                Map.entry(OTHER.id(), before.get(OTHER.id())));
+        assertThat(statusOf(OLD)).isEqualTo("CANC");
+    }
+
+    @Test
     void aCancelledNumberNeverAddsASecondMatch() {
         var cancelled = fixture(OLD).withStatus("CANC");
         importSchedule(YESTERDAY, cancelled, fixture(NEW), OTHER);

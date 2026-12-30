@@ -53,9 +53,12 @@ final class ApiFootballRenumberedFixtures {
         var replacements = added.stream().filter(match -> !isCancelled(match) || !active.contains(Pairing.of(match)))
                 .collect(Collectors.groupingBy(Pairing::of));
         replacements.forEach((pairing, fixtures) -> {
-            var candidates = stored.getOrDefault(pairing, List.of()).stream()
-                    .filter(match -> !listed.contains(match.providerId())
-                            || active.contains(pairing) && cancelled.contains(match.providerId())).toList();
+            var matches = stored.getOrDefault(pairing, List.of());
+            var candidates = matches.stream().filter(match -> !listed.contains(match.providerId())).toList();
+            // A match whose ID is gone comes before one that the response lists as cancelled.
+            if (candidates.isEmpty() && active.contains(pairing)) {
+                candidates = matches.stream().filter(match -> cancelled.contains(match.providerId())).toList();
+            }
             // Never guess between several matches, and never replace a result that players were scored on.
             if (fixtures.size() != 1 || candidates.size() != 1
                     || FINISHED_STATUSES.contains(candidates.getFirst().status())) return;
