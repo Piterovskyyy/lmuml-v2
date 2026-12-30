@@ -91,7 +91,9 @@ final class FixtureGroups {
                 }).toList();
     }
 
-    static List<Group> plan(List<Fixture> fixtures, List<SavedGroup> saved, boolean championsLeague) {
+    /** Takes the whole schedule, because the warnings also name entries that no block contains. */
+    static List<Group> plan(List<Fixture> schedule, List<SavedGroup> saved, boolean championsLeague) {
+        var fixtures = withoutReplaced(schedule, saved);
         var byId = new HashMap<UUID, Fixture>();
         fixtures.forEach(fixture -> byId.put(fixture.match().id(), fixture));
 
@@ -116,7 +118,7 @@ final class FixtureGroups {
         var published = saved.stream().filter(SavedGroup::published).map(SavedGroup::key).collect(Collectors.toSet());
         return groups.values().stream().map(group -> published.contains(group.key()) ? group
                 : new Group(group.key(), group.label(), group.tournamentRound(), group.matches(), group.assignedRoundId(),
-                        warning(fixtures, group, championsLeague))).sorted(BY_FIRST_MATCH).toList();
+                        warning(schedule, fixtures, group, championsLeague))).sorted(BY_FIRST_MATCH).toList();
     }
 
     static boolean matchesCatalog(List<Fixture> fixtures, List<SavedGroup> saved, List<SavedGroup> selected,
@@ -213,14 +215,31 @@ final class FixtureGroups {
     }
 
     /** What the organiser should know before approving the block. It never stops them. */
-    private static String warning(List<Fixture> fixtures, Group group, boolean championsLeague) {
+    private static String warning(List<Fixture> schedule, List<Fixture> fixtures, Group group, boolean championsLeague) {
         var ids = matchIds(group);
-        var unlisted = fixtures.stream().filter(fixture -> !fixture.listed() && ids.contains(fixture.match().id()))
-                .map(Fixture::teams).toList();
+        var matches = fixtures.stream().filter(fixture -> ids.contains(fixture.match().id())).toList();
+        var unlisted = matches.stream().filter(fixture -> !fixture.listed()).map(Fixture::teams).toList();
+        var calledOff = matches.stream().filter(Fixture::calledOff).toList();
         var warnings = new ArrayList<String>();
         if (championsLeague && isLeagueRound(group.tournamentRound())) warnings.addAll(leagueWarnings(fixtures, ids));
         warnings.addAll(named("Ostatni terminarz nie zawiera", unlisted));
+        warnings.addAll(named("Odwołane lub przełożone", calledOff.stream().map(Fixture::teams).toList()));
+        warnings.addAll(skippedNames(skippedFor(calledOff, schedule, fixtures)));
         return warnings.isEmpty() ? null : String.join(" ", warnings) + " " + BEFORE_APPROVAL;
+    }
+
+    /**
+     * Entries left out because the last schedule has the same match only as called off. One of them may be its real new
+     * date that the import skipped, and approving the block would then take the match away from the players.
+     */
+    static List<Fixture> skippedFor(List<Fixture> calledOff, List<Fixture> schedule, List<Fixture> fixtures) {
+        return schedule.stream().filter(fixture -> fixture.playable() && !fixtures.contains(fixture)
+                && calledOff.stream().anyMatch(other -> sameTie(fixture, other))).toList();
+    }
+
+    static List<String> skippedNames(List<Fixture> skipped) {
+        return named("Pominięte terminy, których nie ma w ostatnim terminarzu",
+                skipped.stream().map(Fixture::teamsAndDate).toList());
     }
 
     /** Every team of the league phase plays exactly once in each of its rounds. */
@@ -342,6 +361,10 @@ final class FixtureGroups {
             return match.homeTeam() + " – " + match.awayTeam();
         }
 
+        String teamsAndDate() {
+            return teams() + " (" + (match.kickoffAt() == null ? "bez terminu" : RoundOutlook.format(match.kickoffAt())) + ")";
+        }
+
         Pair pair() {
             return Pair.of(homeTeamId, awayTeamId);
         }
@@ -353,7 +376,11 @@ final class FixtureGroups {
 
         /** Which of two entries of one match counts: a listed one before any other, then one that was not called off. */
         int standing() {
-            return (listed ? 2 : 0) + (calledOff() || "ABD".equals(providerStatus) ? 0 : 1);
+            return (listed ? 2 : 0) + (playable() ? 1 : 0);
+        }
+
+        private boolean playable() {
+            return !calledOff() && !"ABD".equals(providerStatus);
         }
 
         boolean confirmed() {

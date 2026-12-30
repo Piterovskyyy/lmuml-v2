@@ -102,6 +102,70 @@ class RoundProblemsTest {
     }
 
     @Test
+    void namesACalledOffMatchAndTheEntrySkippedForIt() {
+        for (var status : List.of("CANC", "PST")) {
+            var league = new SeasonSchedule("2027-01-17T07:00:00Z").league(7, "2027-01-19T20:00:00Z");
+            var added = league.reschedule(league.fixtures.getFirst(), "2027-01-20T20:00:00Z");
+            var calledOff = league.change(league.fixtures.getFirst(), status, true);
+            assertThat(league.group(MATCHDAY_7).warning()).as("the new entry is in the block").isNull();
+            league.dropFromSchedule(added);
+            var skipped = "Odwołane lub przełożone: " + added.teams() + ". Pominięte terminy, których nie ma w ostatnim "
+                    + "terminarzu: " + added.teams() + " (20.01.2027, 21:00)." + BEFORE_APPROVAL;
+            assertThat(league.group(MATCHDAY_7).matches()).hasSize(18).contains(calledOff.match());
+            assertThat(league.group(MATCHDAY_7).warning()).isEqualTo(skipped);
+            league.draft(4, MATCHDAY_7);
+            assertThat(league.group(MATCHDAY_7).warning()).as("a draft").isEqualTo(skipped);
+            league.fixtures.removeLast();
+            assertThat(league.group(MATCHDAY_7).warning())
+                    .isEqualTo("Odwołane lub przełożone: " + added.teams() + "." + BEFORE_APPROVAL);
+            league.saved.clear();
+            assertThat(league.published(4, MATCHDAY_7).group(MATCHDAY_7).warning()).as("nothing left to decide").isNull();
+
+            var legs = new SeasonSchedule("2027-04-26T07:00:00Z")
+                    .pairs("Semi-finals", 0, 2, "2027-04-27T19:00:00Z", "2027-05-04T19:00:00Z");
+            legs.dropFromSchedule(legs.reschedule(legs.fixtures.getFirst(), "2027-04-29T19:00:00Z"));
+            legs.change(legs.fixtures.getFirst(), status, true);
+            assertThat(legs.group("semi-final:first-leg").warning()).isEqualTo("Odwołane lub przełożone: Klub 0 – Klub 1. "
+                    + "Pominięte terminy, których nie ma w ostatnim terminarzu: Klub 0 – Klub 1 (29.04.2027, 21:00)."
+                    + BEFORE_APPROVAL);
+            assertThat(legs.group("semi-final:second-leg").warning()).isNull();
+        }
+    }
+
+    @Test
+    void namesACalledOffFinalAndTheEntrySkippedForIt() {
+        for (boolean reserved : List.of(true, false)) {
+            var season = new SeasonSchedule("2027-04-20T12:00:00Z")
+                    .pairs("Semi-finals", 0, 2, "2027-04-27T19:00:00Z", "2027-05-04T19:00:00Z")
+                    .published(8, "semi-final:first-leg");
+            season.published(9, reserved ? new String[]{"semi-final:second-leg", "final"} : new String[]{"semi-final:second-leg"})
+                    .at("2027-05-20T12:00:00Z");
+            season.match("Final", 0, 2, "2027-05-29T19:00:00Z", "PST");
+            var calledOff = "Finał Klub 0 – Klub 2 jest odwołany lub przełożony, więc nie da się go teraz dodać do rundy.";
+            assertThat(season.problems()).containsExactly(new Problem(calledOff
+                    + " Będzie to możliwe, jeśli terminarz poda nowy termin. Na razie nic nie trzeba robić.", false));
+            season.at("2027-05-25T12:00:00Z");
+            assertThat(season.problems()).as("the old date is near").singleElement().matches(Problem::urgent);
+
+            season.dropFromSchedule(season.match("Final", 0, 2, "2027-06-05T19:00:00Z", "NS"));
+            season.at("2027-05-30T12:00:00Z");
+            var skipped = calledOff + " Pominięte terminy, których nie ma w ostatnim terminarzu: Klub 0 – Klub 2 "
+                    + "(5.06.2027, 21:00). Naciśnij „Pobierz wyniki”, a jeśli to nie pomoże, poczekaj na następne pobranie "
+                    + "terminarza.";
+            assertThat(season.problems()).containsExactly(new Problem(skipped, false));
+            season.at("2027-06-01T12:00:00Z");
+            assertThat(season.problems()).as("the skipped date is near").containsExactly(new Problem(skipped, true));
+        }
+
+        var draft = new SeasonSchedule("2027-05-20T12:00:00Z");
+        var fixture = draft.match("Final", 0, 2, "2027-05-29T19:00:00Z", "NS");
+        draft.draft(9, "final").change(fixture, "PST", true);
+        draft.dropFromSchedule(draft.match("Final", 0, 2, "2027-06-05T19:00:00Z", "NS"));
+        assertThat(draft.group("final").warning()).startsWith("Odwołane lub przełożone: Klub 0 – Klub 2. Pominięte terminy, "
+                + "których nie ma w ostatnim terminarzu: Klub 0 – Klub 2 (5.06.2027, 21:00).");
+    }
+
+    @Test
     void shortensALongListOfTeams() {
         var season = new SeasonSchedule("2027-01-10T12:00:00Z").league(7, "2027-01-19T20:00:00Z");
         season.match("League Stage - 8", 0, 1, "2027-01-27T20:00:00Z", "NS");

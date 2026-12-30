@@ -58,7 +58,7 @@ final class RoundBuilder {
             var rows = store.rounds(season.id());
             var rounds = rows.stream().map(round -> summary(round, saved, fixtures)).toList();
             int nextNumber = rounds.isEmpty() ? 1 : Math.min(MAX_ROUND_NUMBER, rounds.getLast().number() + 1);
-            var groups = FixtureGroups.plan(fixtures, saved, season.championsLeague());
+            var groups = FixtureGroups.plan(schedule, saved, season.championsLeague());
             var calendar = store.calendar(season.id()).stream()
                     .filter(phase -> includesCalendarRound(phase.tournamentRound(), season.championsLeague()))
                     .map(phase -> new CalendarEntry(phase.tournamentRound(), phaseLabel(phase.tournamentRound()),
@@ -78,8 +78,9 @@ final class RoundBuilder {
         return write.execute(transaction -> {
             var season = season(request.seasonCode());
             var saved = store.groups(season.id());
-            var fixtures = store.fixtures(season.id(), saved);
-            var round = insert(season, request, saved, fixtures);
+            var schedule = store.schedule(season.id());
+            var fixtures = withoutReplaced(schedule, saved);
+            var round = insert(season, request, saved, schedule);
             return summary(round, store.groups(season.id()), fixtures);
         });
     }
@@ -92,13 +93,14 @@ final class RoundBuilder {
             // A second click or tab waits here and then finds the round already published.
             store.lockSeasonFixtures(season.id());
             var saved = store.groups(season.id());
-            var fixtures = store.fixtures(season.id(), saved);
+            var schedule = store.schedule(season.id());
+            var fixtures = withoutReplaced(schedule, saved);
             for (var round : store.rounds(season.id())) {
                 if (round.publishedAt() != null && sameMatches(groupsFor(round, saved), request.groups())) {
                     return summary(round, saved, fixtures);
                 }
             }
-            var round = insert(season, request, saved, fixtures);
+            var round = insert(season, request, saved, schedule);
             var updated = store.groups(season.id());
             return summary(open(round, updated, fixtures, season.championsLeague()), updated, fixtures);
         });
@@ -124,8 +126,8 @@ final class RoundBuilder {
     }
 
     private RoundStore.RoundRow insert(RoundStore.SeasonRow season, DraftRequest request, List<SavedGroup> saved,
-                                       List<Fixture> fixtures) {
-        var available = FixtureGroups.plan(fixtures, saved, season.championsLeague()).stream()
+                                       List<Fixture> schedule) {
+        var available = FixtureGroups.plan(schedule, saved, season.championsLeague()).stream()
                 .collect(Collectors.toMap(Group::key, Function.identity()));
         var selected = new ArrayList<Group>();
         for (var selection : request.groups()) {

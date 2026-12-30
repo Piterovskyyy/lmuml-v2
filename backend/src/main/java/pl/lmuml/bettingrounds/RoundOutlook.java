@@ -14,6 +14,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import pl.lmuml.bettingrounds.RoundStore.RoundRow;
 
@@ -166,10 +167,9 @@ final class RoundOutlook {
     private void lateMatches(List<Problem> problems) {
         for (var fixture : late(schedule, saved, championsLeague)) {
             if (started(fixture)) continue;
-            var kickoff = fixture.match().kickoffAt();
-            problems.add(new Problem(phaseLabel(fixture.tournamentRound()) + ": meczu " + fixture.teams() + " ("
-                    + (kickoff == null ? "bez terminu" : format(kickoff)) + ") nie ma w typowaniu. Pojawił się w terminarzu "
-                    + "po zatwierdzeniu rundy, więc nie da się go już dodać.", false));
+            problems.add(new Problem(phaseLabel(fixture.tournamentRound()) + ": meczu " + fixture.teamsAndDate()
+                    + " nie ma w typowaniu. Pojawił się w terminarzu po zatwierdzeniu rundy, więc nie da się go już dodać.",
+                    false));
         }
     }
 
@@ -225,8 +225,12 @@ final class RoundOutlook {
                     + "Na razie nic nie trzeba robić.", soon(finals)));
             return;
         }
-        if (savedFinal == null) return;
         var fixture = finals.getFirst();
+        if (fixture.calledOff()) {
+            calledOffFinal(fixture, problems);
+            return;
+        }
+        if (savedFinal == null) return;
         int number = rounds.stream().filter(round -> round.id().equals(savedFinal.roundId())).findFirst().orElseThrow().number();
         if (started(fixture)) {
             problems.add(new Problem("Finał " + fixture.teams() + " rozpoczął się, zanim trafił do rundy " + number
@@ -237,6 +241,18 @@ final class RoundOutlook {
                     + ", potem się nie da." + (fixture.listed() ? "" : " Ostatni terminarz go nie zawiera, więc najpierw "
                     + "sprawdź, czy ten mecz jest aktualny."), soon(finals)));
         }
+    }
+
+    private void calledOffFinal(Fixture fixture, List<Problem> problems) {
+        var skipped = skippedFor(List.of(fixture), schedule, fixtures);
+        // Its old date counts too: that is when the organiser expects the final.
+        boolean urgent = Stream.concat(Stream.of(fixture), skipped.stream()).filter(this::upcoming)
+                .anyMatch(entry -> soon(entry.match().kickoffAt(), now));
+        problems.add(new Problem("Finał " + fixture.teams() + " jest odwołany lub przełożony, więc nie da się go teraz dodać "
+                + "do rundy. " + (skipped.isEmpty()
+                        ? "Będzie to możliwe, jeśli terminarz poda nowy termin. Na razie nic nie trzeba robić."
+                        : String.join(" ", skippedNames(skipped)) + " Naciśnij „Pobierz wyniki”, a jeśli to nie pomoże, "
+                        + "poczekaj na następne pobranie terminarza."), urgent));
     }
 
     private List<Fixture> finals() {

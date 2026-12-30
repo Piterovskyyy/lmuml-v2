@@ -52,6 +52,16 @@ class RoundReminderTest {
     }
 
     @Test
+    void namesACalledOffMatchAndTheEntrySkippedForIt() {
+        var season = new SeasonSchedule("2027-01-17T07:00:00Z").league(7, "2027-01-19T20:00:00Z");
+        var added = season.reschedule(season.fixtures.getFirst(), "2027-01-20T20:00:00Z");
+        season.dropFromSchedule(added);
+        assertThat(RoundReminder.content(plan(season), season.now).orElseThrow().text())
+                .contains("Faza ligowa · kolejka 7: Odwołane lub przełożone: " + added.teams() + ". Pominięte terminy, "
+                        + "których nie ma w ostatnim terminarzu: " + added.teams() + " (20.01.2027, 21:00).");
+    }
+
+    @Test
     void doesNotAskToApproveARoundThatCannotBeApprovedYet() {
         var undated = new SeasonSchedule("2027-01-18T07:00:00Z");
         undated.match("League Stage - 7", 0, 1, "2027-01-19T20:00:00Z", "TBD");

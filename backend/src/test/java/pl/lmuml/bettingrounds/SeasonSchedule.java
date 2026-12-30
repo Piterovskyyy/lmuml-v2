@@ -116,7 +116,7 @@ final class SeasonSchedule {
     }
 
     List<Group> groups() {
-        return FixtureGroups.plan(current(), saved, true);
+        return FixtureGroups.plan(fixtures, saved, true);
     }
 
     List<Fixture> current() {
