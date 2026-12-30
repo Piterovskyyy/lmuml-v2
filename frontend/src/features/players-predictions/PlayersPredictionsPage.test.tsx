@@ -528,6 +528,32 @@ it("keeps the compared players when a signed-in player changes the round", async
   expect(screen.getByRole("combobox", { name: "Pierwszy gracz" })).toHaveValue(playerId);
 });
 
+it("keeps the open match when its date moves to another day", async () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const [first, ...others] = matches;
+  let shown = [first, ...others];
+  vi.stubGlobal("fetch", async (path: string) =>
+    Response.json(
+      path === roundsEndpoint
+        ? { ...rounds, rounds: [{ ...rounds.rounds[0], matches: shown }] }
+        : predictions,
+    ),
+  );
+  render(<PlayersPredictionsPage seasonCode={seasonCode} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Żółw z trybun/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Szczegóły: Gospodarze 1 — Goście 1" }));
+  const dialog = await screen.findByRole("dialog", { name: "Gospodarze 1 — Goście 1" });
+
+  shown = [{ ...first, kickoffAt: "2030-01-20T20:00:00Z" }, ...others];
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(dialog).toHaveTextContent("20 stycznia 2030"));
+  expect(screen.getByRole("dialog")).toBe(dialog);
+
+  fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await screen.findByRole("heading", { name: /20 stycznia 2030/ })).toBeVisible();
+});
+
 it.each(["#typy-graczy", "#pojedynek"])(
   "names the score that counts in extra time in %s",
   async (hash) => {

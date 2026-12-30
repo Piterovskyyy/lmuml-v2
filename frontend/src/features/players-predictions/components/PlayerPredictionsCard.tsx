@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
@@ -30,11 +30,13 @@ function SharedPredictionMatch({
   prediction,
   seasonCode,
   serverNow,
+  onOpenMatchChange,
 }: {
   match: FootballMatch;
   prediction: SharedPrediction | undefined;
   seasonCode: string;
   serverNow: string;
+  onOpenMatchChange: (match: FootballMatch | null) => void;
 }) {
   const revealed = canRevealPrediction(match, serverNow);
   const provisionalPoints =
@@ -52,7 +54,11 @@ function SharedPredictionMatch({
         <span>
           {formatKickoffTime(match.kickoffAt)} · {statusLabel(match)}
         </span>
-        <MatchDetailsDialog match={match} seasonCode={seasonCode}>
+        <MatchDetailsDialog
+          match={match}
+          seasonCode={seasonCode}
+          onOpenMatchChange={onOpenMatchChange}
+        >
           <Button
             variant="ghost"
             size="icon"
@@ -136,7 +142,11 @@ export function PlayerPredictionsCard({
   const predictions = new Map(
     player.predictions.map((prediction) => [prediction.matchId, prediction]),
   );
-  const groups = useMemo(() => (expanded ? groupMatchesByDate(matches) : []), [expanded, matches]);
+  const [openedMatch, setOpenedMatch] = useState<FootballMatch | null>(null);
+  const groups = useMemo(
+    () => (expanded ? groupMatchesByDate(matches, openedMatch) : []),
+    [expanded, matches, openedMatch],
+  );
   const { day, selectDay, visibleDays } = useMatchDayFilter(groups);
   return (
     <section className="shared-player-card">
@@ -190,6 +200,7 @@ export function PlayerPredictionsCard({
                       canRevealPrediction(match, serverNow) ? predictions.get(match.id) : undefined
                     }
                     serverNow={serverNow}
+                    onOpenMatchChange={setOpenedMatch}
                   />
                 ))}
               </div>
