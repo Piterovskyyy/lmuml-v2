@@ -5,7 +5,12 @@ import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { matchHref } from "@/lib/player-routes";
 import { MatchDetailCache, MatchDetailCacheContext } from "../api/match-detail-cache";
 import type { FootballMatch } from "../api/season-matches";
-import { formatScore, scoreCorrectionLabel, scoreDetails } from "../model/match-presentation";
+import {
+  countedScore,
+  formatScore,
+  scoreCorrectionLabel,
+  scoreDetails,
+} from "../model/match-presentation";
 import { MatchEventsPanel } from "./MatchEventsPanel";
 import { MatchLineupsPanel } from "./MatchLineupsPanel";
 import { MatchPreviewPanel } from "./MatchPreviewPanel";
@@ -32,6 +37,7 @@ export default function MatchDetailsContent({
   const [cache] = useState(() => new MatchDetailCache());
   const scrollRef = useRef<HTMLDivElement>(null);
   const details = scoreDetails(match);
+  const beyond90 = details.length > 0 || countedScore(match) !== undefined;
   const correction = scoreCorrectionLabel(match);
   const { halfTime, regulationTime } = match.scores;
   // The header already shows the score after 90 minutes, so repeat it only next to extra time.
@@ -39,7 +45,7 @@ export default function MatchDetailsContent({
     ...(halfTime.home !== null && halfTime.away !== null
       ? [{ label: "Do przerwy", score: formatScore(halfTime) }]
       : []),
-    ...(details.length ? [{ label: "Po 90 minutach", score: formatScore(regulationTime) }] : []),
+    ...(beyond90 ? [{ label: "Po 90 minutach", score: formatScore(regulationTime) }] : []),
     ...details,
   ];
 
@@ -67,7 +73,7 @@ export default function MatchDetailsContent({
           ))}
         </dl>
       )}
-      {details.length > 0 && (
+      {beyond90 && (
         <p className="detail-note">
           Punkty w grze liczymy za wynik po 90 minutach z doliczonym czasem, bez dogrywki i karnych.
         </p>

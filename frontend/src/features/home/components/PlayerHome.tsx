@@ -1,8 +1,10 @@
 import { lazy, useRef, useState, type ReactNode } from "react";
 import { DeferredContent } from "@/components/DeferredContent";
+import type { FootballMatch } from "@/features/matches/api/season-matches";
 import type { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
 import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
 import { canEditPrediction } from "@/features/predictions/model/prediction-availability";
+import { useOtherOpenRounds } from "@/features/predictions/model/use-other-open-rounds";
 import { RankingSort } from "@/features/ranking/api/player-ranking";
 import { playerPlaces } from "@/features/ranking/model/player-places";
 import { HomeStage, isUnderway } from "../model/home-stage";
@@ -60,12 +62,19 @@ export function PlayerHome({
   const quickPicks = useRef<QuickPicksHandle>(null);
   const [missing, setMissing] = useState<MissingPicks>();
   // Another round can become the closest one while the player is still typing in this one.
-  const [editedRoundId, setEditedRoundId] = useState<string>();
-  const editedRound = rounds.find(({ id }) => id === editedRoundId);
+  const [editedRoundIds, setEditedRoundIds] = useState<readonly string[]>([]);
+  const editedRound = rounds.find(({ id }) => id === editedRoundIds[0]);
   const picksRound = editedRound?.matches.some((match) => canEditPrediction(match, now))
     ? editedRound
     : // After the last kickoff the edited round stays, to report picks that were not saved in time.
       (rounds.find(({ id }) => id === data.openRoundId) ?? editedRound);
+
+  const otherRounds = useOtherOpenRounds(rounds, picksRound?.id, now, {
+    playerId,
+    checking: !confirmed,
+  });
+
+  const [openedMatch, setOpenedMatch] = useState<FootballMatch | null>(null);
 
   const { recap, picks } = data;
   const recapCard = data.loadingRecap ? (
@@ -94,11 +103,18 @@ export function PlayerHome({
         ref={quickPicks}
         playerId={playerId}
         round={picksRound}
+        closedRounds={rounds.filter(
+          ({ id, matches }) =>
+            id !== picksRound.id &&
+            editedRoundIds.includes(id) &&
+            matches.some((match) => isUnderway(match, now)),
+        )}
+        otherRounds={otherRounds}
         active={confirmed}
         csrfToken={player.csrfToken}
         refreshSession={refreshSession}
         refreshFixtures={data.refresh}
-        onEdit={setEditedRoundId}
+        onEdit={(id) => setEditedRoundIds((ids) => (ids[0] === id ? ids : [id, ...ids]))}
         onMissingChange={setMissing}
       />
     </DeferredContent>
@@ -118,14 +134,23 @@ export function PlayerHome({
       {live && recapCard}
     </div>
   );
-  const liveCard = live && round && (
+  // The details close with their row, so a finished match stays until the player closes them.
+  const underway = rounds.flatMap(({ id, matches }) =>
+    matches.filter(
+      (match) =>
+        match.id === openedMatch?.id || (live && id === round?.id && isUnderway(match, now)),
+    ),
+  );
+  const liveCard = underway.length > 0 && (
     <LiveMatches
       key="live"
-      matches={round.matches.filter((match) => isUnderway(match, now))}
+      matches={underway}
       shared={picks}
       player={standing?.player}
       nextGoals={ranking?.nextGoals}
+      shownAt={shownAt}
       seasonCode={seasonCode}
+      onOpenMatchChange={setOpenedMatch}
     />
   );
   const spreadCard = round && picks && (
@@ -139,8 +164,8 @@ export function PlayerHome({
   // What the player can do now comes first. Keys keep typed scores in place when the stage changes.
   const cards = {
     [HomeStage.Live]: [liveCard, side, picksCard],
-    [HomeStage.Before]: [picksCard, side, recapCard],
-    [HomeStage.After]: [recapCard, side, spreadCard],
+    [HomeStage.Before]: [liveCard, picksCard, side, recapCard],
+    [HomeStage.After]: [liveCard, recapCard, side, spreadCard],
   }[stage];
 
   return (
@@ -159,6 +184,7 @@ export function PlayerHome({
           standing={standing}
           recap={recap}
           shownAt={shownAt}
+          seasonResult={data.seasonResult}
           sinceLastVisit={visitSnapshot ? sinceLastVisit(visit, visitSnapshot, Date.now()) : ""}
         />
         {notice}

@@ -14,6 +14,7 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import { isKnockoutMatch } from "@/features/matches/model/competition-stage";
+import { OtherOpenRounds } from "@/features/predictions/components/OtherOpenRounds";
 import { PredictionScoreInputs } from "@/features/predictions/components/PredictionScoreInputs";
 import {
   picksPending,
@@ -21,15 +22,18 @@ import {
 } from "@/features/predictions/components/RoundPicksPending";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { draftChanged, scoreFromDraft } from "@/features/predictions/model/prediction-score";
+import { useRoundDrafts } from "@/features/predictions/model/round-draft-store";
 import {
   pickNotice,
   roundSaveStatus,
   summarizeRoundPicks,
 } from "@/features/predictions/model/round-picks";
+import type { OpenRound } from "@/features/predictions/model/use-other-open-rounds";
 import { useRoundPredictions } from "@/features/predictions/model/use-round-predictions";
 import { commonCopy } from "@/lib/common-copy";
 import { AppPage, roundHash } from "@/lib/player-routes";
 import { polishCount } from "@/lib/polish-count";
+import { useFrozen } from "@/lib/use-frozen";
 import type { HomeRound } from "../model/home-stage";
 import { kickoffGroups } from "../model/kickoff-groups";
 import { useEditingHold } from "../model/use-editing-hold";
@@ -49,6 +53,10 @@ type Props = {
   ref?: Ref<QuickPicksHandle>;
   playerId: string;
   round: HomeRound;
+  /** Rounds the card showed earlier, until their last kickoff. */
+  closedRounds: readonly HomeRound[];
+  /** Other open rounds with missing picks. */
+  otherRounds: readonly OpenRound[];
   active: boolean;
   csrfToken: string;
   refreshSession: () => void;
@@ -68,10 +76,39 @@ function focusNextEmpty({ target, nativeEvent, currentTarget }: FormEvent<HTMLEl
   if (next && !next.value) next.focus({ preventScroll: true });
 }
 
+/** Reads the round again, because a save that lost its answer can still have stored the picks. */
+function MissedPicks({
+  playerId,
+  round,
+  active,
+  csrfToken,
+  refreshSession,
+  refreshFixtures,
+}: Omit<Props, "ref" | "closedRounds" | "otherRounds" | "onEdit" | "onMissingChange">) {
+  const { drafts } = useRoundDrafts(playerId, round.id);
+  const predictions = useRoundPredictions(
+    playerId,
+    round.id,
+    round.matches,
+    active && round.matches.some(({ id }) => drafts[id]),
+    csrfToken,
+    refreshSession,
+    refreshFixtures,
+  );
+  const { tooLate, tooLateChanges } = summarizeRoundPicks(predictions, round.matches);
+  if (picksPending(predictions.editor) || tooLate.length === 0) return null;
+  const names = (matches: readonly FootballMatch[]) =>
+    matches.map(({ homeTeam, awayTeam }) => `${homeTeam.name} – ${awayTeam.name}`).join(", ");
+  const missing = tooLate.filter((match) => !tooLateChanges.includes(match));
+  return <p role="status">{predictionCopy.missedKickoff(names(missing), names(tooLateChanges))}</p>;
+}
+
 export function QuickPicks({
   ref,
   playerId,
   round,
+  closedRounds,
+  otherRounds,
   active,
   csrfToken,
   refreshSession,
@@ -82,6 +119,7 @@ export function QuickPicks({
   const titleId = useId();
   const { card, cardRef, fieldsRef, held, hold } = useEditingHold<MissingPicks | undefined>();
   const saveButton = useRef<HTMLButtonElement>(null);
+  const listedRounds = useFrozen(otherRounds, Boolean(held)).filter(({ id }) => id !== round.id);
   const [chosenKickoff, setChosenKickoff] = useState<string>();
   const predictions = useRoundPredictions(
     playerId,
@@ -258,6 +296,7 @@ export function QuickPicks({
           </span>
         )}
       </header>
+      <OtherOpenRounds rounds={listedRounds} />
       {editor.loadError && (
         <div className="home-picks-problem">
           <p role="alert">Nie udało się odświeżyć Twoich typów.</p>
@@ -266,6 +305,13 @@ export function QuickPicks({
           </Button>
         </div>
       )}
+      {closedRounds.map((closed) => (
+        <MissedPicks
+          key={closed.id}
+          round={closed}
+          {...{ playerId, active, csrfToken, refreshSession, refreshFixtures }}
+        />
+      ))}
       {tooLate.map((match) => (
         <p key={match.id} role="status">
           {match.homeTeam.name} – {match.awayTeam.name}:{" "}

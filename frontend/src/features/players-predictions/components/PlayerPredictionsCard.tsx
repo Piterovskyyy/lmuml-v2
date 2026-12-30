@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { MatchDetailsDialog } from "@/features/matches/components/MatchDetailsDi
 import { MatchState } from "@/features/matches/model/match-status";
 import { useMatchDayFilter } from "@/features/matches/model/use-match-day-filter";
 import {
+  countedScoreNote,
   formatKickoffTime,
   formatScore,
   groupMatchesByDate,
@@ -29,11 +30,13 @@ function SharedPredictionMatch({
   prediction,
   seasonCode,
   serverNow,
+  onOpenMatchChange,
 }: {
   match: FootballMatch;
   prediction: SharedPrediction | undefined;
   seasonCode: string;
   serverNow: string;
+  onOpenMatchChange: (match: FootballMatch | null) => void;
 }) {
   const revealed = canRevealPrediction(match, serverNow);
   const provisionalPoints =
@@ -41,6 +44,7 @@ function SharedPredictionMatch({
       ? prediction?.provisionalPoints
       : undefined;
   const points = prediction?.points ?? provisionalPoints;
+  const counted = countedScoreNote(match);
   return (
     <article
       className="shared-prediction-match"
@@ -50,7 +54,11 @@ function SharedPredictionMatch({
         <span>
           {formatKickoffTime(match.kickoffAt)} · {statusLabel(match)}
         </span>
-        <MatchDetailsDialog match={match} seasonCode={seasonCode}>
+        <MatchDetailsDialog
+          match={match}
+          seasonCode={seasonCode}
+          onOpenMatchChange={onOpenMatchChange}
+        >
           <Button
             variant="ghost"
             size="icon"
@@ -88,6 +96,7 @@ function SharedPredictionMatch({
           </div>
         </dl>
       )}
+      {counted && <p className="shared-match-note">{counted}</p>}
       {isExcludedFromScoring(match) ? (
         <p className="shared-match-note">
           {match.status.state === MatchState.Awarded
@@ -133,7 +142,11 @@ export function PlayerPredictionsCard({
   const predictions = new Map(
     player.predictions.map((prediction) => [prediction.matchId, prediction]),
   );
-  const groups = useMemo(() => (expanded ? groupMatchesByDate(matches) : []), [expanded, matches]);
+  const [openedMatch, setOpenedMatch] = useState<FootballMatch | null>(null);
+  const groups = useMemo(
+    () => (expanded ? groupMatchesByDate(matches, openedMatch) : []),
+    [expanded, matches, openedMatch],
+  );
   const { day, selectDay, visibleDays } = useMatchDayFilter(groups);
   return (
     <section className="shared-player-card">
@@ -187,6 +200,7 @@ export function PlayerPredictionsCard({
                       canRevealPrediction(match, serverNow) ? predictions.get(match.id) : undefined
                     }
                     serverNow={serverNow}
+                    onOpenMatchChange={setOpenedMatch}
                   />
                 ))}
               </div>

@@ -41,13 +41,15 @@ export function summarizeRoundPicks(
         ]
       : [];
   });
+  // The draft stays on the device, so report it only while that match is on.
+  const tooLate = unsaved.filter((match) => !openMatches.includes(match) && isUnderway(match, now));
   const counted = matches.filter((match) => !isExcludedFromScoring(match));
   return {
     openMatches,
     missingMatches,
     changed,
-    // The draft stays on the device, so report it only while that match is on.
-    tooLate: unsaved.filter((match) => !openMatches.includes(match) && isUnderway(match, now)),
+    tooLate,
+    tooLateChanges: tooLate.filter((match) => entry(match).saved !== null),
     ready,
     incompleteCount: changed.filter((match) => !scoreFromDraft(entry(match).draft)).length,
     countedCount: counted.length,
@@ -59,7 +61,7 @@ export type RoundPicks = ReturnType<typeof summarizeRoundPicks>;
 
 export function roundSaveStatus(
   editor: RoundPredictions["editor"],
-  { ready, missingMatches, changed, tooLate, incompleteCount }: RoundPicks,
+  { ready, missingMatches, changed, tooLate, tooLateChanges, incompleteCount }: RoundPicks,
   unavailableMatchCount = 0,
 ) {
   const incomplete = incompleteCount > 0 ? " Uzupełnij oba pola w pozostałych typach." : "";
@@ -78,7 +80,7 @@ export function roundSaveStatus(
   const messages = [
     feedback ? formatPredictionFeedback(feedback) : "",
     ready.length > 0 ? predictionCopy.readyToSave(ready.length) : "",
-    tooLate.length > 0 ? predictionCopy.missedKickoff(tooLate.length) : "",
+    predictionCopy.missedKickoff(tooLate.length - tooLateChanges.length, tooLateChanges.length),
   ].filter(Boolean);
   if (messages.length > 0) return messages.join(" ") + incomplete;
   if (missingMatches.length || changed.length) return "Wpisz wynik i zapisz typy." + incomplete;

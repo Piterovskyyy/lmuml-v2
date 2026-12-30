@@ -6,7 +6,7 @@ import {
   TournamentStage,
   type KnockoutStage,
 } from "./competition-stage";
-import { FinishType } from "./match-status";
+import { FinishType, MatchState } from "./match-status";
 import { roundLabel } from "./round-label";
 
 type Team = FootballMatch["homeTeam"];
@@ -60,12 +60,44 @@ function buildTie(id: string, fixtures: FootballMatch[], final: boolean): Knocko
   return { id, teams, legs, aggregate, penalties, winnerId, nextTieId: null };
 }
 
+const CALLED_OFF = [MatchState.Postponed, MatchState.Cancelled];
+const NOT_PLAYED = [MatchState.Scheduled, MatchState.TimeUnconfirmed, ...CALLED_OFF];
+
+/**
+ * The import never removes a match, so one that the provider listed by mistake or later gave
+ * another number stays. It is not part of the bracket once another match has taken its place.
+ */
+function isReplaced(match: FootballMatch, stageMatches: readonly FootballMatch[], final: boolean) {
+  const { state } = match.status;
+  const { homeTeam: home, awayTeam: away } = match;
+  const hosts = (other: FootballMatch, homeId: string, awayId: string) =>
+    other.homeTeam.id === homeId && other.awayTeam.id === awayId;
+  // Without the reversed match, this one can be the other leg with its teams in the wrong order.
+  const sameMatchKnown = final || stageMatches.some((other) => hosts(other, away.id, home.id));
+  return stageMatches.some((other) => {
+    if (other.id === match.id) return false;
+    if (sameMatchKnown && (final || hosts(other, home.id, away.id))) {
+      if (isResolvedMatch(other)) return !isResolvedMatch(match);
+      return CALLED_OFF.includes(state) && !CALLED_OFF.includes(other.status.state);
+    }
+    // A club has one opponent in a stage.
+    const shared = [other.homeTeam.id, other.awayTeam.id].filter((id) =>
+      [home.id, away.id].includes(id),
+    );
+    return NOT_PLAYED.includes(state) && isResolvedMatch(other) && shared.length === 1;
+  });
+}
+
 export function buildKnockoutBracket(matches: readonly FootballMatch[]): KnockoutRound[] {
   const rounds: KnockoutRound[] = [];
   for (const stage of knockoutStages) {
+    const final = stage === TournamentStage.Final;
+    const stageMatches = matches.filter(
+      (match) => tournamentStage(match.tournamentRound) === stage,
+    );
     const pairs = new Map<string, FootballMatch[]>();
-    for (const match of matches) {
-      if (tournamentStage(match.tournamentRound) !== stage) continue;
+    for (const match of stageMatches) {
+      if (isReplaced(match, stageMatches, final)) continue;
       const key = [match.homeTeam.id, match.awayTeam.id].sort().join(":");
       const pair = pairs.get(key) ?? [];
       pair.push(match);
@@ -73,7 +105,7 @@ export function buildKnockoutBracket(matches: readonly FootballMatch[]): Knockou
     }
     if (pairs.size === 0) continue;
     const ties = Array.from(pairs, ([key, fixtures]) =>
-      buildTie(`${stage}:${key}`, fixtures, stage === TournamentStage.Final),
+      buildTie(`${stage}:${key}`, fixtures, final),
     );
     ties.sort((a, b) => legOrder(a.legs[0], b.legs[0]));
     rounds.push({ id: stage, name: roundLabel(stage), ties });

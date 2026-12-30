@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PlayerAccountError } from "@/features/account/api/player-account";
 import { requestSignal } from "@/lib/request-signal";
+import { serverClockOffset, type ServerAnswer } from "@/lib/server-clock";
 
 const roundSchema = z.object({
   id: z.guid(),
@@ -74,7 +75,7 @@ export const playerRankingSchema = z.object({
   ),
 });
 
-export type PlayerRanking = z.infer<typeof playerRankingSchema>;
+export type PlayerRanking = z.infer<typeof playerRankingSchema> & ServerAnswer;
 export type NextGoalPlaces = z.infer<typeof nextGoalSchema>;
 export enum RankingSort {
   Points = "POINTS",
@@ -121,5 +122,5 @@ export async function fetchPlayerRanking(
   if (!response.ok) throw new PlayerAccountError(response.status);
   const ranking = playerRankingSchema.parse(await response.json());
   if (!matchesRankingScope(ranking, scope)) throw new Error("Nieprawidłowy zakres rankingu.");
-  return ranking;
+  return { ...ranking, serverClockOffset: serverClockOffset(response) };
 }

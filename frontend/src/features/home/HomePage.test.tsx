@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
 import {
@@ -6,11 +6,13 @@ import {
   homeMatch,
   homeRound,
   homeSeason,
+  inExtraTime,
   matchId,
   playerId,
   rankingEntry,
   roundId,
   serveHome,
+  signedIn,
   standings,
 } from "@/test/home-server";
 import { mockIntersectionObserver } from "@/test/mock-intersection-observer";
@@ -150,6 +152,28 @@ it("shows the live place next to the official one and leads to the missing picks
   expect(
     screen.getByRole("textbox", { name: "Gole: Barcelona, mecz Barcelona — Milan" }),
   ).toHaveFocus();
+});
+
+it("says which score gives the points in extra time", async () => {
+  const match = inExtraTime(liveRound.matches[0], [1, 1], [2, 1]);
+  serveHome({
+    rounds: [homeRound(4, [match]), played],
+    shared: [
+      {
+        id: playerId(1),
+        displayName: "Ala",
+        isCurrentPlayer: true,
+        predictions: [
+          { matchId: match.id, homeGoals: 2, awayGoals: 1, points: null, provisionalPoints: 4 },
+        ],
+      },
+    ],
+  });
+  renderHome();
+  const matches = await region("Teraz grają");
+  expect(await matches.findByText(/Twój typ/)).toHaveTextContent(
+    /^Twój typ 2 : 1, 4\spkt za wynik po 90 min \(1 : 1\)$/,
+  );
 });
 
 it("leads from the top of Start to saving once a pick is typed in", async () => {
@@ -539,6 +563,33 @@ it("says which goal helps the most and what the other one costs", async () => {
   expect(screen.queryByText(/Gol drużyny/)).toBeNull();
 });
 
+it.each([
+  { who: "a player", session: signedIn, later: [] },
+  { who: "a player with open picks", session: signedIn, later: [upcoming] },
+  { who: "a guest", session: guest, later: [] },
+])("keeps the open match after full time until $who closes it", async ({ session, later }) => {
+  const match = homeMatch(1, "Bayern", "2026-10-21T17:00:00Z", Live, [1, 0]);
+  const server = serveHome({ session, rounds: [...later, homeRound(3, [match])] });
+  renderHome();
+  const typed = later.length > 0 && (await screen.findByRole("textbox", { name: /Gole: Arsenal/ }));
+  if (typed) type(typed, "3");
+  fireEvent.click(await screen.findByRole("button", { name: /Bayern.*Milan/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Bayern — Milan" });
+
+  const finished = homeMatch(1, "Bayern", "2026-10-21T17:00:00Z", Finished, [2, 0]);
+  server.state.rounds = [...later, homeRound(3, [finished])];
+  await receiveResults(2);
+  await waitFor(() => expect(dialog).toHaveTextContent("Zakończony"));
+  expect(screen.getByRole("dialog")).toBe(dialog);
+  expect(dialog).toHaveTextContent("2 : 0");
+
+  fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Bayern.*Milan/ })).toBeNull());
+  if (typed) expect(goals("Arsenal", "Arsenal")).toBe(typed);
+  if (typed) expect(typed).toHaveValue("3");
+});
+
 it("treats a match as live from kickoff, before the first result arrives", async () => {
   serveHome({ rounds: [homeRound(4, [homeMatch(2, "Arsenal", "2026-10-21T17:29:00Z")]), played] });
   renderHome();
@@ -707,9 +758,9 @@ it("refreshes everything after new results and keeps the last ones when that fai
 
   server.state.failing = ["ranking"];
   await receiveResults(2);
-  expect(await title(/O 19:21: 4\.\smiejsce/)).toBeVisible();
+  expect(await title(/O 19:29: 4\.\smiejsce/)).toBeVisible();
   expect(
-    screen.getByText(/Nie udało się odświeżyć wyników\. Pokazujemy dane z 19:21\./),
+    screen.getByText(/Nie udało się odświeżyć wyników\. Pokazujemy dane z 19:29\./),
   ).toBeVisible();
 
   server.state.failing = [];
@@ -718,6 +769,81 @@ it("refreshes everything after new results and keeps the last ones when that fai
   expect(await title(/Na żywo: 1\.\smiejsce/)).toBeVisible();
   expect(screen.queryByText(/Nie udało się/)).toBeNull();
   expect(server.countRequests("/session")).toBe(1);
+});
+
+it("gives the time of the results when the provider stops answering during a match", async () => {
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+  });
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  const entry = { ...rankingEntry(1, 1, "Ala", 48), officialPosition: 1, livePoints: 8 };
+  const goal = { matchId: matchId(2), homeGoals: 1, awayGoals: 0 };
+  const server = serveHome({
+    rounds: [liveRound, played],
+    capturedAt: "2026-10-21T17:29:00Z",
+    ranking: {
+      projectedEntries: [{ ...entry, livePredictions: 1 }],
+      nextGoals: [
+        { ...goal, home: { points: 50, position: 1 }, away: { points: 40, position: 2 } },
+      ],
+    },
+  });
+  renderHome();
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Na żywo: 1\.\smiejsce$/);
+  expect(screen.getByRole("heading", { name: "Komu kibicować" })).toBeVisible();
+
+  // The connection to our own server stays open and has nothing new to say.
+  await act(async () => {
+    sockets[0].open();
+    sockets[0].fixtures("2026-10-21T17:29:00Z", undefined, 1);
+  });
+  await act(async () => vi.advanceTimersByTimeAsync(5 * 60_000));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^O 19:29: 1\.\smiejsce$/);
+  expect(screen.getByText(/Czekamy na nowsze wyniki\./)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Ranking o 19:29" })).toBeVisible();
+  expect(screen.queryByText(/kibicować|Gol:|Na żywo|Teraz grają/)).toBeNull();
+  const matches = within(screen.getByRole("region", { name: "Wyniki z 19:29" }));
+  fireEvent.click(matches.getByRole("button", { name: /Arsenal/ }));
+  expect(within(screen.getByRole("dialog")).getByText(/^Dane z 19:29/)).toBeVisible();
+
+  server.state.capturedAt = "2026-10-21T17:35:30Z";
+  await act(async () => {
+    sockets.at(-1)!.open();
+    sockets.at(-1)!.fixtures("2026-10-21T17:35:30Z", undefined, 2);
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(screen.getByText(/^Na żywo: 1\.\smiejsce$/)).toBeInTheDocument();
+});
+
+it.each([
+  { who: "a player", session: signedIn, failing: [] },
+  { who: "a guest", session: guest, failing: [] },
+  { who: "a player without the ranking", session: signedIn, failing: ["ranking" as const] },
+])("judges the delay for $who by the server clock, not by the phone", async (viewer) => {
+  const { session, failing } = viewer;
+  // The phone says 19:30. The results are a minute old for a server that says 19:20.
+  const state = { session, failing: [...failing], rounds: [liveRound] };
+  serveHome({ ...state, serverAheadBy: -10, capturedAt: "2026-10-21T17:19:00Z" });
+  const fast = renderHome();
+  expect(await screen.findByRole("button", { name: /Arsenal/ })).toHaveTextContent("30. min");
+  expect(document.body).not.toHaveTextContent(/Wyniki z|O 19:19|Czekamy/);
+  fast.unmount();
+
+  // A slow phone sees results from its future, although the provider has been silent for 9 minutes.
+  serveHome({ ...state, serverAheadBy: 10, capturedAt: "2026-10-21T17:31:00Z" });
+  renderHome();
+  expect(await screen.findByRole("heading", { name: "Wyniki z 19:31" })).toBeVisible();
+});
+
+it("shows a guest the time of delayed results", async () => {
+  serveHome({ session: guest, rounds: [liveRound], capturedAt: "2026-10-21T17:21:00Z" });
+  renderHome();
+  expect(await screen.findByRole("heading", { name: "Wyniki z 19:21" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Ranking o 19:21" })).toBeVisible();
+  const scoring = await region("Sprawdź, ile dałby Twój typ");
+  expect(scoring.getByText("Trwa, wynik z 19:21")).toBeVisible();
+  expect(scoring.getByRole("status")).toHaveTextContent(/^Taki typ dałby/);
 });
 
 it("compares live points with the player's previous visit", async () => {

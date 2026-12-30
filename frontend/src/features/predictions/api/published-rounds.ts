@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { readableItems } from "@/lib/readable-items";
+import type { ServerAnswer } from "@/lib/server-clock";
 import { recentTeamMatchesSchema } from "@/features/matches/api/recent-team-matches";
 import {
   fetchSeasonData,
@@ -66,7 +67,7 @@ const publishedRoundsSchema = z.object({
   rounds: z.array(publishedRoundSchema),
 });
 
-export type PublishedRounds = z.infer<typeof publishedRoundsSchema>;
+export type PublishedRounds = z.infer<typeof publishedRoundsSchema> & ServerAnswer;
 export type MatchPreviewSummary = z.infer<typeof matchPreviewSummarySchema>;
 export type MatchModelForecast = z.infer<typeof matchModelForecastSchema>;
 

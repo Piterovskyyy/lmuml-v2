@@ -102,6 +102,25 @@ export function scoreDetails(match: FootballMatch): ScoreDetail[] {
   return details;
 }
 
+/**
+ * The score predictions count while the running total already includes extra time or penalties.
+ * The minute has to agree, because providers may send the regulation score early.
+ */
+export function countedScore({ status, scores }: FootballMatch): ScorePair | undefined {
+  const { regulationTime } = scores;
+  const minute = status.elapsedMinutes ?? 0;
+  const past90 =
+    (status.state === MatchState.Live && minute > 90) ||
+    (status.state === MatchState.Break && minute >= 90);
+  if (!past90 || regulationTime.home === null || regulationTime.away === null) return;
+  return regulationTime;
+}
+
+export function countedScoreNote(match: FootballMatch) {
+  const score = countedScore(match);
+  return score && `Punkty liczymy za wynik po 90 minutach: ${formatScore(score)}.`;
+}
+
 export function formatKickoffTime(kickoffAt: string | null, timeZone = DISPLAY_TIME_ZONE): string {
   if (!kickoffAt || !Number.isFinite(Date.parse(kickoffAt))) return "—";
   return new Intl.DateTimeFormat("pl-PL", {
@@ -140,10 +159,12 @@ export function predictionDeadline(kickoff: string | null, now: number) {
   return localDay(date) === localDay(new Date(now)) ? time : `${deadlineDay.format(date)}, ${time}`;
 }
 
+/** A match with open details stays on the day it was opened on, also after its date moves. */
 export function groupMatchesByDate(
   matches: readonly FootballMatch[],
-  timeZone = DISPLAY_TIME_ZONE,
+  openedMatch?: FootballMatch | null,
 ): MatchDateGroup[] {
+  const timeZone = DISPLAY_TIME_ZONE;
   const dayKey = dayKeyFormatter(timeZone);
   const labelFormatter = new Intl.DateTimeFormat("pl-PL", {
     timeZone,
@@ -154,7 +175,8 @@ export function groupMatchesByDate(
   });
   const groups = new Map<string, MatchDateGroup>();
   for (const match of matches) {
-    const date = match.kickoffAt ? new Date(match.kickoffAt) : null;
+    const { kickoffAt } = match.id === openedMatch?.id ? openedMatch : match;
+    const date = kickoffAt ? new Date(kickoffAt) : null;
     const hasDate = date !== null && Number.isFinite(date.getTime());
     const key = hasDate ? dayKey(date) : UNKNOWN_MATCH_DAY;
     const group = groups.get(key) ?? {

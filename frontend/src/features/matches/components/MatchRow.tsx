@@ -21,7 +21,7 @@ export function MatchRow({
 }: {
   match: FootballMatch;
   seasonCode?: string;
-  onOpenMatchChange?: (matchId: string | null) => void;
+  onOpenMatchChange?: (match: FootballMatch | null) => void;
 }) {
   const scheduled = match.status.state === MatchState.Scheduled;
   const scoreless = !scheduled && !showsScore(match);

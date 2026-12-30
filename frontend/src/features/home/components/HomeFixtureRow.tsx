@@ -39,10 +39,15 @@ export function HomeFixtureRow({
   match,
   seasonCode,
   note,
+  shownAt,
+  onOpenMatchChange,
 }: {
   match: FootballMatch;
   seasonCode: string;
   note?: ReactNode;
+  /** The time of the shown result when it is delayed. */
+  shownAt?: string;
+  onOpenMatchChange: (match: FootballMatch | null) => void;
 }) {
   const live = isLiveMatch(match);
   const score = primaryScore(match);
@@ -55,7 +60,12 @@ export function HomeFixtureRow({
   );
 
   return (
-    <MatchDetailsDialog match={match} seasonCode={seasonCode}>
+    <MatchDetailsDialog
+      match={match}
+      seasonCode={seasonCode}
+      shownAt={shownAt}
+      onOpenMatchChange={onOpenMatchChange}
+    >
       <button type="button" className="home-fixture-row">
         <span className="home-fixture-time" data-live={live}>
           {scheduled ? (

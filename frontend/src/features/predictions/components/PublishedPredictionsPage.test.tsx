@@ -338,6 +338,67 @@ it("opens a round published between visits and keeps the draft and the chosen ro
   expect(selector).toHaveValue(newerId);
 });
 
+it("keeps the round on the screen after its last kickoff and opens the next one on return", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2025-04-29T18:59:00Z"));
+  const published = editableRounds();
+  const [older, newer] = published.rounds;
+  older.matches = [
+    {
+      ...older.matches[0],
+      kickoffAt: "2025-04-29T19:00:00Z",
+      status: { ...newer.matches[0].status, state: MatchState.Scheduled },
+    },
+  ];
+  for (const match of newer.matches) match.kickoffAt = "2025-05-06T19:00:00Z";
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === sessionPath)
+      return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+    if (path === apiPath) return Response.json(published);
+    const pick = { matchId: older.matches[0].id, homeGoals: 2, awayGoals: 1, points: null };
+    return Response.json({
+      predictions: path === olderPredictionsPath ? [{ ...pick, revision: originalRevision }] : [],
+      serverNow: new Date().toISOString(),
+    });
+  });
+  const { rerender } = render(<PublishedPredictionsPage seasonCode={season.code} />);
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  await wait(1);
+  expect(screen.getByRole("textbox", { name: /^Gole: Arsenal/ })).toHaveValue("2");
+
+  await wait(3 * 60_000);
+  expect(screen.getByRole("heading", { name: "Runda 3" })).toBeVisible();
+  expect(screen.getByRole("article", { name: "Arsenal — Inter" })).toHaveTextContent("2 : 1");
+
+  const returnTo = {
+    async tab() {
+      for (const value of [true, false]) {
+        hidden.mockReturnValue(value);
+        await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+      }
+    },
+    async page() {
+      for (const active of [false, true]) {
+        rerender(<PublishedPredictionsPage seasonCode={season.code} active={active} />);
+        await wait(1);
+      }
+    },
+  };
+  await returnTo.tab();
+  await wait(1);
+  expect(screen.getByRole("heading", { name: "Runda 4" })).toBeVisible();
+
+  // A round published while the page was away has to win over the one known before.
+  const next = { ...newer, id: "40000000-0000-0000-0000-000000000003", number: 5, name: "Runda 5" };
+  const [match] = newer.matches;
+  next.matches = [{ ...match, id: "30000000-0000-0000-0000-000000000009" }];
+  next.matches[0].kickoffAt = "2025-05-01T19:00:00Z";
+  published.rounds = [...published.rounds, next];
+  await returnTo.page();
+  expect(screen.getByRole("heading", { name: "Runda 5" })).toBeVisible();
+});
+
 it("calls a linked round unavailable only after a successful read", async () => {
   let offline = false;
   vi.stubGlobal("fetch", async (path: string) => {
@@ -652,6 +713,91 @@ it("shows editable days before completed days and includes the date for future p
   expect(form.getAllByText(/Typuj do 30 kwietnia/).length).toBeGreaterThan(0);
   expect(form.queryByText(/Możesz zmienić typ/)).not.toBeInTheDocument();
 });
+
+it.each([
+  { who: "a player", session: { authenticated: true, player, csrfToken: "token" } },
+  { who: "a guest", session: { authenticated: false, player: null, csrfToken: "guest" } },
+])("keeps the match opened by $who when its date moves to another day", async ({ session }) => {
+  const rounds = editableRounds();
+  const [bayern] = rounds.rounds[1].matches;
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === sessionPath) return Response.json(session);
+    if (path === apiPath) return Response.json(rounds);
+    if (path === predictionsPath) return Response.json({ predictions: [], serverNow });
+    return new Response(null, { status: 404 });
+  });
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+  if (session.authenticated) await screen.findByRole("form", { name: "Typy w kolejce" });
+  fireEvent.click(await screen.findByRole("button", { name: /^Szczegóły.*: Bayern — Inter$/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Bayern — Inter" });
+  expect(dialog).toHaveTextContent("29 kwietnia 2025");
+
+  bayern.kickoffAt = "2025-05-01T19:00:00Z";
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(dialog).toHaveTextContent("1 maja 2025"));
+  expect(screen.getByRole("dialog")).toBe(dialog);
+
+  fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await screen.findByRole("heading", { name: /1 maja 2025/ })).toBeVisible();
+});
+
+it.each([
+  { who: "a player", session: { authenticated: true, player, csrfToken: "token" } },
+  { who: "a guest", session: { authenticated: false, player: null, csrfToken: "guest" } },
+])(
+  "puts the final first for $who once the semi-finals of its round are over",
+  async ({ session }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-05-31T19:30:00Z"));
+    const rounds = publishedRounds();
+    const semiFinals = rounds.rounds[1].matches;
+    const final = {
+      ...fixture(5, "2025-05-31T19:00:00Z", "Arsenal"),
+      tournamentRound: "Final",
+    };
+    final.status = { ...final.status, state: MatchState.Live, elapsedMinutes: 30 };
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path === sessionPath) return Response.json(session);
+      if (path === apiPath) return Response.json(rounds);
+      return Response.json({ predictions: [], serverNow: new Date().toISOString() });
+    });
+
+    async function daysOnScreen() {
+      const { container, unmount } = render(<PublishedPredictionsPage seasonCode={season.code} />);
+      if (session.authenticated) await screen.findByRole("form", { name: "Typy w kolejce" });
+      await screen.findByRole("article", { name: "Barcelona — Inter" });
+      const days = [...container.querySelectorAll(".published-day h3")].map((day) =>
+        day.textContent?.match(/\d+ (kwietnia|maja|czerwca)/)?.at(0),
+      );
+      unmount();
+      return days;
+    }
+
+    // Without a final a finished round keeps the order of its days.
+    expect(await daysOnScreen()).toEqual(["29 kwietnia", "30 kwietnia"]);
+    semiFinals.push(final);
+    expect(await daysOnScreen()).toEqual(["31 maja", "29 kwietnia", "30 kwietnia"]);
+    final.status = { ...final.status, state: MatchState.Finished, elapsedMinutes: 90 };
+    expect(await daysOnScreen()).toEqual(["31 maja", "29 kwietnia", "30 kwietnia"]);
+
+    // Until the semi-finals are over, the final waits in its place.
+    semiFinals[0].status = { ...semiFinals[0].status, state: MatchState.Live };
+    final.status = { ...final.status, state: MatchState.TimeUnconfirmed };
+    expect(await daysOnScreen()).toEqual(["29 kwietnia", "30 kwietnia", "31 maja"]);
+
+    // Between the legs of the semi-finals only the second one takes picks.
+    semiFinals[0].status = { ...semiFinals[0].status, state: MatchState.Finished };
+    semiFinals[1].status = { ...semiFinals[1].status, state: MatchState.Scheduled };
+    semiFinals[1].kickoffAt = "2025-06-01T19:00:00Z";
+    final.kickoffAt = "2025-06-20T19:00:00Z";
+    expect(await daysOnScreen()).toEqual(
+      session.authenticated
+        ? ["1 czerwca", "29 kwietnia", "20 czerwca"]
+        : ["29 kwietnia", "1 czerwca", "20 czerwca"],
+    );
+  },
+);
 
 it("moves to the next missing score across match days and focuses its first empty field", async () => {
   const rounds = editableRounds();
@@ -2212,6 +2358,36 @@ it("shows points and pending results only for saved predictions", async () => {
   expect(
     within(screen.getByRole("article", { name: "Dortmund — Inter" })).queryByText(/pkt|punkty/),
   ).not.toBeInTheDocument();
+});
+
+it("names the score that counts while a match is in extra time", async () => {
+  const rounds = publishedRounds();
+  const [bayern, barcelona] = rounds.rounds[1].matches;
+  bayern.status = {
+    ...bayern.status,
+    state: MatchState.Live,
+    finishType: null,
+    elapsedMinutes: 105,
+  };
+  bayern.scores.regulationTime = { home: 1, away: 1 };
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === sessionPath) {
+      return Response.json({ authenticated: true, player, csrfToken: "player-csrf" });
+    }
+    if (path !== predictionsPath) return Response.json(rounds);
+    const pick = { homeGoals: 2, awayGoals: 1, points: null, revision: originalRevision };
+    return Response.json({
+      predictions: [{ ...pick, matchId: bayern.id, provisionalPoints: 4 }],
+      serverNow: "2025-04-29T21:20:00Z",
+    });
+  });
+  render(<PublishedPredictionsPage seasonCode={season.code} />);
+
+  expect(await screen.findByText("4 pkt na żywo")).toBeVisible();
+  const card = within(screen.getByRole("article", { name: "Bayern — Inter" }));
+  expect(card.getByText("Punkty liczymy za wynik po 90 minutach: 1 : 1.")).toBeVisible();
+  const other = within(screen.getByRole("article", { name: `${barcelona.homeTeam.name} — Inter` }));
+  expect(other.queryByText(/Punkty liczymy/)).toBeNull();
 });
 
 it("retries an unavailable response and then shows the real empty state", async () => {
