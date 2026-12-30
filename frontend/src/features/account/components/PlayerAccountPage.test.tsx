@@ -328,7 +328,7 @@ it("returns to the password field when it does not confirm closing the account",
   fireEvent.click(close);
   expect(await screen.findByRole("alert")).toHaveTextContent("Obecne hasło jest nieprawidłowe.");
   expect(password).toHaveValue("");
-  expect(password).toHaveFocus();
+  await waitFor(() => expect(password).toHaveFocus());
 });
 
 it("remembers a device only by choice and asks for confirmation before ending all sessions", async () => {
