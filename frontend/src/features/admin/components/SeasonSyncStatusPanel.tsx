@@ -200,7 +200,7 @@ export function SeasonSyncStatusPanel({
           <RefreshCw aria-hidden="true" /> Odśwież status
         </Button>
       </div>
-      <div aria-live="polite" aria-atomic="true">
+      <div className="grid gap-3" aria-live="polite" aria-atomic="true">
         {state.status === LoadStatus.Loading && !state.data && (
           <p className="admin-muted">Sprawdzam status synchronizacji…</p>
         )}
