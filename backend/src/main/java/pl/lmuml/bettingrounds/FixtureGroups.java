@@ -26,8 +26,10 @@ final class FixtureGroups {
     static final String FINAL_ROUND = "Final";
     private static final Pattern LEAGUE_ROUND = Pattern.compile("League Stage - (\\d+)");
     private static final int MAX_NAMED = 6;
-    private static final String BEFORE_APPROVAL = "Po zatwierdzeniu nie da się dodać ani usunąć meczu. Jeśli do pierwszego "
-            + "meczu jest czas, zwykle warto poczekać do jutrzejszego pobrania terminarza.";
+    // The button does nothing without the manual import process or after its daily limit.
+    private static final String BEFORE_APPROVAL = "Po zatwierdzeniu nie da się dodać ani usunąć meczu. Najpierw naciśnij "
+            + "„Pobierz wyniki”, a jeśli to nie zadziała i jest czas, poczekaj na jutrzejsze pobranie terminarza. "
+            + "Gdy ostrzeżenie zostanie, i tak zatwierdź rundę przed pierwszym meczem.";
     private static final Comparator<Match> BY_KICKOFF =
             Comparator.comparing(Match::kickoffAt, Comparator.nullsLast(Comparator.naturalOrder()))
                     .thenComparing(Match::id);

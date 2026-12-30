@@ -16,8 +16,9 @@ class RoundProblemsTest {
             + "poprawi terminarz. Jeśli nie zdąży przed pierwszym meczem, bloku nie będzie w typowaniu.";
     private static final String UNKNOWN_STAGE = "Aplikacja nie doda ich do żadnej rundy. Jeśli to mecze Ligi Mistrzów, "
             + "potrzebna jest poprawka w aplikacji.";
-    private static final String BEFORE_APPROVAL = " Po zatwierdzeniu nie da się dodać ani usunąć meczu. Jeśli do pierwszego "
-            + "meczu jest czas, zwykle warto poczekać do jutrzejszego pobrania terminarza.";
+    private static final String BEFORE_APPROVAL = " Po zatwierdzeniu nie da się dodać ani usunąć meczu. Najpierw naciśnij "
+            + "„Pobierz wyniki”, a jeśli to nie zadziała i jest czas, poczekaj na jutrzejsze pobranie terminarza. "
+            + "Gdy ostrzeżenie zostanie, i tak zatwierdź rundę przed pierwszym meczem.";
 
     @Test
     void saysNothingAboutACompleteScheduleAndSkippedQualifiers() {
