@@ -46,7 +46,8 @@ class RoundReminderTest {
         assertThat(content.text()).isEqualTo("""
                 Runda 1: Faza ligowa · kolejka 7. Liczba meczów: 17.
                 Pierwszy mecz: 19.01.2027, 21:00. Zatwierdź rundę przed tą godziną, potem nie da się jej opublikować.
-                Faza ligowa · kolejka 7: Bez meczu w tej kolejce: %s, %s."""
+                Faza ligowa · kolejka 7: Bez meczu w tej kolejce: %s, %s. Po zatwierdzeniu nie da się dodać ani usunąć \
+                meczu. Jeśli do pierwszego meczu jest czas, zwykle warto poczekać do jutrzejszego pobrania terminarza."""
                 .formatted(moved.match().homeTeam(), moved.match().awayTeam()));
     }
 

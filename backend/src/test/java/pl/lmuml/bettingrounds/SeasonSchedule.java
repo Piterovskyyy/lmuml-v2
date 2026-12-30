@@ -124,7 +124,7 @@ final class SeasonSchedule {
     }
 
     RoundOutlook outlook() {
-        return new RoundOutlook(current(), saved, groups(), rounds, calendar, true, now);
+        return new RoundOutlook(fixtures, saved, groups(), rounds, calendar, true, now);
     }
 
     Proposal proposal() {

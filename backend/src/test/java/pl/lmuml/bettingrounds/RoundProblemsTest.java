@@ -1,5 +1,7 @@
 package pl.lmuml.bettingrounds;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import pl.lmuml.bettingrounds.AdminRoundModels.Problem;
 
@@ -9,6 +11,9 @@ class RoundProblemsTest {
 
     private static final String MATCHDAY_7 = "round:League Stage - 7";
     private static final String MATCHDAY_8 = "round:League Stage - 8";
+    private static final String MATCHDAY_9 = "round:League Stage - 9";
+    private static final String BEFORE_APPROVAL = " Po zatwierdzeniu nie da się dodać ani usunąć meczu. Jeśli do pierwszego "
+            + "meczu jest czas, zwykle warto poczekać do jutrzejszego pobrania terminarza.";
 
     @Test
     void saysNothingAboutACompleteScheduleAndSkippedQualifiers() {
@@ -26,21 +31,77 @@ class RoundProblemsTest {
                 .league(7, "2027-01-19T20:00:00Z").league(8, "2027-01-27T20:00:00Z");
         var moved = season.fixtures.removeFirst();
         assertThat(season.group(MATCHDAY_7).warning()).isEqualTo("Bez meczu w tej kolejce: "
-                + moved.match().homeTeam() + ", " + moved.match().awayTeam() + ".");
+                + moved.match().homeTeam() + ", " + moved.match().awayTeam() + "." + BEFORE_APPROVAL);
         assertThat(season.group(MATCHDAY_8).warning()).isNull();
         assertThat(season.proposal().obstacle()).as("a warning, not a block").isNull();
 
         season.match("League Stage - 8", 0, 1, "2027-01-27T20:00:00Z", "NS");
-        assertThat(season.group(MATCHDAY_8).warning()).isEqualTo("Więcej niż jeden mecz: Klub 0, Klub 1.");
+        assertThat(season.group(MATCHDAY_8).warning()).isEqualTo("Więcej niż jeden mecz: Klub 0, Klub 1." + BEFORE_APPROVAL);
         season.draft(4, MATCHDAY_8);
         assertThat(season.group(MATCHDAY_8).warning()).contains("Klub 0");
+    }
+
+    @Test
+    void namesAMatchThatCameAfterItsBlockWasPublished() {
+        var season = new SeasonSchedule("2027-01-22T07:00:00Z")
+                .league(7, "2027-01-19T20:00:00Z").published(1, MATCHDAY_7).league(8, "2027-01-27T20:00:00Z");
+        var late = season.fixtures.remove(18);
+        season.published(2, MATCHDAY_8);
+        assertThat(season.problems()).isEmpty();
+        season.fixtures.add(late);
+        assertThat(season.problems()).containsExactly(new Problem("Faza ligowa · kolejka 8: meczu " + late.teams()
+                + " (27.01.2027, 21:00) nie ma w typowaniu. Pojawił się w terminarzu po zatwierdzeniu rundy, "
+                + "więc nie da się go już dodać.", false));
+        season.dropFromSchedule(late);
+        assertThat(season.problems()).as("nobody will play it").isEmpty();
+        season.fixtures.removeLast();
+
+        var undated = season.match("League Stage - 7", 0, 1, null, "TBD");
+        assertThat(only(season)).startsWith("Faza ligowa · kolejka 7: meczu Klub 0 – Klub 1 (bez terminu)");
+        season.published(3).saved.add(new FixtureGroups.SavedGroup(MATCHDAY_9, "League Stage - 9",
+                season.rounds.getLast().id(), true, List.of(undated.match().id())));
+        assertThat(season.problems()).as("players have it in another round").isEmpty();
+    }
+
+    @Test
+    void namesTheNewEntryOfAMatchCalledOffInAPublishedRound() {
+        for (var status : List.of("CANC", "PST")) {
+            var league = new SeasonSchedule("2027-01-17T07:00:00Z").league(7, "2027-01-19T20:00:00Z").published(1, MATCHDAY_7);
+            var added = league.reschedule(league.fixtures.getFirst(), "2027-02-10T20:00:00Z");
+            league.change(league.fixtures.getFirst(), status, true);
+            assertThat(only(league)).startsWith("Faza ligowa · kolejka 7: meczu " + added.teams() + " (10.02.2027, 21:00)");
+            league.at("2027-02-10T20:00:00Z");
+            assertThat(league.problems()).isEmpty();
+
+            var legs = new SeasonSchedule("2027-04-26T07:00:00Z")
+                    .pairs("Semi-finals", 0, 2, "2027-04-27T19:00:00Z", "2027-05-04T19:00:00Z")
+                    .published(8, "semi-final:first-leg");
+            legs.reschedule(legs.fixtures.getFirst(), "2027-04-29T19:00:00Z");
+            legs.change(legs.fixtures.getFirst(), status, true);
+            assertThat(only(legs)).startsWith("Półfinały: meczu Klub 0 – Klub 1 (29.04.2027, 21:00) nie ma w typowaniu.");
+        }
+    }
+
+    @Test
+    void namesLateMatchesOfAWholePublishedStageAndOfTheFinal() {
+        var season = new SeasonSchedule("2027-04-20T12:00:00Z")
+                .pairs("Semi-finals", 0, 2, "2027-04-27T19:00:00Z", "2027-05-04T19:00:00Z")
+                .published(9, "semi-final:first-leg", "semi-final:second-leg");
+        season.match("Semi-finals", 4, 5, "2027-05-04T19:00:00Z", "NS");
+        assertThat(only(season)).startsWith("Półfinały: meczu Klub 4 – Klub 5 ");
+        season.fixtures.removeLast();
+
+        season.at("2027-05-20T12:00:00Z").match("Final", 0, 2, "2027-06-05T19:00:00Z", "NS");
+        season.published(10, "final").cancel(season.fixtures.getLast());
+        season.match("Final", 0, 3, "2027-06-06T19:00:00Z", "NS");
+        assertThat(only(season)).startsWith("Finał: meczu Klub 0 – Klub 3 (6.06.2027, 21:00) nie ma w typowaniu.");
     }
 
     @Test
     void shortensALongListOfTeams() {
         var season = new SeasonSchedule("2027-01-10T12:00:00Z").league(7, "2027-01-19T20:00:00Z");
         season.match("League Stage - 8", 0, 1, "2027-01-27T20:00:00Z", "NS");
-        assertThat(season.group(MATCHDAY_8).warning()).endsWith(" i jeszcze 28.");
+        assertThat(season.group(MATCHDAY_8).warning()).contains(" i jeszcze 28." + BEFORE_APPROVAL);
     }
 
     @Test

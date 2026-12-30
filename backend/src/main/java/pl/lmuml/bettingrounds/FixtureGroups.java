@@ -25,6 +25,8 @@ final class FixtureGroups {
     static final String FINAL_ROUND = "Final";
     private static final Pattern LEAGUE_ROUND = Pattern.compile("League Stage - (\\d+)");
     private static final int MAX_NAMED = 6;
+    private static final String BEFORE_APPROVAL = "Po zatwierdzeniu nie da się dodać ani usunąć meczu. Jeśli do pierwszego "
+            + "meczu jest czas, zwykle warto poczekać do jutrzejszego pobrania terminarza.";
     private static final Comparator<Match> BY_KICKOFF =
             Comparator.comparing(Match::kickoffAt, Comparator.nullsLast(Comparator.naturalOrder()))
                     .thenComparing(Match::id);
@@ -67,6 +69,25 @@ final class FixtureGroups {
                 .map(Fixture::pair).collect(Collectors.toSet());
         return !pairs.contains(fixture.pair())
                 && (stage != null && pairs.size() >= stage.pairs || pairs.stream().anyMatch(fixture.pair()::sharesTeam));
+    }
+
+    /** Matches that players will not get, because their block was published without them. */
+    static List<Fixture> late(List<Fixture> schedule, List<SavedGroup> saved, boolean championsLeague) {
+        var fixtures = withoutReplaced(schedule, saved);
+        var assigned = assignments(saved);
+        var published = saved.stream().filter(group -> group.published() && !group.matchIds().isEmpty())
+                .map(SavedGroup::key).collect(Collectors.toSet());
+        var blocks = new HashMap<UUID, String>();
+        catalogGroups(fixtures, assigned, championsLeague)
+                .forEach(group -> group.matches().forEach(match -> blocks.put(match.id(), group.key())));
+        finalFixtures(fixtures).forEach(fixture -> blocks.put(fixture.match().id(), FINAL_KEY));
+        return schedule.stream().filter(Fixture::expected).filter(fixture -> !assigned.containsKey(fixture.match().id()))
+                .filter(fixture -> {
+                    if (!fixtures.contains(fixture) || published.contains(blocks.get(fixture.match().id()))) return true;
+                    var stage = championsLeague && fixture.tournamentRound() != null
+                            ? KnockoutStage.fromRound(fixture.tournamentRound()) : null;
+                    return stage != null && published.containsAll(stage.keys());
+                }).toList();
     }
 
     static List<Group> plan(List<Fixture> fixtures, List<SavedGroup> saved, boolean championsLeague) {
@@ -192,7 +213,7 @@ final class FixtureGroups {
         var warnings = new ArrayList<String>();
         if (championsLeague && isLeagueRound(group.tournamentRound())) warnings.addAll(leagueWarnings(fixtures, ids));
         warnings.addAll(named("Ostatni terminarz nie zawiera", unlisted));
-        return warnings.isEmpty() ? null : String.join(" ", warnings);
+        return warnings.isEmpty() ? null : String.join(" ", warnings) + " " + BEFORE_APPROVAL;
     }
 
     /** Every team of the league phase plays exactly once in each of its rounds. */
@@ -230,8 +251,8 @@ final class FixtureGroups {
             if (!displaced(fixture, fixtures)) pairs.computeIfAbsent(fixture.pair(), ignored -> new ArrayList<>()).add(fixture);
         }
 
-        String firstKey = stage.key + ":first-leg";
-        String secondKey = stage.key + ":second-leg";
+        String firstKey = stage.keys().getFirst();
+        String secondKey = stage.keys().getLast();
         var firstLegs = new ArrayList<Fixture>();
         var secondLegs = new ArrayList<Fixture>();
         var gaps = new ArrayList<String>();
@@ -371,6 +392,10 @@ final class FixtureGroups {
             this.round = round;
             this.label = label;
             this.pairs = pairs;
+        }
+
+        List<String> keys() {
+            return List.of(key + ":first-leg", key + ":second-leg");
         }
 
         static KnockoutStage fromRound(String round) {

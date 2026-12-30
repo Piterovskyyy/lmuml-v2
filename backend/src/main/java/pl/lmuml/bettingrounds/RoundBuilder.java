@@ -53,7 +53,8 @@ final class RoundBuilder {
         return read.execute(transaction -> {
             var season = season(seasonCode);
             var saved = store.groups(season.id());
-            var fixtures = store.fixtures(season.id(), saved);
+            var schedule = store.schedule(season.id());
+            var fixtures = withoutReplaced(schedule, saved);
             var rows = store.rounds(season.id());
             var rounds = rows.stream().map(round -> summary(round, saved, fixtures)).toList();
             int nextNumber = rounds.isEmpty() ? 1 : Math.min(MAX_ROUND_NUMBER, rounds.getLast().number() + 1);
@@ -63,7 +64,7 @@ final class RoundBuilder {
                     .map(phase -> new CalendarEntry(phase.tournamentRound(), phaseLabel(phase.tournamentRound()),
                             phase.dates()))
                     .toList();
-            var outlook = new RoundOutlook(fixtures, saved, groups, rows, calendar, season.championsLeague(),
+            var outlook = new RoundOutlook(schedule, saved, groups, rows, calendar, season.championsLeague(),
                     store.publicationTime().toInstant());
             var proposal = outlook.proposal(nextNumber);
             return new Plan(season.season(), nextNumber, groups, rounds, calendar, proposal,

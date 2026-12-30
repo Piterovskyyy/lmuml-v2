@@ -34,6 +34,7 @@ final class RoundOutlook {
     private static final Comparator<Proposal> EARLIEST =
             Comparator.comparing(Proposal::firstKickoffAt, Comparator.nullsLast(Comparator.naturalOrder()));
 
+    private final List<Fixture> schedule;
     private final List<Fixture> fixtures;
     private final List<SavedGroup> saved;
     private final List<Group> groups;
@@ -42,9 +43,10 @@ final class RoundOutlook {
     private final boolean championsLeague;
     private final Instant now;
 
-    RoundOutlook(List<Fixture> fixtures, List<SavedGroup> saved, List<Group> groups, List<RoundRow> rounds,
+    RoundOutlook(List<Fixture> schedule, List<SavedGroup> saved, List<Group> groups, List<RoundRow> rounds,
                  List<CalendarEntry> calendar, boolean championsLeague, Instant now) {
-        this.fixtures = fixtures;
+        this.schedule = schedule;
+        this.fixtures = withoutReplaced(schedule, saved);
         this.saved = saved;
         this.groups = groups;
         this.rounds = rounds;
@@ -112,6 +114,7 @@ final class RoundOutlook {
         }
         draftProblems(proposal, problems);
         startedBlocks(problems);
+        lateMatches(problems);
         if (championsLeague) {
             incompleteStages(problems);
             unknownStages(problems);
@@ -151,13 +154,23 @@ final class RoundOutlook {
         }
     }
 
+    private void lateMatches(List<Problem> problems) {
+        for (var fixture : late(schedule, saved, championsLeague)) {
+            if (started(fixture)) continue;
+            var kickoff = fixture.match().kickoffAt();
+            problems.add(new Problem(phaseLabel(fixture.tournamentRound()) + ": meczu " + fixture.teams() + " ("
+                    + (kickoff == null ? "bez terminu" : format(kickoff)) + ") nie ma w typowaniu. Pojawił się w terminarzu "
+                    + "po zatwierdzeniu rundy, więc nie da się go już dodać.", false));
+        }
+    }
+
     private void incompleteStages(List<Problem> problems) {
         var assignedKeys = saved.stream().map(SavedGroup::key).collect(Collectors.toSet());
         var assignedIds = saved.stream().flatMap(group -> group.matchIds().stream()).collect(Collectors.toSet());
         for (var stage : KnockoutStage.values()) {
             var waiting = fixtures.stream().filter(fixture -> stage.round.equals(fixture.tournamentRound()))
                     .filter(fixture -> !started(fixture) && !assignedIds.contains(fixture.match().id())).toList();
-            if (waiting.isEmpty() || assignedKeys.containsAll(Set.of(stage.key + ":first-leg", stage.key + ":second-leg"))) {
+            if (waiting.isEmpty() || assignedKeys.containsAll(stage.keys())) {
                 continue;
             }
             var gaps = gaps(stage, fixtures, saved);

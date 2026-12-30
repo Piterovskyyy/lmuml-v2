@@ -109,7 +109,7 @@ class RoundStore {
         return withoutReplaced(schedule(seasonId), saved);
     }
 
-    private List<Fixture> schedule(UUID seasonId) {
+    List<Fixture> schedule(UUID seasonId) {
         return jdbc.sql("""
                 SELECT m.id, m.kickoff_at, m.api_round, m.provider_status, m.home_team_id, m.away_team_id,
                     home.name AS home_team, away.name AS away_team,

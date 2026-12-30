@@ -121,7 +121,7 @@ class FixtureGroupsTest {
         var other = league.match("League Stage - 7", 0, 40, "2027-01-19T20:00:00Z", "NS");
         assertThat(ids(league, MATCHDAY_7)).as("its team plays someone else").hasSize(18)
                 .contains(other.match().id()).doesNotContain(skipped.match().id());
-        assertThat(league.group(MATCHDAY_7).warning()).isEqualTo("Bez meczu w tej kolejce: " + skipped.match().awayTeam() + ".");
+        assertThat(league.group(MATCHDAY_7).warning()).startsWith("Bez meczu w tej kolejce: " + skipped.match().awayTeam() + ".");
     }
 
     @Test
