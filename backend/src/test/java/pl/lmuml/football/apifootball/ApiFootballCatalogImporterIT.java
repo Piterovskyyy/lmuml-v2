@@ -386,8 +386,9 @@ class ApiFootballCatalogImporterIT {
         var kind = ApiFootballProRefreshStore.RequestKind.ROUND_CALENDAR;
         var initial = calendarPayload("""
                 {"round":"Round Of 16 ","dates":["2025-03-11","2025-03-04","2025-03-04"]},
+                {"round":"Round of 16","dates":["2025-03-05","2025-03-04"]},
                 {"round":"Final","dates":[]}
-                """, 2);
+                """, 3);
 
         assertThat(proStore.roundCalendarDue(season, EARLY)).isTrue();
         assertThat(proStore.reserve(kind, EARLY)).isTrue();
@@ -408,7 +409,7 @@ class ApiFootballCatalogImporterIT {
         assertThat(JSON.readTree(owner.queryForObject("""
                 SELECT rounds::text FROM lmuml.season_fixture_round_calendars WHERE season_id = ?
                 """, String.class, seasonId))).isEqualTo(JSON.readTree("""
-                [{"tournamentRound":"Round of 16","dates":["2025-03-04","2025-03-11"]}]
+                [{"tournamentRound":"Round of 16","dates":["2025-03-04","2025-03-05","2025-03-11"]}]
                 """));
         assertThat(proStore.roundCalendarDue(season, EARLY.plusSeconds(86_400))).isTrue();
     }
