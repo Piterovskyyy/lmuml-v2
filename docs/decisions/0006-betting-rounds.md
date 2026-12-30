@@ -60,7 +60,7 @@ Układanie rund z bloków, szkice i rezerwacja finału działają jak wcześniej
 
 ## Uzupełnienie z 30 grudnia 2026 r. — mecze pozostawione przez dostawcę
 
-Status: propozycja, do potwierdzenia przez właściciela przy scaleniu.
+Status: przyjęte 30 grudnia 2026 r.
 
 Dostawca czasem zostawia zbędny wpis: mecz odwołany lub przełożony, który podaje obok pod nowym numerem, albo mecz, którego w ogóle nie ma już w terminarzu. Jeden taki wpis blokował cały etap, a usunąć go dało się tylko w bazie.
 
