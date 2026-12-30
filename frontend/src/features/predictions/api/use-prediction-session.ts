@@ -6,6 +6,9 @@ type SessionState =
   | { status: "checking" | "error"; previous?: AuthenticatedSession; endedPlayerId?: string }
   | { status: "ready"; session: PlayerSession; endedPlayerId?: string };
 
+// Longer than the time limit of one request, so checks never overlap.
+const QUIET_CHECK_MS = 20_000;
+
 function subscribeVisibility(notify: () => void) {
   document.addEventListener("visibilitychange", notify);
   return () => document.removeEventListener("visibilitychange", notify);
@@ -20,6 +23,16 @@ function knownPlayer(state: SessionState) {
   return state.session.authenticated ? state.session : undefined;
 }
 
+function confirmedSession(session: PlayerSession) {
+  return (previous: SessionState): SessionState => ({
+    status: "ready",
+    session,
+    endedPlayerId: session.authenticated
+      ? undefined
+      : (knownPlayer(previous)?.player.id ?? previous.endedPlayerId),
+  });
+}
+
 export function usePredictionSession(active: boolean) {
   const visible = useSyncExternalStore(subscribeVisibility, isVisible);
   const enabled = active && visible;
@@ -29,8 +42,23 @@ export function usePredictionSession(active: boolean) {
 
   useEffect(() => {
     if (!enabled || state.status !== "error") return;
+    const controller = new AbortController();
+    // A browser that stayed connected gets no "online" event when the server returns. Until it
+    // answers, leave the message and the focus alone.
+    const timer = window.setInterval(() => {
+      playerAccountApi.session(controller.signal).then(
+        (session) => {
+          if (!controller.signal.aborted) setState(confirmedSession(session));
+        },
+        () => {},
+      );
+    }, QUIET_CHECK_MS);
     window.addEventListener("online", refresh);
-    return () => window.removeEventListener("online", refresh);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+      window.removeEventListener("online", refresh);
+    };
   }, [enabled, refresh, state.status]);
 
   useLayoutEffect(() => {
@@ -46,15 +74,7 @@ export function usePredictionSession(active: boolean) {
     playerAccountApi
       .session(controller.signal)
       .then((session) => {
-        if (!controller.signal.aborted) {
-          setState((previous) => ({
-            status: "ready",
-            session,
-            endedPlayerId: session.authenticated
-              ? undefined
-              : (knownPlayer(previous)?.player.id ?? previous.endedPlayerId),
-          }));
-        }
+        if (!controller.signal.aborted) setState(confirmedSession(session));
       })
       .catch(() => {
         if (!controller.signal.aborted) {

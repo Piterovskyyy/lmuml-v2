@@ -103,7 +103,7 @@ type HomeState = {
   shared: PlayersPredictions["players"];
   /** The signed-in player's saved picks, by match. */
   saved: Record<string, [number, number]>;
-  failing: ("session" | "rounds" | "ranking" | "recap" | "shared" | "picks")[];
+  failing: ("session" | "rounds" | "ranking" | "recap" | "shared" | "picks" | "save")[];
 };
 
 /** Answers the requests Start makes. Change the returned state between refreshes. */
@@ -160,6 +160,7 @@ export function serveHome(initial: Partial<HomeState> = {}) {
     }
     if (path.endsWith("/predictions")) {
       if (init?.method === "POST") {
+        if (state.failing.includes("save")) return new Response(null, { status: 503 });
         const { predictions } = JSON.parse(String(init.body)) as {
           predictions: { matchId: string; homeGoals: number; awayGoals: number }[];
         };

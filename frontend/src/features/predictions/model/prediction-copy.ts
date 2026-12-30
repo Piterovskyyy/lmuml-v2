@@ -31,10 +31,12 @@ export const predictionCopy = {
   missingCount: (count: number) => `Do uzupełnienia (${count})`,
   noMissingPicks: "Wszystkie otwarte mecze mają zapisany typ.",
   noOpenMatches: "W tej rundzie nie ma już meczów otwartych do typowania.",
+  unsavedCount: (count: number) => `Niezapisane typy: ${count}`,
   readyToSave: (count: number) => `Gotowe do zapisania: ${count}.`,
+  missedKickoff: (count: number) => `Nie zapisano przed meczem: ${count}.`,
   serverUnavailable: "Brak połączenia z serwerem. Nie udało się sprawdzić sesji ani zapisu typów.",
   picksUnavailable: "Nie udało się pobrać Twoich typów.",
-  draftsKept: "Niezapisane wyniki czekają na tym urządzeniu.",
+  draftsKept: "Wpisane wyniki są nadal na tym urządzeniu.",
   regulationTimeOnly:
     "Typujesz wynik po 90 minutach z doliczonym czasem. Dogrywka i karne się nie liczą.",
 } as const;
@@ -58,7 +60,9 @@ export function formatPredictionFeedback(feedback: PredictionFeedback): string {
     case "saved":
       return [
         feedback.saved > 0 ? `Zapisano teraz: ${feedback.saved}.` : "",
-        feedback.rejected > 0 ? `Odrzucone typy: ${feedback.rejected}.` : "",
+        feedback.rejectedMatchIds.length > 0
+          ? `Odrzucone typy: ${feedback.rejectedMatchIds.length}.`
+          : "",
         feedback.conflicts > 0 ? "Typy zmieniły się w innej sesji. Sprawdź aktualne zapisy." : "",
       ]
         .filter(Boolean)

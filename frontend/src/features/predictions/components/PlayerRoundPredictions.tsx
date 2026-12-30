@@ -98,7 +98,7 @@ export function PlayerRoundPredictions({
   }
 
   const picks = summarizeRoundPicks(predictions, round.matches);
-  const { openMatches, missingMatches, changed, ready, savedCount, countedCount } = picks;
+  const { openMatches, missingMatches, changed, tooLate, ready, savedCount, countedCount } = picks;
   const incomplete = picks.incompleteCount;
   const openWithdrawals = openMatches.flatMap((match) => {
     const saved = entry(match).saved;
@@ -122,8 +122,8 @@ export function PlayerRoundPredictions({
   const review = changed.filter((match) => entry(match).needsReview);
   const interactive = active && !editor.recovering;
   const feedback = editor.feedback;
-  const editing =
-    changed.length > 0 && !feedback && !editor.loading && !editor.saving && !editor.withdrawing;
+  const idle = !editor.loading && !editor.saving && !editor.withdrawing;
+  const editing = changed.length > 0 && !feedback && idle;
 
   function focusNextMissing() {
     const previous = lastJump.current;
@@ -205,17 +205,23 @@ export function PlayerRoundPredictions({
             )}
           </div>
         )}
-        {(openMatches.length > 0 || editor.saving || feedback) && (
+        {(openMatches.length > 0 || tooLate.length > 0 || editor.saving || feedback) && (
           <div className="prediction-save-bar">
             <div className="prediction-save-copy" data-editing={editing}>
               <p role="status">{roundSaveStatus(editor, picks, round.unavailableMatchCount)}</p>
               {feedback?.kind === "saved" && missingMatches.length > 0 && (
                 <p>Do uzupełnienia: {missingMatches.length}</p>
               )}
+              {editing && tooLate.length > 0 && (
+                // The status above says it too. It is hidden on that screen, but not from readers.
+                <p className="prediction-missed-kickoff" aria-hidden="true">
+                  {predictionCopy.missedKickoff(tooLate.length)}
+                </p>
+              )}
               {changed.length > 0 && (
-                <p data-repeats-status={editing && ready.length === changed.length}>
+                <p data-repeats-status={idle && ready.length === changed.length}>
                   <span className={incomplete > 0 ? "prediction-unsaved-partial" : undefined}>
-                    Niezapisane zmiany: {changed.length}
+                    {predictionCopy.unsavedCount(changed.length)}
                   </span>
                   {incomplete > 0 && (
                     <span className="prediction-incomplete-hint">Uzupełnij oba pola</span>

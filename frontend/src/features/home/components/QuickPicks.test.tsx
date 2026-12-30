@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MatchState } from "@/features/matches/model/match-status";
 import { PublishedPredictionsPage } from "@/features/predictions/components/PublishedPredictionsPage";
 import {
+  guest,
   homeMatch,
   homeRound,
   homeSeason,
@@ -10,6 +12,7 @@ import {
   serveHome,
   signedIn,
 } from "@/test/home-server";
+import { mockIntersectionObserver } from "@/test/mock-intersection-observer";
 import { mockWebSocket } from "@/test/mock-web-socket";
 import { HomePage } from "../HomePage";
 
@@ -30,6 +33,11 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+const screens = [
+  { name: "Start", Page: HomePage },
+  { name: "My Picks", Page: PublishedPredictionsPage },
+];
 
 const renderHome = () => render(<HomePage seasonCode={homeSeason} />);
 const goals = (team: string, home: string) =>
@@ -107,6 +115,55 @@ it("explains the state of each pick", async () => {
   expect(goals("Bayern", "Bayern")).toHaveAccessibleDescription("Niezapisany");
 });
 
+it("names unsaved picks before it calls any missing or all of them saved", async () => {
+  serveHome({ rounds: [closest], saved: { [matchId(1)]: [2, 1], [matchId(3)]: [0, 0] } });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 1 typu" });
+  type(goals("Arsenal", "Arsenal"), "5");
+  expect(screen.getByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
+  pick("Bayern", ["1", "0"]);
+  expect(screen.getByRole("heading", { name: "Niezapisane typy: 2" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (2)" }));
+  expect(await screen.findByRole("heading", { name: "Masz wszystkie typy" })).toBeVisible();
+  type(goals("Bayern", "Bayern"), "3");
+  expect(screen.queryByRole("heading", { name: "Masz wszystkie typy" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
+});
+
+it.each(screens)(
+  "sends a correction typed during a save with the next one on $name",
+  async ({ Page }) => {
+    const server = serveHome({ rounds: [closest] });
+    render(<Page seasonCode={homeSeason} />);
+    await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+    pick("Bayern", ["6", "5"]);
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+    type(goals("Bayern", "Bayern"), "7");
+
+    expect(await screen.findByText("Zapisano teraz: 1. Gotowe do zapisania: 1.")).toBeVisible();
+    expect(screen.getByText("Niezapisane typy: 1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+    expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+    expect(server.state.saved).toEqual({ [matchId(2)]: [7, 5] });
+    expect(screen.queryByText("Niezapisane typy: 1")).toBeNull();
+  },
+);
+
+it("counts unsaved picks with the same words in My Picks", async () => {
+  serveHome({ rounds: [closest] });
+  const home = renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  pick("Bayern", ["2", "2"]);
+  expect(screen.getByText("Niezapisane typy: 1")).toBeVisible();
+  expect(screen.getByText("Gotowe do zapisania: 1.")).toBeVisible();
+  home.unmount();
+
+  render(<PublishedPredictionsPage seasonCode={homeSeason} />);
+  expect(await screen.findByText("Niezapisane typy: 1")).toBeInTheDocument();
+  expect(screen.getByText("Gotowe do zapisania: 1.")).toBeVisible();
+});
+
 it("keeps the round being typed in and its draft when some of its matches kick off", async () => {
   vi.useRealTimers();
   vi.useFakeTimers();
@@ -143,6 +200,100 @@ it("reports a pick that was not saved before the last kickoff of the round", asy
   expect(screen.queryByRole("button", { name: "Wpisz typy" })).toBeNull();
 });
 
+it.each(screens)(
+  "says on $name that a change missed the kickoff, for as long as that match is on",
+  async ({ Page }) => {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+    const saved = Object.fromEntries(
+      closest.matches.map(({ id }): [string, [number, number]] => [id, [2, 1]]),
+    );
+    const server = serveHome({ rounds: [closest], saved });
+    const open = async () => {
+      const view = render(<Page seasonCode={homeSeason} />);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      return view;
+    };
+    const view = await open();
+    expect(screen.getByText("Wszystkie typy zapisane.")).toBeVisible();
+    type(goals("Bayern", "Bayern"), "9");
+
+    await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
+    expect(screen.getByText("Nie zapisano przed meczem: 1.")).toBeVisible();
+    expect(screen.queryByText("Wszystkie typy zapisane.")).toBeNull();
+    type(goals("Celtic", "Celtic"), "0");
+    expect(screen.getByText("Gotowe do zapisania: 1. Nie zapisano przed meczem: 1.")).toBeVisible();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" })));
+    expect(screen.getByText("Zapisano teraz: 1. Nie zapisano przed meczem: 1.")).toBeVisible();
+
+    view.unmount();
+    const [arsenal, , celtic] = closest.matches;
+    const bayern = homeMatch(2, "Bayern", "2026-10-21T18:45:00Z", MatchState.Finished, [1, 0]);
+    server.state.rounds = [homeRound(4, [arsenal, bayern, celtic])];
+    await open();
+    expect(screen.getByText("Wszystkie typy zapisane.")).toBeVisible();
+  },
+);
+
+it("keeps a missed kickoff in the save bar of My Picks while the player types on a short phone", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  serveHome({ rounds: [closest] });
+  await act(async () => render(<PublishedPredictionsPage seasonCode={homeSeason} />));
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  // A short screen hides the status while the player types, so the bar needs a line of its own.
+  const missed = () =>
+    screen.queryByText("Nie zapisano przed meczem: 1.", { ignore: "[role=status]" });
+  pick("Bayern", ["2", "2"]);
+  expect(missed()).toBeNull();
+
+  await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
+  expect(missed()).toBeNull();
+  type(goals("Celtic", "Celtic"), "4");
+  expect(missed()?.parentElement).toHaveAttribute("data-editing", "true");
+  // The hidden status still says it to a screen reader, so the visible copy must not repeat it.
+  expect(missed()).toHaveAttribute("aria-hidden", "true");
+  expect(screen.getByRole("status")).toHaveTextContent(/^Nie zapisano przed meczem: 1\./);
+});
+
+it.each(screens)("counts a pick refused at kickoff once on $name", async ({ Page }) => {
+  serveHome({ rounds: [closest] });
+  render(<Page seasonCode={homeSeason} />);
+  await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+  pick("Bayern", ["2", "2"]);
+  const serve = globalThis.fetch;
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    if (options?.method !== "POST") return serve(path, options);
+    const serverNow = "2026-10-21T18:45:01Z";
+    vi.setSystemTime(new Date(serverNow));
+    const rejected = [{ matchId: matchId(2), reason: "LOCKED" }];
+    return Response.json({ saved: [], rejected, serverNow });
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+
+  expect(await screen.findByText("Nie zapisano przed meczem: 1.")).toBeVisible();
+  expect(screen.queryByText(/Odrzucone typy/)).toBeNull();
+  type(goals("Celtic", "Celtic"), "4");
+  const status = { selector: "[role=status]" };
+  expect(await screen.findByText(/^Nie zapisano przed meczem: 1\./, status)).toBeInTheDocument();
+});
+
+it("says in My Picks that a change missed the last kickoff of the round", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
+  serveHome({ rounds: [homeRound(4, closest.matches.slice(0, 2))] });
+  await act(async () => render(<PublishedPredictionsPage seasonCode={homeSeason} />));
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  pick("Bayern", ["2", "2"]);
+
+  await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
+  expect(screen.getByText("Nie zapisano przed meczem: 1.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /^Zapisz typy/ })).toBeNull();
+});
+
 it("keeps the draft when moving from Start to My Picks", async () => {
   serveHome({ rounds: [later, closest] });
   const home = renderHome();
@@ -163,4 +314,122 @@ it("offers a retry when the player's picks cannot be read", async () => {
   server.state.failing = [];
   fireEvent.click(retry);
   expect(await screen.findByRole("heading", { name: "Brakuje 3 typów" })).toBeVisible();
+});
+
+it("shows the whole message to a player who loses the server while saving", async () => {
+  const server = serveHome({ rounds: [closest] });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  pick("Bayern", ["2", "2"]);
+  const scroll = vi.mocked(HTMLElement.prototype.scrollIntoView);
+  scroll.mockClear();
+  server.state.failing = ["save", "session"];
+  // WebKit does not focus a tapped button. The view around it gets focus instead.
+  screen.getByRole("main").focus();
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Brak połączenia z serwerem.");
+  expect(screen.getByRole("button", { name: "Spróbuj ponownie" })).toHaveFocus();
+  expect(scroll.mock.contexts).toEqual([alert.parentElement]);
+
+  server.state.failing = [];
+  fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+  expect(await screen.findByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
+  expect(goals("Bayern", "Bayern")).toHaveValue("2");
+});
+
+it("does not call a pick unsaved or missing while Start checks a save that lost its answer", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-21T18:44:55Z"));
+  const showOnScreen = mockIntersectionObserver();
+  const live = homeMatch(1, "Arsenal", "2026-10-21T17:00:00Z", MatchState.Live, [1, 0]);
+  serveHome({ rounds: [homeRound(4, [live, ...closest.matches.slice(1)])] });
+  const wait = (milliseconds: number) => act(async () => vi.advanceTimersByTimeAsync(milliseconds));
+  await act(async () => renderHome());
+  await act(() => vi.dynamicImportSettled());
+  await wait(1);
+  pick("Bayern", ["2", "2"]);
+  showOnScreen(screen.getByRole("form", { name: "Szybkie typowanie" }).parentElement!, false);
+  expect(screen.getByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
+
+  const serve = globalThis.fetch;
+  let finishRead: (() => void) | undefined;
+  let answerLost = false;
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    const response = await serve(path, options);
+    if (options?.method === "POST") {
+      answerLost = true;
+      throw new TypeError("Failed to fetch");
+    }
+    if (answerLost && path.endsWith(`${roundId(4)}/predictions`)) {
+      await new Promise<void>((resolve) => (finishRead = resolve));
+    }
+    return response;
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  await wait(1);
+  expect(finishRead).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Twoje typy" })).toBeVisible();
+  const row = within(screen.getByRole("group", { name: "Twój typ: Bayern – Milan" }));
+  expect(row.getByText("Sprawdzam zapis…")).toBeVisible();
+  for (const claim of screen.queryAllByText(/Niezapisan|Brakuje \d+ typ/)) {
+    expect(claim).not.toBeVisible();
+  }
+  expect(screen.queryByRole("button", { name: /Przejdź do zapisu|Wpisz typy/ })).toBeNull();
+
+  // The match kicks off before the stored picks are known.
+  await wait(6_000);
+  expect(screen.getByText(/^Bayern – Milan:/)).toHaveTextContent(
+    "Bayern – Milan: Sprawdzam zapis…",
+  );
+  await act(async () => finishRead?.());
+  await wait(1);
+  expect(screen.getByRole("heading", { name: "Brakuje 1 typu" })).toBeVisible();
+  expect(screen.queryByText(/^Bayern – Milan:/)).toBeNull();
+});
+
+it("tells a player on Start that the session ended and that the typed scores are kept", async () => {
+  const server = serveHome({ rounds: [closest] });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  pick("Bayern", ["2", "2"]);
+  const scroll = vi.mocked(HTMLElement.prototype.scrollIntoView);
+  scroll.mockClear();
+  server.state.failing = ["save"];
+  server.state.session = guest;
+  screen.getByRole("main").focus();
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(
+    "Sesja zakończona. Zaloguj się ponownie, aby wrócić do swoich typów. Wpisane wyniki są nadal na tym urządzeniu.",
+  );
+  const signIn = screen.getByRole("link", { name: "Zaloguj się" });
+  expect(signIn).toHaveAttribute("href", `#konto?round=${roundId(4)}`);
+  expect(signIn).toHaveFocus();
+  expect(scroll.mock.contexts).toEqual([alert.parentElement]);
+  expect(screen.queryByRole("link", { name: "Załóż konto" })).toBeNull();
+});
+
+it("does not take focus from another part of the page when the connection drops", async () => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const server = serveHome({ rounds: [closest] });
+  render(
+    <>
+      <a href="#konto">Konto</a>
+      <HomePage seasonCode={homeSeason} />
+    </>,
+  );
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  const link = screen.getByRole("link", { name: "Konto" });
+  link.focus();
+  server.state.failing = ["session"];
+  for (const away of [true, false]) {
+    hidden.mockReturnValue(away);
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  }
+  expect(await screen.findByRole("alert")).toHaveTextContent("Brak połączenia z serwerem.");
+  expect(link).toHaveFocus();
 });

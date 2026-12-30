@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchState } from "@/features/matches/model/match-status";
 import {
   guest,
@@ -13,6 +13,7 @@ import {
   serveHome,
   standings,
 } from "@/test/home-server";
+import { mockIntersectionObserver } from "@/test/mock-intersection-observer";
 import { mockWebSocket } from "@/test/mock-web-socket";
 import type { RoundRecap } from "./api/round-recap";
 import { HomePage } from "./HomePage";
@@ -50,11 +51,13 @@ const liveRound = homeRound(4, [
 ]);
 
 let sockets: ReturnType<typeof mockWebSocket>;
+let showOnScreen: ReturnType<typeof mockIntersectionObserver>;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
   sockets = mockWebSocket();
+  showOnScreen = mockIntersectionObserver();
 });
 
 afterEach(() => {
@@ -65,6 +68,14 @@ afterEach(() => {
 const renderHome = (seasonCode = homeSeason) => render(<HomePage seasonCode={seasonCode} />);
 const title = (name: string | RegExp) => screen.findByRole("heading", { level: 1, name });
 const region = async (name: string) => within(await screen.findByRole("region", { name }));
+
+const goals = (team: string, home: string) =>
+  screen.getByRole("textbox", { name: `Gole: ${team}, mecz ${home} — Milan` });
+const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+const shortcut = (action = /Wpisz typy|Przejdź do zapisu/) =>
+  screen.queryByRole("button", { name: action })?.parentElement;
+const scrollPicks = (onScreen: boolean) =>
+  showOnScreen(screen.getByRole("form", { name: "Szybkie typowanie" }).parentElement!, onScreen);
 
 async function receiveResults(revision: number) {
   await act(async () => {
@@ -139,6 +150,356 @@ it("shows the live place next to the official one and leads to the missing picks
   expect(
     screen.getByRole("textbox", { name: "Gole: Barcelona, mecz Barcelona — Milan" }),
   ).toHaveFocus();
+});
+
+it("leads from the top of Start to saving once a pick is typed in", async () => {
+  const round = homeRound(4, [
+    ...liveRound.matches,
+    homeMatch(4, "Celtic", "2026-10-22T19:00:00Z"),
+  ]);
+  serveHome({ rounds: [round, played], saved: { [matchId(3)]: [1, 1] } });
+  renderHome();
+  await screen.findByRole("button", { name: "Wpisz typy" });
+  expect(shortcut()).toHaveTextContent(/Brakuje 1 typuTypuj do 22 października, 21:00/);
+  fireEvent.click(screen.getByRole("button", { name: /21:00.*1 z 1/ }));
+  type(goals("Barcelona", "Barcelona"), "");
+  scrollPicks(false);
+  expect(shortcut()).toHaveTextContent(/Niezapisane typy: 1Typuj do 21:00/);
+  // An incomplete score cannot be saved yet, so the empty field comes first.
+  fireEvent.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
+  expect(goals("Barcelona", "Barcelona")).toHaveFocus();
+
+  type(goals("Barcelona", "Barcelona"), "4");
+  fireEvent.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
+  const save = screen.getByRole("button", { name: "Zapisz typy (1)" });
+  expect(save).toHaveFocus();
+  fireEvent.click(save);
+  expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+  scrollPicks(false);
+  expect(shortcut()).toHaveTextContent(/^Brakuje 1 typuTypuj do 22 października, 21:00/);
+});
+
+it("leads from the top of Start to a pick that has to be confirmed before saving", async () => {
+  const [arsenal, barcelona] = liveRound.matches;
+  const celtic = homeMatch(4, "Celtic", "2026-10-21T19:00:00Z");
+  const server = serveHome({ rounds: [homeRound(4, [arsenal, celtic, barcelona]), played] });
+  renderHome();
+  await screen.findByRole("button", { name: "Wpisz typy" });
+  type(goals("Barcelona", "Barcelona"), "2");
+  type(goals("Milan", "Barcelona"), "2");
+  scrollPicks(false);
+  // Another device saves a different score, so this draft needs the player's decision.
+  server.state.saved[matchId(3)] = [1, 1];
+  await receiveResults(1);
+  const confirm = await screen.findByRole("button", { name: "Potwierdź swój szkic" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
+  expect(confirm).toHaveFocus();
+  expect(vi.mocked(HTMLElement.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(confirm);
+  fireEvent.click(confirm);
+  fireEvent.click(screen.getByRole("button", { name: "Przejdź do zapisu" }));
+  expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toHaveFocus();
+});
+
+it("keeps pointing to an unsaved pick after a failed refresh, but not to a missing one", async () => {
+  const server = serveHome({ rounds: [liveRound, played] });
+  renderHome();
+  expect(await screen.findByRole("button", { name: "Wpisz typy" })).toBeVisible();
+  server.state.failing = ["picks"];
+  await receiveResults(1);
+  expect(await screen.findByText("Nie udało się odświeżyć Twoich typów.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Wpisz typy" })).toBeNull();
+  type(goals("Barcelona", "Barcelona"), "2");
+  scrollPicks(false);
+  expect(screen.getByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
+});
+
+// WebKit does not make up for a change above the fields, so the next tap lands in another match.
+it.each([
+  ["the card leaves the screen", () => scrollPicks(false)],
+  [
+    "the player leaves the tab",
+    () => {
+      const hidden = vi.spyOn(document, "hidden", "get");
+      for (const value of [true, false]) {
+        hidden.mockReturnValue(value);
+        act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      }
+    },
+  ],
+])("adds nothing above the picks during a change until %s", async (_, leave) => {
+  serveHome({ rounds: [liveRound, played], saved: { [matchId(3)]: [1, 0] } });
+  renderHome();
+  expect(await screen.findByRole("heading", { name: "Masz wszystkie typy" })).toBeVisible();
+  scrollPicks(true);
+  type(goals("Barcelona", "Barcelona"), "4");
+  expect(screen.getByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
+  expect(shortcut()).toBeUndefined();
+  type(goals("Milan", "Barcelona"), "3");
+  expect(shortcut()).toBeUndefined();
+
+  leave();
+  expect(await screen.findByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
+  expect(shortcut()).toHaveTextContent(/^Niezapisane typy: 1/);
+});
+
+it.each([
+  ["the last missing pick", "Wpisz typy"],
+  ["picks typed on an earlier visit", "Przejdź do zapisu"],
+])("keeps the space above the card after saving %s", async (name, action) => {
+  const celtic = homeMatch(4, "Celtic", "2026-10-21T19:00:00Z");
+  const server = serveHome({
+    rounds: [homeRound(4, [...liveRound.matches, celtic]), played],
+    saved: { [matchId(4)]: [1, 0] },
+  });
+  const visit = renderHome();
+  await screen.findByRole("button", { name: "Wpisz typy" });
+  type(goals("Barcelona", "Barcelona"), "2");
+  type(goals("Milan", "Barcelona"), "2");
+  if (name !== "the last missing pick") {
+    visit.unmount();
+    renderHome();
+  }
+  const place = (await screen.findByRole("button", { name: action })).parentElement;
+  scrollPicks(true);
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+  expect(server.state.saved).toEqual({ [matchId(3)]: [2, 2], [matchId(4)]: [1, 0] });
+
+  // There is nothing left to report, but the next tap must still land in the field it aims at.
+  expect(place).toBeInTheDocument();
+  expect(place).not.toBeVisible();
+  act(() => goals("Celtic", "Celtic").focus());
+  expect(place).toBeInTheDocument();
+  expect(place).not.toBeVisible();
+
+  scrollPicks(false);
+  expect(place).not.toBeInTheDocument();
+});
+
+it("adds nothing above the picks when a change is saved without leaving them", async () => {
+  const server = serveHome({ rounds: [liveRound, played], saved: { [matchId(3)]: [1, 0] } });
+  renderHome();
+  await screen.findByRole("heading", { name: "Masz wszystkie typy" });
+  type(goals("Barcelona", "Barcelona"), "4");
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  expect(shortcut()).toBeUndefined();
+  expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+  expect(shortcut()).toBeUndefined();
+  scrollPicks(false);
+  expect(shortcut()).toBeUndefined();
+  expect(server.state.saved).toEqual({ [matchId(3)]: [4, 0] });
+});
+
+it("keeps counting missing picks above the card while the player types them in", async () => {
+  const celtic = homeMatch(4, "Celtic", "2026-10-22T19:00:00Z");
+  serveHome({ rounds: [homeRound(4, [...liveRound.matches, celtic]), played] });
+  renderHome();
+  await screen.findByRole("button", { name: "Wpisz typy" });
+  const before = shortcut()?.textContent;
+  expect(before).toMatch(/^Brakuje 2 typówTypuj do 21:00/);
+  type(goals("Barcelona", "Barcelona"), "4");
+  type(goals("Milan", "Barcelona"), "3");
+  expect(shortcut()?.textContent).toBe(before);
+
+  // The first kickoff is filled in, so the shortcut leads to the next empty field.
+  fireEvent.click(screen.getByRole("button", { name: "Wpisz typy" }));
+  expect(goals("Celtic", "Celtic")).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  expect(await screen.findByText(/^Zapisano teraz: 1\./)).toBeVisible();
+  expect(shortcut()).toHaveTextContent(/^Brakuje 1 typuTypuj do 22 października, 21:00/);
+
+  type(goals("Celtic", "Celtic"), "1");
+  scrollPicks(false);
+  expect(shortcut()).toHaveTextContent(/^Niezapisane typy: 1/);
+});
+
+it("points to unsaved picks from an earlier visit at once and keeps their place while typing", async () => {
+  const celtic = homeMatch(4, "Celtic", "2026-10-22T19:00:00Z");
+  serveHome({
+    rounds: [homeRound(4, [...liveRound.matches, celtic]), played],
+    saved: { [matchId(3)]: [1, 0], [matchId(4)]: [1, 0] },
+  });
+  const visit = renderHome();
+  await screen.findByRole("heading", { name: "Masz wszystkie typy" });
+  fireEvent.click(screen.getByRole("button", { name: /22 paź/ }));
+  type(goals("Celtic", "Celtic"), "4");
+  visit.unmount();
+
+  renderHome();
+  await screen.findByRole("button", { name: "Przejdź do zapisu" });
+  scrollPicks(true);
+  const deadline = /Typuj do 22 października, 21:00/;
+  expect(shortcut()).toHaveTextContent(/^Niezapisane typy: 1/);
+  expect(shortcut()).toHaveTextContent(deadline);
+
+  // Another kickoff joins, but its shorter deadline must not change the height now.
+  type(goals("Barcelona", "Barcelona"), "2");
+  expect(shortcut()).toHaveTextContent(/^Niezapisane typy: 2/);
+  expect(shortcut()).toHaveTextContent(deadline);
+
+  // With the saved scores typed back there is nothing to report. Only the space stays.
+  type(goals("Barcelona", "Barcelona"), "1");
+  fireEvent.click(screen.getByRole("button", { name: /22 paź/ }));
+  const place = screen.getByRole("button", { name: "Przejdź do zapisu" }).parentElement;
+  type(goals("Celtic", "Celtic"), "1");
+  expect(place).toBeInTheDocument();
+  expect(place).not.toBeVisible();
+  scrollPicks(false);
+  expect(place).not.toBeInTheDocument();
+});
+
+describe("while the player edits the picks", () => {
+  /** Lays out the picks at a place in the document, on a page that does not scroll by itself. */
+  async function editPicks(scrolled: number, end = 2_000) {
+    const layouts = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly notify: () => void) {}
+        observe = (element: Element) => void layouts.set(element, this.notify);
+        disconnect = () => layouts.clear();
+      },
+    );
+    const { style } = document.documentElement;
+    const view = { scrolled, picks: 550, content: end + window.innerHeight };
+    /** The browser never leaves the page scrolled below its end. */
+    const scrollTo = (top: number) => {
+      const height = Math.max(view.content, parseFloat(style.minHeight) || 0);
+      view.scrolled = Math.min(Math.max(0, top), height - window.innerHeight);
+    };
+    vi.spyOn(window, "scrollY", "get").mockImplementation(() => {
+      scrollTo(view.scrolled);
+      return view.scrolled;
+    });
+    vi.spyOn(window, "scrollBy").mockImplementation((options) =>
+      scrollTo(view.scrolled + ((options as ScrollToOptions).top ?? 0)),
+    );
+    vi.spyOn(document.body, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, -view.scrolled, 300, view.content),
+    );
+    const server = serveHome({ rounds: [liveRound, played] });
+    renderHome();
+    await screen.findByRole("button", { name: "Wpisz typy" });
+    const page = screen.getByRole("form", { name: "Szybkie typowanie" }).closest(".home-start")!;
+    const list = page.querySelector(".home-pick-list")!;
+    vi.spyOn(list, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, view.picks - view.scrolled, 300, 200),
+    );
+    const move = (picks: number) => {
+      view.content += picks - view.picks;
+      view.picks = picks;
+      scrollTo(view.scrolled);
+    };
+    /** Several layouts can come before the browser calls the observers. */
+    const layOut = (picks: number, { before = picks, resized = document.body as Element } = {}) => {
+      move(before);
+      move(picks);
+      layouts.get(resized)?.();
+      scrollTo(view.scrolled);
+    };
+    act(() => goals("Barcelona", "Barcelona").focus());
+    return { server, view, page, layOut, scrollTo };
+  }
+
+  it("scrolls by as much as the page above the picks changes", async () => {
+    const { server, view, layOut } = await editPicks(200);
+    server.state.failing = ["ranking"];
+    await receiveResults(1);
+    expect(await screen.findByText(/^Nie udało się odświeżyć wyników/)).toBeVisible();
+    layOut(660);
+    expect(view.scrolled).toBe(310);
+    layOut(660);
+    expect(view.scrolled).toBe(310);
+    // The notice goes away with the next good answer.
+    layOut(550);
+    expect(view.scrolled).toBe(200);
+
+    // Two mechanisms at once would scroll twice.
+    const { style } = document.documentElement;
+    expect(style.getPropertyValue("overflow-anchor")).toBe("none");
+    scrollPicks(false);
+    expect(style.getPropertyValue("overflow-anchor")).toBe("");
+    expect(style.minHeight).toBe("");
+    layOut(700);
+    expect(view.scrolled).toBe(200);
+  });
+
+  it("stays at the top when content above the picks goes away and comes back", async () => {
+    const { view, layOut } = await editPicks(0);
+    layOut(460);
+    layOut(550);
+    expect(view.scrolled).toBe(0);
+  });
+
+  it("forgets the distance it could not scroll once the player scrolls", async () => {
+    const { view, layOut, scrollTo } = await editPicks(0);
+    layOut(460);
+    scrollTo(300);
+    layOut(480);
+    expect(view.scrolled).toBe(320);
+  });
+
+  it("keeps the place near the end of a page that gets shorter", async () => {
+    const { view, layOut } = await editPicks(1_000, 1_060);
+    layOut(356);
+    expect(view.scrolled).toBe(806);
+    // Nothing is left of the old height below the page.
+    expect(document.documentElement.style.minHeight).toBe(`${view.content}px`);
+  });
+
+  it("keeps the place when content goes away and comes back at the end of the page", async () => {
+    const { view, layOut } = await editPicks(1_060, 1_060);
+    layOut(540, { before: 356 });
+    expect(view.scrolled).toBe(1_050);
+    layOut(550, { before: 340 });
+    expect(view.scrolled).toBe(1_060);
+  });
+
+  it("takes the place from the next tap when a save shortened the end of the page", async () => {
+    const { view, layOut } = await editPicks(1_060, 1_060);
+    view.content -= 30;
+    layOut(550);
+    expect(view.scrolled).toBe(1_030);
+    fireEvent.pointerDown(goals("Barcelona", "Barcelona"));
+    view.content += 30;
+    layOut(550);
+    expect(view.scrolled).toBe(1_030);
+  });
+
+  it("lets the app go to the top while the page gets shorter", async () => {
+    const { view, layOut } = await editPicks(400);
+    view.scrolled = 0;
+    layOut(500);
+    expect(view.scrolled).toBe(0);
+  });
+
+  it("follows the player who scrolls while the results change", async () => {
+    const { view, layOut, scrollTo } = await editPicks(200);
+    scrollTo(290);
+    layOut(600);
+    expect(view.scrolled).toBe(340);
+  });
+
+  it("leaves the place to the browser when the phone is turned", async () => {
+    const { view, page, layOut } = await editPicks(200);
+    vi.spyOn(page, "clientWidth", "get").mockReturnValue(800);
+    layOut(400);
+    expect(view.scrolled).toBe(200);
+    layOut(420);
+    expect(view.scrolled).toBe(220);
+  });
+
+  it("follows the height of every card, also one added after the first tap", async () => {
+    const { view, page, layOut } = await editPicks(200);
+    layOut(560, { resized: page.children[0] });
+    expect(view.scrolled).toBe(210);
+    const live = page.insertBefore(document.createElement("section"), page.firstChild);
+    await act(async () => {});
+    layOut(580, { resized: live });
+    expect(view.scrolled).toBe(230);
+    live.remove();
+  });
 });
 
 it("says which goal helps the most and what the other one costs", async () => {

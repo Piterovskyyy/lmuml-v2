@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { polishCount } from "@/lib/polish-count";
 import { Deadline } from "./Deadline";
 import type { MissingPicks } from "./QuickPicks";
@@ -12,15 +13,19 @@ export function MissingPicksShortcut({
   onOpen: () => void;
 }) {
   return (
-    <div className="home-shortcut">
+    <div className="home-shortcut" style={{ visibility: missing.count > 0 ? undefined : "hidden" }}>
       <p>
-        <strong>Brakuje {polishCount(missing.count, "typu", "typów", "typów")}</strong>
+        <strong>
+          {missing.unsaved
+            ? predictionCopy.unsavedCount(missing.count)
+            : `Brakuje ${polishCount(missing.count, "typu", "typów", "typów")}`}
+        </strong>
         <span>
           <Deadline kickoff={missing.kickoff} />
         </span>
       </p>
       <Button type="button" onClick={onOpen}>
-        Wpisz typy
+        {missing.unsaved ? "Przejdź do zapisu" : "Wpisz typy"}
       </Button>
     </div>
   );

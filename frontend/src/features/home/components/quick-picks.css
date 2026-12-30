@@ -108,6 +108,10 @@
 }
 /* Small phones with larger text: the fields move below the team names. */
 @container (max-width: 15rem) {
+  /* A longer heading moves the count to a second line, so leave room for it from the start. */
+  .home-picks .home-card-title {
+    min-height: 3rem;
+  }
   .home-pick {
     grid-template-columns: minmax(0, 1fr);
   }

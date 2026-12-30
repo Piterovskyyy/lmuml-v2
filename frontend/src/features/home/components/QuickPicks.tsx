@@ -5,8 +5,10 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type Dispatch,
   type FormEvent,
   type Ref,
+  type SetStateAction,
 } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -28,15 +30,20 @@ import { useRoundPredictions } from "@/features/predictions/model/use-round-pred
 import { commonCopy } from "@/lib/common-copy";
 import { AppPage, roundHash } from "@/lib/player-routes";
 import { polishCount } from "@/lib/polish-count";
-import { isUnderway, type HomeRound } from "../model/home-stage";
+import type { HomeRound } from "../model/home-stage";
 import { kickoffGroups } from "../model/kickoff-groups";
+import { useEditingHold } from "../model/use-editing-hold";
 import { Deadline } from "./Deadline";
 import { HomeTeam } from "./HomeFixtureRow";
 import "@/features/predictions/predictions.css";
 import "./quick-picks.css";
 
 export type QuickPicksHandle = { showMissing: () => void };
-export type MissingPicks = { count: number; kickoff: string };
+/**
+ * What the server does not have yet. Unsaved picks are already typed in on this device.
+ * A zero count only keeps the place until the player leaves the card.
+ */
+export type MissingPicks = { count: number; kickoff: string; unsaved: boolean };
 
 type Props = {
   ref?: Ref<QuickPicksHandle>;
@@ -47,8 +54,10 @@ type Props = {
   refreshSession: () => void;
   refreshFixtures: () => void;
   onEdit: (roundId: string) => void;
-  onMissingChange: (missing: MissingPicks | undefined) => void;
+  onMissingChange: Dispatch<SetStateAction<MissingPicks | undefined>>;
 };
+
+const checkingSave = "Sprawdzam zapis…";
 
 /** One digit completes most scores, so move on to the next empty field. */
 function focusNextEmpty({ target, nativeEvent, currentTarget }: FormEvent<HTMLElement>) {
@@ -71,7 +80,8 @@ export function QuickPicks({
   onMissingChange,
 }: Props) {
   const titleId = useId();
-  const card = useRef<HTMLElement>(null);
+  const { card, cardRef, fieldsRef, held, hold } = useEditingHold<MissingPicks | undefined>();
+  const saveButton = useRef<HTMLButtonElement>(null);
   const [chosenKickoff, setChosenKickoff] = useState<string>();
   const predictions = useRoundPredictions(
     playerId,
@@ -82,10 +92,10 @@ export function QuickPicks({
     refreshSession,
     refreshFixtures,
   );
-  const { editor, entry, now, updateDraft, confirmDraft, temporary, save } = predictions;
+  const { editor, entry, updateDraft, confirmDraft, temporary, save } = predictions;
   const pending = picksPending(editor);
   const picks = summarizeRoundPicks(predictions, round.matches);
-  const { openMatches, missingMatches, changed, ready, savedCount } = picks;
+  const { openMatches, missingMatches, changed, tooLate, ready, savedCount } = picks;
   const groups = kickoffGroups(openMatches);
   const missingIn = (matches: readonly FootballMatch[]) =>
     matches.filter((match) => missingMatches.includes(match)).length;
@@ -93,20 +103,59 @@ export function QuickPicks({
   const selected =
     groups.find(({ kickoff }) => kickoff === chosenKickoff) ?? firstMissing ?? groups.at(0);
 
-  const missingCount = pending || editor.loadError ? 0 : missingMatches.length;
-  const missingKickoff = firstMissing?.kickoff;
+  const unsaved = changed.length > 0;
+  // A save that lost its answer may have stored the picks. After a failed refresh a pick that looks
+  // missing may be saved too, while a typed one still is not.
+  const unknown = pending || editor.recovering;
+  const missingShortcut: MissingPicks | undefined =
+    !unknown && !editor.loadError && firstMissing
+      ? { count: missingMatches.length, kickoff: firstMissing.kickoff, unsaved: false }
+      : undefined;
+  const unsavedKickoffs = groups
+    .filter(({ matches }) => matches.some((match) => changed.includes(match)))
+    .map(({ kickoff }) => kickoff);
+  // The shortcut is above the fields and WebKit does not make up for a change of its height, so the
+  // next tap would land in another match. Until the player leaves the card it keeps its kind, and
+  // its place once that is no longer true.
+  const heldKickoff = unsavedKickoffs.find((kickoff) => kickoff === held?.value?.kickoff);
+  const unsavedShortcut: MissingPicks | undefined =
+    !unknown && unsaved
+      ? { count: changed.length, kickoff: heldKickoff ?? unsavedKickoffs[0], unsaved }
+      : undefined;
+  let shortcut = unsavedShortcut ?? missingShortcut;
+  if (held) {
+    shortcut = held.value && (held.value.unsaved ? unsavedShortcut : missingShortcut);
+  }
+  const { count, kickoff, unsaved: shortcutToSaving = false } = shortcut ?? {};
+  const keepPlace = Boolean(held);
   useEffect(() => {
-    onMissingChange(
-      missingCount > 0 && missingKickoff
-        ? { count: missingCount, kickoff: missingKickoff }
-        : undefined,
-    );
-  }, [missingCount, missingKickoff, onMissingChange]);
+    onMissingChange((shown) => {
+      if (count && kickoff) return { count, kickoff, unsaved: shortcutToSaving };
+      return keepPlace && shown ? { ...shown, count: 0 } : undefined;
+    });
+  }, [count, kickoff, shortcutToSaving, keepPlace, onMissingChange]);
+  const startTyping = () => hold(shortcut);
 
   useImperativeHandle(ref, () => ({
     showMissing() {
+      const toType = shortcutToSaving
+        ? undefined
+        : groups.find(({ matches }) =>
+            matches.some(
+              (match) => missingMatches.includes(match) && !scoreFromDraft(entry(match).draft),
+            ),
+          );
+      const toSave = !toType && ready.length > 0;
       // Phones open the keyboard only when the field gains focus within the tap itself.
-      flushSync(() => setChosenKickoff(missingKickoff));
+      if (!toSave) flushSync(() => setChosenKickoff(toType?.kickoff ?? unsavedKickoffs[0]));
+      const nextStep = toSave
+        ? saveButton.current
+        : !toType && card.current?.querySelector<HTMLButtonElement>("[data-review-draft]");
+      if (nextStep) {
+        nextStep.scrollIntoView({ block: "center", behavior: "instant" });
+        nextStep.focus({ preventScroll: true });
+        return;
+      }
       card.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
       const fields = [...(card.current?.querySelectorAll("input") ?? [])];
       fields.find(({ value }) => !value)?.focus({ preventScroll: true });
@@ -126,21 +175,22 @@ export function QuickPicks({
     ) : null;
   }
 
-  // A pick typed at the last moment stays on the device. Say so while that match is on.
-  const tooLate = round.matches.filter((match) => {
-    const { draft, saved } = entry(match);
-    return !openMatches.includes(match) && isUnderway(match, now) && draftChanged(draft, saved);
-  });
   if (!selected && tooLate.length === 0) return null;
-  const heading =
-    missingMatches.length > 0
-      ? `Brakuje ${polishCount(missingMatches.length, "typu", "typów", "typów")}`
-      : tooLate.length > 0
-        ? "Nie wszystkie typy są zapisane"
-        : "Masz wszystkie typy";
+  const heading = editor.recovering
+    ? "Twoje typy"
+    : unsaved
+      ? predictionCopy.unsavedCount(changed.length)
+      : missingMatches.length > 0
+        ? `Brakuje ${polishCount(missingMatches.length, "typu", "typów", "typów")}`
+        : tooLate.length > 0
+          ? "Nie wszystkie typy są zapisane"
+          : "Masz wszystkie typy";
+  const maybeSaved = (match: FootballMatch) =>
+    editor.pendingSave?.some(({ matchId }) => matchId === match.id);
 
   function pickState(match: FootballMatch) {
     const { draft, saved } = entry(match);
+    if (maybeSaved(match)) return { text: checkingSave };
     if (draftChanged(draft, saved)) {
       return { tone: "warning", text: scoreFromDraft(draft) ? "Niezapisany" : "Wpisz oba wyniki" };
     }
@@ -170,6 +220,7 @@ export function QuickPicks({
           draft={draft}
           describedBy={stateId}
           onChange={(next) => {
+            startTyping();
             setChosenKickoff(selected?.kickoff);
             onEdit(round.id);
             updateDraft(match, next);
@@ -183,6 +234,7 @@ export function QuickPicks({
           <Button
             type="button"
             variant="outline"
+            data-review-draft
             disabled={editor.saving || editor.loading || editor.loadError}
             onClick={() => confirmDraft(match)}
           >
@@ -194,7 +246,7 @@ export function QuickPicks({
   }
 
   return (
-    <section ref={card} className="home-card home-picks" aria-labelledby={titleId}>
+    <section ref={cardRef} className="home-card home-picks" aria-labelledby={titleId}>
       <header className="home-card-title">
         <h2 className="home-card-heading" id={titleId}>
           {heading}
@@ -216,7 +268,8 @@ export function QuickPicks({
       )}
       {tooLate.map((match) => (
         <p key={match.id} role="status">
-          {match.homeTeam.name} – {match.awayTeam.name}: {pickNotice(predictions, match)}
+          {match.homeTeam.name} – {match.awayTeam.name}:{" "}
+          {maybeSaved(match) ? checkingSave : pickNotice(predictions, match)}
         </p>
       ))}
       {selected && (
@@ -225,9 +278,11 @@ export function QuickPicks({
           inert={Boolean(editor.recovering)}
           aria-label="Szybkie typowanie"
           noValidate
+          onFocus={startTyping}
           onInput={focusNextEmpty}
           onSubmit={(event) => {
             event.preventDefault();
+            startTyping();
             setChosenKickoff(selected.kickoff);
             void save(ready);
           }}
@@ -256,19 +311,21 @@ export function QuickPicks({
             <Deadline kickoff={selected.kickoff} />
           </p>
           {selected.matches.some(isKnockoutMatch) && <p>{predictionCopy.regulationTimeOnly}</p>}
-          <div className="home-pick-list">{selected.matches.map(pickRow)}</div>
+          <div ref={fieldsRef} className="home-pick-list">
+            {selected.matches.map(pickRow)}
+          </div>
           <div className="home-picks-save">
             <div>
               <p role="status">
                 {editor.recovering
-                  ? "Sprawdzam zapis…"
+                  ? checkingSave
                   : roundSaveStatus(editor, picks, round.unavailableMatchCount)}
               </p>
               {changed.length > 0 && temporary && (
                 <p role="alert">Szkic tylko w tej karcie. Zapisz typy przed jej zamknięciem.</p>
               )}
             </div>
-            <Button type="submit" disabled={editor.saving || ready.length === 0}>
+            <Button ref={saveButton} type="submit" disabled={editor.saving || ready.length === 0}>
               <Check aria-hidden="true" /> {predictionCopy.save}
               {ready.length > 0 && ` (${ready.length})`}
             </Button>

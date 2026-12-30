@@ -21,7 +21,7 @@ Object.defineProperty(window, "matchMedia", {
   })),
 });
 
-// jsdom does not implement scrolling or element measurements used by Radix lists.
+// jsdom does not implement scrolling, element measurements used by Radix lists, or visibility.
 Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
   configurable: true,
   value: vi.fn(),
@@ -31,4 +31,17 @@ if (!globalThis.ResizeObserver)
     observe() {}
     unobserve() {}
     disconnect() {}
+  };
+if (!globalThis.IntersectionObserver)
+  globalThis.IntersectionObserver = class {
+    readonly root = null;
+    readonly rootMargin = "";
+    readonly scrollMargin = "";
+    readonly thresholds = [];
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
   };
