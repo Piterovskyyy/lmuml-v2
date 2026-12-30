@@ -385,16 +385,19 @@ describe("while the player edits the picks", () => {
         disconnect = () => layouts.clear();
       },
     );
-    const view = { scrolled, picks: 550, end };
+    const { style } = document.documentElement;
+    const view = { scrolled, picks: 550, content: end + window.innerHeight };
+    /** The browser never leaves the page scrolled below its end. */
     const scrollTo = (top: number) => {
-      view.scrolled = Math.min(Math.max(0, top), view.end);
+      const height = Math.max(view.content, parseFloat(style.minHeight) || 0);
+      view.scrolled = Math.min(Math.max(0, top), height - window.innerHeight);
     };
     vi.spyOn(window, "scrollY", "get").mockImplementation(() => view.scrolled);
     vi.spyOn(window, "scrollBy").mockImplementation((options) =>
       scrollTo(view.scrolled + ((options as ScrollToOptions).top ?? 0)),
     );
-    vi.spyOn(document.documentElement, "scrollHeight", "get").mockImplementation(
-      () => view.end + window.innerHeight,
+    vi.spyOn(document.body, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, -view.scrolled, 300, view.content),
     );
     const server = serveHome({ rounds: [liveRound, played] });
     renderHome();
@@ -404,12 +407,17 @@ describe("while the player edits the picks", () => {
     vi.spyOn(list, "getBoundingClientRect").mockImplementation(
       () => new DOMRect(0, view.picks - view.scrolled, 300, 200),
     );
-    /** The browser keeps the page within its new height before the observers are called. */
-    const layOut = (picks: number, resized: Element = document.body) => {
-      view.end += picks - view.picks;
+    const move = (picks: number) => {
+      view.content += picks - view.picks;
       view.picks = picks;
       scrollTo(view.scrolled);
+    };
+    /** Several layouts can come before the browser calls the observers. */
+    const layOut = (picks: number, { before = picks, resized = document.body as Element } = {}) => {
+      move(before);
+      move(picks);
       layouts.get(resized)?.();
+      scrollTo(view.scrolled);
     };
     const playerScrollsTo = (top: number) => {
       scrollTo(top);
@@ -437,6 +445,7 @@ describe("while the player edits the picks", () => {
     expect(style.getPropertyValue("overflow-anchor")).toBe("none");
     scrollPicks(false);
     expect(style.getPropertyValue("overflow-anchor")).toBe("");
+    expect(style.minHeight).toBe("");
     layOut(700);
     expect(view.scrolled).toBe(200);
   });
@@ -456,24 +465,20 @@ describe("while the player edits the picks", () => {
     expect(view.scrolled).toBe(320);
   });
 
-  it("does not scroll twice when the browser has already moved a shorter page", async () => {
+  it("keeps the place near the end of a page that gets shorter", async () => {
     const { view, layOut } = await editPicks(1_000, 1_060);
-    // The page now ends at 866, so the browser itself scrolls up from 1000 to 866.
     layOut(356);
     expect(view.scrolled).toBe(806);
     fireEvent.scroll(window);
     expect(view.scrolled).toBe(806);
   });
 
-  it("keeps the place when the browser reports its scroll before the new layout", async () => {
-    const { view, layOut } = await editPicks(1_000, 1_060);
-    view.end = 866;
-    view.picks = 356;
-    view.scrolled = 866;
-    fireEvent.scroll(window);
-    expect(view.scrolled).toBe(806);
-    layOut(356);
-    expect(view.scrolled).toBe(806);
+  it("keeps the place when content goes away and comes back at the end of the page", async () => {
+    const { view, layOut } = await editPicks(1_060, 1_060);
+    layOut(540, { before: 356 });
+    expect(view.scrolled).toBe(1_050);
+    layOut(550, { before: 340 });
+    expect(view.scrolled).toBe(1_060);
   });
 
   it("lets the app go to the top while the page gets shorter", async () => {
@@ -496,7 +501,7 @@ describe("while the player edits the picks", () => {
     const { view, page, layOut } = await editPicks(200);
     const live = page.insertBefore(document.createElement("section"), page.firstChild);
     await act(async () => {});
-    layOut(580, live);
+    layOut(580, { resized: live });
     expect(view.scrolled).toBe(230);
     live.remove();
   });
