@@ -329,7 +329,7 @@ final class FixtureGroups {
                    boolean listed) {
         private static final Set<String> CONFIRMED = Set.of("NS", "1H", "2H", "ET", "P", "LIVE",
                 "HT", "BT", "FT", "AET", "PEN");
-        private static final Set<String> CALLED_OFF = Set.of("CANC", "PST", "ABD");
+        private static final Set<String> CALLED_OFF = Set.of("CANC", "PST");
 
         String teams() {
             return match.homeTeam() + " – " + match.awayTeam();
@@ -346,19 +346,28 @@ final class FixtureGroups {
 
         /** Which of two entries of one match counts: a listed one before any other, then one that was not called off. */
         int standing() {
-            return (listed ? 2 : 0) + (CALLED_OFF.contains(providerStatus) ? 0 : 1);
+            return (listed ? 2 : 0) + (calledOff() || "ABD".equals(providerStatus) ? 0 : 1);
         }
 
         boolean confirmed() {
             return match.kickoffAt() != null && CONFIRMED.contains(providerStatus);
         }
 
+        boolean calledOff() {
+            return CALLED_OFF.contains(providerStatus);
+        }
+
+        /** A match that was called off has not begun, even when its old date is over. */
         boolean startedBy(Instant now) {
-            return (match.kickoffAt() != null && !match.kickoffAt().isAfter(now))
-                    || switch (providerStatus) {
-                        case "1H", "2H", "ET", "P", "LIVE", "HT", "BT", "SUSP", "INT", "FT", "AET", "PEN", "ABD" -> true;
-                        default -> false;
-                    };
+            return switch (providerStatus) {
+                case "1H", "2H", "ET", "P", "LIVE", "HT", "BT", "SUSP", "INT", "FT", "AET", "PEN", "ABD" -> true;
+                default -> !calledOff() && !startsAfter(now);
+            };
+        }
+
+        /** Also true without a date. */
+        boolean startsAfter(Instant now) {
+            return match.kickoffAt() == null || match.kickoffAt().isAfter(now);
         }
     }
 

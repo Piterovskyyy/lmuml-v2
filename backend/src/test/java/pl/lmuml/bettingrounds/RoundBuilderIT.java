@@ -87,6 +87,14 @@ class RoundBuilderIT {
     }
 
     @Test
+    void publishesABlockWhoseCancelledMatchHasAnOldDate() {
+        var cancelled = addLeagueMatch();
+        catalog.update("UPDATE lmuml.matches SET kickoff_at = now() - interval '9 days', provider_status = 'CANC' WHERE id = ?", cancelled);
+        var draft = create(builder, 1, group(builder, "round:League Stage - 1"));
+        assertThat(builder.publish(draft.id(), null).matchCount()).isEqualTo(2);
+    }
+
+    @Test
     void requiresRebuildingTheDraftWhenTheCatalogAddsAMatchToItsGroup() {
         String key = "round:League Stage - 1";
         var originalGroup = group(builder, key);

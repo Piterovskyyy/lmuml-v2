@@ -186,11 +186,32 @@ class RoundProblemsTest {
             assertThat(problem.urgent()).isTrue();
         });
         season.at("2027-01-20T12:00:00Z");
-        assertThat(only(season)).startsWith("Faza ligowa · kolejka 7: pierwszy mecz już się rozpoczął");
+        assertThat(only(season)).startsWith("Faza ligowa · kolejka 7: co najmniej jeden mecz już się rozpoczął");
         season.at("2027-01-24T12:00:00Z");
         assertThat(season.problems()).isEmpty();
         season.at("2027-01-27T20:00:00Z");
         assertThat(only(season)).startsWith("Szkic rundy 4: mecz już się rozpoczął");
+    }
+
+    @Test
+    void warnsAboutALostBlockUntilItsLastMatch() {
+        var season = new SeasonSchedule("2027-01-22T07:00:00Z").league(8, "2027-01-27T20:00:00Z");
+        season.match("League Stage - 8", 40, 41, "2027-01-12T20:00:00Z", "FT");
+        assertThat(only(season)).isEqualTo("Faza ligowa · kolejka 8: co najmniej jeden mecz już się rozpoczął, a blok nie jest "
+                + "w żadnej opublikowanej rundzie. Nie da się go już dodać do typowania.");
+        season.at("2027-01-27T19:00:00Z");
+        assertThat(only(season)).startsWith("Faza ligowa · kolejka 8:");
+        season.at("2027-01-31T19:00:00Z");
+        assertThat(season.problems()).isEmpty();
+    }
+
+    @Test
+    void ignoresOldCalledOffMatchesOfAPlayedStage() {
+        var season = new SeasonSchedule("2027-05-06T12:00:00Z")
+                .pairs("Semi-finals", 0, 1, "2027-04-27T19:00:00Z", "2027-05-04T19:00:00Z");
+        season.match("Semi-finals", 2, 3, "2027-04-27T19:00:00Z", "CANC");
+        season.match("Semi-Finals", 2, 3, "2027-04-27T19:00:00Z", "PST");
+        assertThat(season.problems()).isEmpty();
     }
 
     @Test

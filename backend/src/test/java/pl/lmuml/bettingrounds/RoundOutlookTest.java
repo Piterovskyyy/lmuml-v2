@@ -46,6 +46,17 @@ class RoundOutlookTest {
     }
 
     @Test
+    void proposesABlockWhoseCalledOffMatchHasAnOldDate() {
+        for (var status : List.of("CANC", "PST")) {
+            var season = new SeasonSchedule("2027-01-22T07:00:00Z").league(8, "2027-01-27T20:00:00Z");
+            season.match("League Stage - 8", 40, 41, "2027-01-12T20:00:00Z", status);
+            assertThat(season.proposal().groupKeys()).as(status).containsExactly(MATCHDAY_8);
+            assertThat(season.proposal().firstKickoffAt()).isEqualTo(Instant.parse("2027-01-27T20:00:00Z"));
+            assertThat(season.problems()).isEmpty();
+        }
+    }
+
+    @Test
     void asksToApproveASavedDraftBeforeProposingAnotherBlock() {
         var season = new SeasonSchedule("2027-01-10T12:00:00Z")
                 .league(7, "2027-01-19T20:00:00Z")

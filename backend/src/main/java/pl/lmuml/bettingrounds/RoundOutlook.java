@@ -29,6 +29,7 @@ final class RoundOutlook {
     /** The daily import plus two hours of slack. */
     private static final Duration IMPORT_EVERY = Duration.ofHours(26);
     private static final Duration SOON = Duration.ofDays(5);
+    /** Counted from the last match of the block. */
     private static final Duration LOST_BLOCK_VISIBLE = Duration.ofDays(3);
     private static final Pattern QUALIFIER = Pattern.compile("Qualif|Prelim", Pattern.CASE_INSENSITIVE);
     private static final Comparator<Proposal> EARLIEST =
@@ -152,9 +153,9 @@ final class RoundOutlook {
     private void startedBlocks(List<Problem> problems) {
         for (var group : freeBlocks()) {
             var matches = fixturesOf(List.of(group));
-            var first = firstKickoff(matches);
-            if (matches.stream().anyMatch(this::started) && first != null && first.isAfter(now.minus(LOST_BLOCK_VISIBLE))) {
-                problems.add(new Problem(group.label() + ": pierwszy mecz już się rozpoczął, a blok nie jest w żadnej "
+            if (matches.stream().anyMatch(this::started)
+                    && matches.stream().anyMatch(fixture -> fixture.startsAfter(now.minus(LOST_BLOCK_VISIBLE)))) {
+                problems.add(new Problem(group.label() + ": co najmniej jeden mecz już się rozpoczął, a blok nie jest w żadnej "
                         + "opublikowanej rundzie. Nie da się go już dodać do typowania.", false));
             }
         }
@@ -175,7 +176,7 @@ final class RoundOutlook {
         var assignedIds = saved.stream().flatMap(group -> group.matchIds().stream()).collect(Collectors.toSet());
         for (var stage : KnockoutStage.values()) {
             var waiting = fixtures.stream().filter(fixture -> stage.round.equals(fixture.tournamentRound()))
-                    .filter(fixture -> !started(fixture) && !assignedIds.contains(fixture.match().id())).toList();
+                    .filter(fixture -> upcoming(fixture) && !assignedIds.contains(fixture.match().id())).toList();
             if (waiting.isEmpty() || assignedKeys.containsAll(stage.keys())) {
                 continue;
             }
@@ -193,7 +194,7 @@ final class RoundOutlook {
         var unknown = new TreeMap<String, List<Fixture>>();
         for (var fixture : fixtures) {
             var round = Objects.requireNonNullElse(fixture.tournamentRound(), "");
-            if (!started(fixture) && !includesCalendarRound(round, true) && !qualifier(fixture, round, firstLeagueKickoff)) {
+            if (upcoming(fixture) && !includesCalendarRound(round, true) && !qualifier(fixture, round, firstLeagueKickoff)) {
                 unknown.computeIfAbsent(round, ignored -> new ArrayList<>()).add(fixture);
             }
         }
@@ -248,13 +249,17 @@ final class RoundOutlook {
         return fixture.startedBy(now);
     }
 
+    private boolean upcoming(Fixture fixture) {
+        return !started(fixture) && fixture.startsAfter(now);
+    }
+
     private List<Group> freeBlocks() {
         return groups.stream().filter(group -> group.assignedRoundId() == null && !group.matches().isEmpty()).toList();
     }
 
     /** Whether the first of these matches that can still be played begins within the reminder window. */
     private boolean soon(List<Fixture> matches) {
-        return soon(firstKickoff(matches.stream().filter(fixture -> !started(fixture)).toList()), now);
+        return soon(firstKickoff(matches.stream().filter(this::upcoming).toList()), now);
     }
 
     static boolean soon(Instant kickoff, Instant now) {
@@ -294,7 +299,7 @@ final class RoundOutlook {
     }
 
     private static Instant firstKickoff(List<Fixture> matches) {
-        return matches.stream().map(fixture -> fixture.match().kickoffAt()).filter(Objects::nonNull)
+        return matches.stream().filter(fixture -> !fixture.calledOff()).map(fixture -> fixture.match().kickoffAt()).filter(Objects::nonNull)
                 .min(Comparator.naturalOrder()).orElse(null);
     }
 }
