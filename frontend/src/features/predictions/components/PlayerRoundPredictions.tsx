@@ -99,7 +99,8 @@ export function PlayerRoundPredictions({
   }
 
   const picks = summarizeRoundPicks(predictions, round.matches);
-  const { openMatches, missingMatches, changed, tooLate, ready, savedCount, countedCount } = picks;
+  const { openMatches, missingMatches, changed, tooLate, tooLateChanges, ready } = picks;
+  const { savedCount, countedCount } = picks;
   const incomplete = picks.incompleteCount;
   const openWithdrawals = openMatches.flatMap((match) => {
     const saved = entry(match).saved;
@@ -218,7 +219,10 @@ export function PlayerRoundPredictions({
               {editing && tooLate.length > 0 && (
                 // The status above says it too. It is hidden on that screen, but not from readers.
                 <p className="prediction-missed-kickoff" aria-hidden="true">
-                  {predictionCopy.missedKickoff(tooLate.length)}
+                  {predictionCopy.missedKickoff(
+                    tooLate.length - tooLateChanges.length,
+                    tooLateChanges.length,
+                  )}
                 </p>
               )}
               {changed.length > 0 && (

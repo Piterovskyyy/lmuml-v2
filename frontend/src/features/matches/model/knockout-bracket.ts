@@ -60,12 +60,8 @@ function buildTie(id: string, fixtures: FootballMatch[], final: boolean): Knocko
   return { id, teams, legs, aggregate, penalties, winnerId, nextTieId: null };
 }
 
-const NOT_PLAYED = [
-  MatchState.Scheduled,
-  MatchState.TimeUnconfirmed,
-  MatchState.Postponed,
-  MatchState.Cancelled,
-];
+const CALLED_OFF = [MatchState.Postponed, MatchState.Cancelled];
+const NOT_PLAYED = [MatchState.Scheduled, MatchState.TimeUnconfirmed, ...CALLED_OFF];
 
 /**
  * The import never removes a match, so one that the provider listed by mistake or later gave
@@ -73,17 +69,22 @@ const NOT_PLAYED = [
  */
 function isReplaced(match: FootballMatch, stageMatches: readonly FootballMatch[], final: boolean) {
   const { state } = match.status;
-  if (!NOT_PLAYED.includes(state)) return false;
+  const { homeTeam: home, awayTeam: away } = match;
+  const hosts = (other: FootballMatch, homeId: string, awayId: string) =>
+    other.homeTeam.id === homeId && other.awayTeam.id === awayId;
+  // Without the reversed match, this one can be the other leg with its teams in the wrong order.
+  const sameMatchKnown = final || stageMatches.some((other) => hosts(other, away.id, home.id));
   return stageMatches.some((other) => {
     if (other.id === match.id) return false;
-    const teams = [other.homeTeam.id, other.awayTeam.id];
-    const shared = [match.homeTeam.id, match.awayTeam.id].filter((id) => teams.includes(id));
-    const sameMatch = final || (shared.length === 2 && other.homeTeam.id === match.homeTeam.id);
+    if (sameMatchKnown && (final || hosts(other, home.id, away.id))) {
+      if (isResolvedMatch(other)) return !isResolvedMatch(match);
+      return CALLED_OFF.includes(state) && !CALLED_OFF.includes(other.status.state);
+    }
     // A club has one opponent in a stage.
-    if (isResolvedMatch(other)) return sameMatch || shared.length === 1;
-    return (
-      sameMatch && state === MatchState.Cancelled && other.status.state !== MatchState.Cancelled
+    const shared = [other.homeTeam.id, other.awayTeam.id].filter((id) =>
+      [home.id, away.id].includes(id),
     );
+    return NOT_PLAYED.includes(state) && isResolvedMatch(other) && shared.length === 1;
   });
 }
 
