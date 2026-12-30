@@ -351,7 +351,7 @@ it("points to unsaved picks from an earlier visit at once and keeps their place 
 
 describe("while the player edits the picks", () => {
   /** Lays out the picks at a place in the document, on a page that does not scroll by itself. */
-  async function editPicks(scrolled: number) {
+  async function editPicks(scrolled: number, end = 2_000) {
     const layouts = new Map<Element, () => void>();
     vi.stubGlobal(
       "ResizeObserver",
@@ -361,11 +361,17 @@ describe("while the player edits the picks", () => {
         disconnect = () => layouts.clear();
       },
     );
-    const view = { scrolled, picks: 600 };
+    const view = { scrolled, picks: 550, end };
+    const scrollTo = (top: number) => {
+      view.scrolled = Math.min(Math.max(0, top), view.end);
+    };
     vi.spyOn(window, "scrollY", "get").mockImplementation(() => view.scrolled);
-    vi.spyOn(window, "scrollBy").mockImplementation((options) => {
-      view.scrolled = Math.max(0, view.scrolled + ((options as ScrollToOptions).top ?? 0));
-    });
+    vi.spyOn(window, "scrollBy").mockImplementation((options) =>
+      scrollTo(view.scrolled + ((options as ScrollToOptions).top ?? 0)),
+    );
+    vi.spyOn(document.documentElement, "scrollHeight", "get").mockImplementation(
+      () => view.end + window.innerHeight,
+    );
     const server = serveHome({ rounds: [liveRound, played] });
     renderHome();
     await screen.findByRole("button", { name: "Wpisz typy" });
@@ -374,14 +380,19 @@ describe("while the player edits the picks", () => {
     vi.spyOn(list, "getBoundingClientRect").mockImplementation(
       () => new DOMRect(0, view.picks - view.scrolled, 300, 200),
     );
-    const layOut = (picks: number) => {
+    /** The browser keeps the page within its new height before the observers are called. */
+    const layOut = (picks: number, resized: Element = document.body) => {
+      view.end += picks - view.picks;
       view.picks = picks;
-      layouts.get(page)?.();
+      scrollTo(view.scrolled);
+      layouts.get(resized)?.();
     };
-    layOut(550);
-    expect(view.scrolled).toBe(scrolled);
+    const playerScrollsTo = (top: number) => {
+      scrollTo(top);
+      fireEvent.scroll(window);
+    };
     act(() => goals("Barcelona", "Barcelona").focus());
-    return { server, view, layOut };
+    return { server, view, page, layOut, playerScrollsTo };
   }
 
   it("scrolls by as much as the page above the picks changes", async () => {
@@ -414,11 +425,56 @@ describe("while the player edits the picks", () => {
   });
 
   it("forgets the distance it could not scroll once the player scrolls", async () => {
-    const { view, layOut } = await editPicks(0);
+    const { view, layOut, playerScrollsTo } = await editPicks(0);
     layOut(460);
-    view.scrolled = 300;
+    playerScrollsTo(300);
     layOut(480);
     expect(view.scrolled).toBe(320);
+  });
+
+  it("does not scroll twice when the browser has already moved a shorter page", async () => {
+    const { view, layOut } = await editPicks(1_000, 1_060);
+    // The page now ends at 866, so the browser itself scrolls up from 1000 to 866.
+    layOut(356);
+    expect(view.scrolled).toBe(806);
+    fireEvent.scroll(window);
+    expect(view.scrolled).toBe(806);
+  });
+
+  it("keeps the place when the browser reports its scroll before the new layout", async () => {
+    const { view, layOut } = await editPicks(1_000, 1_060);
+    view.end = 866;
+    view.picks = 356;
+    view.scrolled = 866;
+    fireEvent.scroll(window);
+    expect(view.scrolled).toBe(806);
+    layOut(356);
+    expect(view.scrolled).toBe(806);
+  });
+
+  it("lets the app go to the top while the page gets shorter", async () => {
+    const { view, layOut } = await editPicks(400);
+    view.scrolled = 0;
+    layOut(500);
+    expect(view.scrolled).toBe(0);
+  });
+
+  it("follows the player who scrolls while the results change", async () => {
+    const { view, layOut, playerScrollsTo } = await editPicks(200);
+    playerScrollsTo(260);
+    expect(view.scrolled).toBe(260);
+    view.scrolled = 290;
+    layOut(600);
+    expect(view.scrolled).toBe(340);
+  });
+
+  it("follows the height of a card added after the first tap", async () => {
+    const { view, page, layOut } = await editPicks(200);
+    const live = page.insertBefore(document.createElement("section"), page.firstChild);
+    await act(async () => {});
+    layOut(580, live);
+    expect(view.scrolled).toBe(230);
+    live.remove();
   });
 });
 
