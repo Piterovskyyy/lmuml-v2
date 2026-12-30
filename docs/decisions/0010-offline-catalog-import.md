@@ -58,7 +58,7 @@ Zmienia się tylko `api_football_id`, potem zwykły zapis aktualizuje termin i s
 
 Gdy warunki nie są spełnione, nowy numer tworzy osobny mecz, tak jak dotąd. Wyjątkiem jest sytuacja, w której nie wiadomo, czy stary numer zniknął: jest wśród pominiętych meczów, pominięty mecz nie ma czytelnego numeru albo stary numer odświeżono już po pobraniu tej odpowiedzi. Zapis nowego numeru utrwaliłby wtedy podwójny mecz, więc czeka on do następnego importu i jest liczony razem z pominiętymi. Czeka najwyżej tak długo, aż od ostatniej poprawnej odpowiedzi ze starym numerem miną dwa dni. Potem przejmuje mecz, nawet jeśli dostawca nadal podaje błędny wpis.
 
-Nowy numer może przyjść z wcześniejszym terminem. Typ oddany po prawdziwym pierwszym gwizdku, ale przed terminem znanym wtedy aplikacji, liczy się tak samo jak przy zwykłej zmianie godziny.
+Nowy numer może przyjść z wcześniejszym terminem. Typ oddany po prawdziwym pierwszym gwizdku, ale przed terminem znanym wtedy aplikacji, liczy się. Tak samo jest przy zwykłej zmianie godziny, ale taką zmianę aplikacja zauważa w ostatniej dobie przed meczem w ciągu około 15 minut. Nowy numer poznaje dopiero przy pełnym imporcie: codziennym albo ręcznym „Pobierz wyniki”. Czas, w którym można oddać spóźniony typ, jest więc dłuższy.
 
 Nie rozpoznajemy meczu, w którym razem z numerem zmieniła się runda, drużyna lub gospodarz. Nie łączymy też dwóch meczów, które są już w katalogu, np. gdy dostawca przez pewien czas podawał oba numery.
 
