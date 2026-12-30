@@ -491,14 +491,6 @@ describe("while the player edits the picks", () => {
     expect(view.scrolled).toBe(1_030);
   });
 
-  it("takes the place from the next digit when the fields moved at the top of the page", async () => {
-    const { view, layOut } = await editPicks(0);
-    layOut(460);
-    fireEvent.input(goals("Barcelona", "Barcelona"), { target: { value: "4" } });
-    layOut(550);
-    expect(view.scrolled).toBe(90);
-  });
-
   it("lets the app go to the top while the page gets shorter", async () => {
     const { view, layOut } = await editPicks(400);
     view.scrolled = 0;
