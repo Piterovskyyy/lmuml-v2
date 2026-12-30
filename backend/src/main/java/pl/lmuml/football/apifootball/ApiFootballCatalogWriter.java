@@ -34,8 +34,8 @@ final class ApiFootballCatalogWriter {
         this.json = json;
     }
 
-    /** Returns how many valid fixtures wait for the next import. */
-    int write(ApiFootballImportBatch batch) {
+    /** Returns which fixtures of the batch were left out. */
+    ApiFootballRenumberedFixtures.Plan write(ApiFootballImportBatch batch) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || !(TransactionSynchronizationManager.getResource(dataSource) instanceof ConnectionHolder connection)) {
             throw new IllegalTransactionStateException("Catalog writes require an active transaction for their data source.");
@@ -51,7 +51,7 @@ final class ApiFootballCatalogWriter {
             var renumbering = new ApiFootballRenumberedFixtures(jdbc).find(seasonId, batch);
             // Imports of match details lock the same rows in the order of the stored provider IDs.
             var matches = batch.matches().stream()
-                    .filter(match -> !renumbering.postponed().contains(match.providerId()))
+                    .filter(renumbering::saves)
                     .sorted(Comparator.comparingLong(renumbering::storedProviderId)).toList();
             for (ApiFootballImportBatch.Match match : matches) {
                 var stored = renumbering.renumbered().get(match.providerId());
@@ -61,7 +61,7 @@ final class ApiFootballCatalogWriter {
             }
             publishRevision(seasonId, batch.fixtureSnapshot().capturedAt());
             logAfterCommit(renumbering);
-            return renumbering.postponed().size();
+            return renumbering;
         } catch (RuntimeException failure) {
             // The caller cannot commit an earlier snapshot after suppressing a catalog failure.
             connection.setRollbackOnly();

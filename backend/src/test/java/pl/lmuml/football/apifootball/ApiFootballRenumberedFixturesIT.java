@@ -175,7 +175,117 @@ class ApiFootballRenumberedFixturesIT {
     void neverRenumbersAMatchThatTheProviderStillLists() {
         importSchedule(YESTERDAY, fixture(OLD), OTHER);
 
+        assertAddsASeparateMatch(fixture(OLD).withStatus("PST"), fixture(NEW), OTHER);
+    }
+
+    @Test
+    void aNewNumberTakesOverFromTheCancelledOneListedNextToIt() {
+        importSchedule(YESTERDAY, fixture(OLD), OTHER);
+        publishRoundWithEveryMatch();
+        savePick("Ada", OLD, 2, 1);
+        var match = matches().get(OLD);
+        var membership = owner.queryForList("SELECT * FROM lmuml.betting_round_matches ORDER BY match_id");
+        var picks = owner.queryForList("SELECT * FROM lmuml.player_predictions");
+        var cancelled = fixture(OLD).withStatus("CANC");
+
+        for (var time : List.of(TODAY, LATER)) {
+            var result = importSchedule(time, cancelled, fixture(NEW), OTHER);
+
+            assertThat(result.matches()).isEqualTo(2);
+            assertThat(result.skipped()).isZero();
+            assertThat(matches()).containsOnlyKeys(OTHER.id(), NEW).containsEntry(NEW, match);
+            assertThat(statusOf(NEW)).isEqualTo("NS");
+        }
+        importSchedule(NOW, fixture(NEW).withStatus("FT", 2, 1), cancelled, OTHER);
+
+        assertThat(matches()).containsOnlyKeys(OTHER.id(), NEW).containsEntry(NEW, match);
+        assertThat(statusOf(NEW)).isEqualTo("FT");
+        assertThat(owner.queryForList("SELECT * FROM lmuml.betting_round_matches ORDER BY match_id")).isEqualTo(membership);
+        assertThat(owner.queryForList("SELECT * FROM lmuml.player_predictions")).isEqualTo(picks);
+    }
+
+    @Test
+    void aMatchCancelledEarlierContinuesUnderTheNewNumber() {
+        importSchedule(YESTERDAY, fixture(OLD), OTHER);
+        var match = matches().get(OLD);
+        var cancelled = fixture(OLD).withStatus("CANC");
+        importSchedule(TODAY, cancelled, OTHER);
+        assertThat(statusOf(OLD)).isEqualTo("CANC");
+
+        // An unreadable record cannot be the old number, because the response lists it.
+        importer.importSnapshots(leagues(YEAR, LATER), schedule(YEAR, LATER, 1, cancelled.json(), fixture(NEW).json(),
+                OTHER.json(), OTHER.json().replace("\"id\":7050", "\"id\":null")));
+
+        assertThat(matches()).containsOnlyKeys(OTHER.id(), NEW).containsEntry(NEW, match);
+        assertThat(statusOf(NEW)).isEqualTo("NS");
+    }
+
+    @Test
+    void aCancelledNumberTakesTheMatchBackOnlyWhenTheOtherOneIsMissingForTwoDays() {
+        var start = TODAY.minus(Duration.ofDays(2));
+        var cancelled = fixture(OLD).withStatus("CANC");
+        importSchedule(start, fixture(NEW), OTHER);
+        var match = matches().get(NEW);
+
+        assertThat(importSchedule(YESTERDAY, cancelled, OTHER).skipped()).isEqualTo(1);
+        assertThat(matches()).containsOnlyKeys(OTHER.id(), NEW);
+        assertThat(statusOf(NEW)).isEqualTo("NS");
+
+        assertThat(importSchedule(TODAY, cancelled, OTHER).skipped()).isZero();
+        assertThat(matches()).containsOnlyKeys(OTHER.id(), OLD).containsEntry(OLD, match);
+        assertThat(statusOf(OLD)).isEqualTo("CANC");
+
+        importSchedule(LATER, cancelled, fixture(NEW), OTHER);
+        assertThat(matches()).containsOnlyKeys(OTHER.id(), NEW).containsEntry(NEW, match);
+    }
+
+    @Test
+    void aCancelledNumberNeverAddsASecondMatch() {
+        var cancelled = fixture(OLD).withStatus("CANC");
+        importSchedule(YESTERDAY, cancelled, fixture(NEW), OTHER);
+        assertThat(matches()).containsOnlyKeys(OTHER.id(), NEW);
+
+        importSchedule(TODAY, cancelled, fixture(NEW).withStatus("FT", 1, 0), OTHER);
+        importSchedule(LATER, cancelled, OTHER);
+
+        assertThat(matches()).containsOnlyKeys(OTHER.id(), NEW);
+        assertThat(statusOf(NEW)).isEqualTo("FT");
+    }
+
+    @Test
+    void aCancelledMatchWithoutAnotherNumberIsStoredAsBefore() {
+        importSchedule(YESTERDAY, fixture(OLD).withStatus("CANC"), OTHER);
+
+        assertThat(matches()).containsOnlyKeys(OLD, OTHER.id());
+        assertThat(statusOf(OLD)).isEqualTo("CANC");
+    }
+
+    @Test
+    void neverGuessesWhichOfTwoNewNumbersReplacesACancelledMatch() {
+        importSchedule(YESTERDAY, fixture(OLD), OTHER);
+
+        assertAddsASeparateMatch(fixture(OLD).withStatus("CANC"), fixture(NEW), fixture(9002), OTHER);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FT", "AET", "PEN", "AWD", "WO"})
+    void neverReplacesAFinishedMatchThatIsNowCancelled(String status) {
+        importSchedule(YESTERDAY, fixture(OLD).withStatus(status, 1, 0), OTHER);
+
         assertAddsASeparateMatch(fixture(OLD).withStatus("CANC"), fixture(NEW), OTHER);
+    }
+
+    @Test
+    void aCancellationFromBeforeTheLatestRefreshDoesNotMoveTheMatch() {
+        importSchedule(YESTERDAY, fixture(OLD), OTHER);
+        var before = matches();
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = ? WHERE api_football_id = ?",
+                java.sql.Timestamp.from(TODAY.plusSeconds(1)), OLD);
+
+        assertThat(importSchedule(TODAY, fixture(OLD).withStatus("CANC"), fixture(NEW), OTHER).skipped()).isEqualTo(1);
+
+        assertThat(matches()).isEqualTo(before);
+        assertThat(statusOf(OLD)).isEqualTo("NS");
     }
 
     @Test
@@ -275,34 +385,6 @@ class ApiFootballRenumberedFixturesIT {
     }
 
     @Test
-    void anIncompleteOrMostlyInvalidResponseChangesNothing() {
-        importSchedule(YESTERDAY, fixture(OLD), OTHER);
-        var before = matches();
-        var invalid = OTHER.json().replace("\"id\":5", "\"id\":0");
-
-        assertThatThrownBy(() -> schedule(YEAR, TODAY, 2, fixture(NEW).json(), OTHER.json()))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> importer.importSnapshots(leagues(YEAR, TODAY), schedule(YEAR, TODAY, 1,
-                fixture(NEW).json(), invalid, invalid.replace("7050", "7051")))).isInstanceOf(IllegalArgumentException.class);
-
-        assertThat(matches()).isEqualTo(before);
-    }
-
-    @Test
-    void aRolledBackImportKeepsTheOldNumberAndLeavesNoTrace(CapturedOutput output) {
-        importSchedule(YESTERDAY, fixture(OLD), OTHER);
-        var before = matches();
-
-        new TransactionTemplate(transactions).executeWithoutResult(manualSync -> {
-            importSchedule(TODAY, fixture(NEW), OTHER);
-            manualSync.setRollbackOnly();
-        });
-
-        assertThat(matches()).isEqualTo(before);
-        assertThat(output).doesNotContain("is now fixture");
-    }
-
-    @Test
     void tellsTheOrganiserWhichMatchesTheLastImportLeftOut() throws Exception {
         var journal = new FootballRequestJournal(source, true);
         var invalid = fixture(OLD).json().replace("\"id\":5", "\"id\":0");
@@ -339,6 +421,34 @@ class ApiFootballRenumberedFixturesIT {
     }
 
     @Test
+    void anIncompleteOrMostlyInvalidResponseChangesNothing() {
+        importSchedule(YESTERDAY, fixture(OLD), OTHER);
+        var before = matches();
+        var invalid = OTHER.json().replace("\"id\":5", "\"id\":0");
+
+        assertThatThrownBy(() -> schedule(YEAR, TODAY, 2, fixture(NEW).json(), OTHER.json()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> importer.importSnapshots(leagues(YEAR, TODAY), schedule(YEAR, TODAY, 1,
+                fixture(NEW).json(), invalid, invalid.replace("7050", "7051")))).isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(matches()).isEqualTo(before);
+    }
+
+    @Test
+    void aRolledBackImportKeepsTheOldNumberAndLeavesNoTrace(CapturedOutput output) {
+        importSchedule(YESTERDAY, fixture(OLD), OTHER);
+        var before = matches();
+
+        new TransactionTemplate(transactions).executeWithoutResult(manualSync -> {
+            importSchedule(TODAY, fixture(NEW), OTHER);
+            manualSync.setRollbackOnly();
+        });
+
+        assertThat(matches()).isEqualTo(before);
+        assertThat(output).doesNotContain("is now fixture");
+    }
+
+    @Test
     void aResultRequestedUnderTheOldNumberDoesNotHoldBackTheOthers() {
         importSchedule(YESTERDAY, fixture(OLD), OTHER);
         importSchedule(TODAY, fixture(NEW), OTHER);
@@ -357,6 +467,11 @@ class ApiFootballRenumberedFixturesIT {
 
         assertThat(matches()).containsAllEntriesOf(before);
         assertThat(matches().keySet()).containsAll(Arrays.stream(fixtures).map(Fixture::id).toList());
+    }
+
+    private String statusOf(long fixture) {
+        return owner.queryForObject("SELECT provider_status FROM lmuml.matches WHERE api_football_id = ?", String.class,
+                fixture);
     }
 
     private Map<Long, UUID> matches() {

@@ -21,6 +21,7 @@ import pl.lmuml.football.apifootball.ApiFootballImportBatch.Match;
 final class ApiFootballRenumberedFixtures {
     private static final Set<String> FINISHED_STATUSES = Set.of("FT", "AET", "PEN", "AWD", "WO");
     private static final Duration LONGEST_WAIT = Duration.ofDays(2);
+    private static final Plan NOTHING_NEW = new Plan(Map.of(), Set.of(), Set.of());
 
     private final JdbcClient jdbc;
 
@@ -31,41 +32,62 @@ final class ApiFootballRenumberedFixtures {
     /** Call with the season's fixture lock held. */
     Plan find(UUID seasonId, ApiFootballImportBatch batch) {
         var listed = batch.matches().stream().map(Match::providerId).collect(Collectors.toSet());
-        if (listed.isEmpty()) return new Plan(Map.of(), Set.of());
+        if (listed.isEmpty()) return NOTHING_NEW;
         var known = new HashSet<>(jdbc.sql("SELECT api_football_id FROM lmuml.matches WHERE api_football_id IN (:ids)")
                 .param("ids", listed).query(Long.class).list());
         var added = batch.matches().stream()
-                .filter(match -> match.apiRound() != null && !known.contains(match.providerId()))
-                .collect(Collectors.groupingBy(match ->
-                        new Pairing(match.apiRound(), match.homeTeamId(), match.awayTeamId())));
-        if (added.isEmpty()) return new Plan(Map.of(), Set.of());
+                .filter(match -> match.apiRound() != null && !known.contains(match.providerId())).toList();
+        if (added.isEmpty()) return NOTHING_NEW;
 
-        Map<Pairing, List<StoredFixture>> unlisted = storedFixtures(seasonId).stream()
-                .filter(stored -> !listed.contains(stored.providerId()))
-                .collect(Collectors.groupingBy(StoredFixture::pairing));
+        var stored = storedFixtures(seasonId).stream().collect(Collectors.groupingBy(StoredFixture::pairing));
+        var cancelled = batch.matches().stream().filter(ApiFootballRenumberedFixtures::isCancelled)
+                .map(Match::providerId).collect(Collectors.toSet());
+        var active = batch.matches().stream().filter(match -> !isCancelled(match))
+                .map(Pairing::of).collect(Collectors.toSet());
         var renumbered = new HashMap<Long, StoredFixture>();
         var postponed = new HashSet<Long>();
-        added.forEach((pairing, fixtures) -> {
-            var candidates = unlisted.getOrDefault(pairing, List.of());
+        // A cancelled ID never adds a second match, and never competes with an ID of the same match that is not cancelled.
+        var superseded = added.stream().filter(ApiFootballRenumberedFixtures::isCancelled)
+                .filter(match -> active.contains(Pairing.of(match)) || stored.containsKey(Pairing.of(match)))
+                .map(Match::providerId).collect(Collectors.toCollection(HashSet::new));
+        var replacements = added.stream().filter(match -> !isCancelled(match) || !active.contains(Pairing.of(match)))
+                .collect(Collectors.groupingBy(Pairing::of));
+        replacements.forEach((pairing, fixtures) -> {
+            var candidates = stored.getOrDefault(pairing, List.of()).stream()
+                    .filter(match -> !listed.contains(match.providerId())
+                            || active.contains(pairing) && cancelled.contains(match.providerId())).toList();
             // Never guess between several matches, and never replace a result that players were scored on.
             if (fixtures.size() != 1 || candidates.size() != 1
                     || FINISHED_STATUSES.contains(candidates.getFirst().status())) return;
             long fixture = fixtures.getFirst().providerId();
-            var stored = candidates.getFirst();
-            if (mayStillBeListed(stored, batch)) postponed.add(fixture);
-            else renumbered.put(fixture, stored);
+            var match = candidates.getFirst();
+            superseded.remove(fixture);
+            if (mustWait(match, listed.contains(match.providerId()), cancelled.contains(fixture), batch)) {
+                postponed.add(fixture);
+            } else {
+                renumbered.put(fixture, match);
+                if (listed.contains(match.providerId())) superseded.add(match.providerId());
+            }
         });
-        return new Plan(renumbered, postponed);
+        return new Plan(renumbered, postponed, superseded);
+    }
+
+    private static boolean isCancelled(Match match) {
+        return "CANC".equals(match.providerStatus());
     }
 
     // A skipped fixture still has its ID at the provider, and so has one that was refreshed after this response.
     // An ID that no valid response has confirmed for two days no longer holds back the new one.
-    private static boolean mayStillBeListed(StoredFixture stored, ApiFootballImportBatch batch) {
+    private static boolean mustWait(StoredFixture stored, boolean listedAsCancelled, boolean replacementCancelled,
+                                    ApiFootballImportBatch batch) {
         var skipped = batch.skippedFixtures();
         var capturedAt = batch.fixtureSnapshot().capturedAt();
         if (stored.observedAt() == null || !stored.observedAt().isAfter(capturedAt.minus(LONGEST_WAIT))) return false;
-        return skipped.contains(stored.providerId()) || skipped.contains(ApiFootballImportBatch.UNREADABLE_ID)
-                || stored.observedAt().isAfter(capturedAt);
+        if (stored.observedAt().isAfter(capturedAt)) return true;
+        if (listedAsCancelled) return false;
+        // The match may have already left this cancelled ID, and its present one is only missing from the response.
+        return replacementCancelled || skipped.contains(stored.providerId())
+                || skipped.contains(ApiFootballImportBatch.UNREADABLE_ID);
     }
 
     private List<StoredFixture> storedFixtures(UUID seasonId) {
@@ -86,15 +108,24 @@ final class ApiFootballRenumberedFixtures {
         }).list();
     }
 
-    private record Pairing(String round, long homeTeam, long awayTeam) {}
+    private record Pairing(String round, long homeTeam, long awayTeam) {
+        static Pairing of(Match match) {
+            return new Pairing(match.apiRound(), match.homeTeamId(), match.awayTeamId());
+        }
+    }
 
     record StoredFixture(UUID id, long providerId, Pairing pairing, String status, Instant observedAt) {}
 
     /**
      * {@code renumbered} maps new provider IDs to stored matches. {@code postponed} holds new IDs that look like a
      * stored match whose old ID may still be in use. Saving them now would leave the same match in the catalog twice.
+     * {@code superseded} holds cancelled IDs of matches that are in the catalog under another ID.
      */
-    record Plan(Map<Long, StoredFixture> renumbered, Set<Long> postponed) {
+    record Plan(Map<Long, StoredFixture> renumbered, Set<Long> postponed, Set<Long> superseded) {
+        boolean saves(Match match) {
+            return !postponed.contains(match.providerId()) && !superseded.contains(match.providerId());
+        }
+
         long storedProviderId(Match match) {
             var stored = renumbered.get(match.providerId());
             return stored == null ? match.providerId() : stored.providerId();

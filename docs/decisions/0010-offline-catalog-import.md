@@ -59,9 +59,11 @@ Zmienia się tylko `api_football_id`, potem zwykły zapis aktualizuje termin i s
 
 Gdy warunki nie są spełnione, nowy numer tworzy osobny mecz, tak jak dotąd. Wyjątkiem jest sytuacja, w której nie wiadomo, czy stary numer zniknął: jest wśród pominiętych meczów, pominięty mecz nie ma czytelnego numeru albo stary numer odświeżono już po pobraniu tej odpowiedzi. Zapis nowego numeru utrwaliłby wtedy podwójny mecz, więc czeka on do następnego importu i jest liczony razem z pominiętymi. Czeka najwyżej tak długo, aż od ostatniej poprawnej odpowiedzi ze starym numerem miną dwa dni. Potem przejmuje mecz, nawet jeśli dostawca nadal podaje błędny wpis.
 
+Stary numer z odwołaniem (`CANC`) traktujemy tak, jakby zniknął, gdy ta sama odpowiedź podaje dokładnie jeden nowy, nieodwołany numer dla tej samej rundy, gospodarza i gościa. Mecz przechodzi pod nowy numer razem z typami. Odwołany numer spoza bazy nie tworzy drugiego meczu, jeśli to samo spotkanie jest już w katalogu albo w odpowiedzi pod innym numerem. Gdy odpowiedź podaje tylko ten odwołany numer, aplikacja przez dwa dni czeka na powrót właściwego i liczy go z pominiętymi, a potem uznaje odwołanie. Przełożony mecz (`PST`) podany obok nowego numeru nadal zostaje osobnym meczem.
+
 Nowy numer może przyjść z wcześniejszym terminem. Typ oddany po prawdziwym pierwszym gwizdku, ale przed terminem znanym wtedy aplikacji, liczy się. Tak samo jest przy zwykłej zmianie godziny, ale taką zmianę aplikacja zauważa w ostatniej dobie przed meczem w ciągu około 15 minut. Nowy numer poznaje dopiero przy pełnym imporcie: codziennym albo ręcznym „Pobierz wyniki”. Czas, w którym można oddać spóźniony typ, jest więc dłuższy.
 
-Nie rozpoznajemy meczu, w którym razem z numerem zmieniła się runda, drużyna lub gospodarz. Nie łączymy też dwóch meczów, które są już w katalogu, np. gdy dostawca przez pewien czas podawał oba numery.
+Nie rozpoznajemy meczu, w którym razem z numerem zmieniła się runda, drużyna lub gospodarz. Nie łączymy też dwóch meczów, które są już w katalogu, np. gdy dostawca przez pewien czas podawał oba numery i żadnego nie odwołał.
 
 ## Weryfikacja i ograniczenia
 
