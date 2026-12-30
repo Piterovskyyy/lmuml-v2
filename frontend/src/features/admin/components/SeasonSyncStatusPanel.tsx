@@ -53,6 +53,19 @@ function SyncTime({ instant }: { instant: string }) {
   return <time dateTime={instant}>{dateTime.format(new Date(instant))}</time>;
 }
 
+function SkippedFixtures({ count, matches }: NonNullable<SeasonSyncStatus["skippedFixtures"]>) {
+  return (
+    <p>
+      <strong className="font-semibold">
+        Mecze pominięte przy ostatnim pobraniu terminarza: {count}.
+      </strong>{" "}
+      Pozostałe zapisano. Pominięte wrócą same przy następnym pobraniu, gdy dostawca poda poprawne
+      dane.
+      {matches.length > 0 && ` Ostatnie pobranie nie potwierdziło: ${matches.join(", ")}.`}
+    </p>
+  );
+}
+
 function SyncFacts({ lastSuccessfulAt, lastAttempt }: SeasonSyncStatus) {
   const failed = lastAttempt?.outcome === SyncAttemptOutcome.Failed;
   return (
@@ -187,7 +200,7 @@ export function SeasonSyncStatusPanel({
           <RefreshCw aria-hidden="true" /> Odśwież status
         </Button>
       </div>
-      <div aria-live="polite" aria-atomic="true">
+      <div className="grid gap-3" aria-live="polite" aria-atomic="true">
         {state.status === LoadStatus.Loading && !state.data && (
           <p className="admin-muted">Sprawdzam status synchronizacji…</p>
         )}
@@ -196,6 +209,9 @@ export function SeasonSyncStatusPanel({
             Brak aktualizacji od ponad 5 minut. Liczba spotkań bez świeżego wyniku:{" "}
             {state.data.staleFixtures}. Sprawdź synchronizację wyników na żywo.
           </p>
+        )}
+        {!!state.data?.skippedFixtures?.count && (
+          <SkippedFixtures {...state.data.skippedFixtures} />
         )}
         {state.data && <SyncFacts {...state.data} />}
       </div>

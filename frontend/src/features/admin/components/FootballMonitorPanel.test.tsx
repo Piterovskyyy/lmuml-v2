@@ -90,3 +90,23 @@ it("names the live match details that the provider import rejected", async () =>
   fireEvent.click(await screen.findByText("Centrum API-Football"));
   expect(screen.getByRole("listitem")).toHaveTextContent("Szczegóły meczuOdrzucony import");
 });
+
+it("tells a schedule with skipped matches apart from a rejected schedule", async () => {
+  const incident = {
+    at: "2026-11-29T18:00:00Z",
+    source: "PRO",
+    outcome: "IMPORT_ERROR",
+    httpStatus: null,
+    retry: false,
+  } as const;
+  setup({
+    incidents: [
+      { ...incident, endpoint: "skipped_fixtures" },
+      { ...incident, endpoint: "fixtures" },
+    ],
+  });
+  fireEvent.click(await screen.findByText("Centrum API-Football"));
+  const [skipped, rejected] = screen.getAllByRole("listitem");
+  expect(skipped).toHaveTextContent("Pominięte mecze w terminarzuPozostałe zapisano");
+  expect(rejected).toHaveTextContent("TerminarzOdrzucony import");
+});
