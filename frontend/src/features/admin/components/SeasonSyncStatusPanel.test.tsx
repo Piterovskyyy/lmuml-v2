@@ -35,7 +35,7 @@ it("says how many matches the last download skipped and what happens to them", a
   ).toHaveTextContent(
     "Mecze pominięte przy ostatnim pobraniu terminarza: 2. Pozostałe zapisano. " +
       "Pominięte wrócą same przy następnym pobraniu, gdy dostawca poda poprawne dane. " +
-      "Do tego czasu mogą mieć starą godzinę lub wynik: Bayern – Arsenal.",
+      "Ostatnie pobranie nie potwierdziło: Bayern – Arsenal.",
   );
   expect(screen.getByText(/Ukończono/)).toBeInTheDocument();
 });
@@ -43,7 +43,7 @@ it("says how many matches the last download skipped and what happens to them", a
 it("does not name matches that the server could not recognise", async () => {
   renderStatus({ count: 1, matches: [] });
   expect(await screen.findByText(/terminarza: 1\./)).toBeInTheDocument();
-  expect(screen.queryByText(/Do tego czasu/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/nie potwierdziło/)).not.toBeInTheDocument();
 });
 
 it.each([undefined, { count: 0, matches: [] }])(

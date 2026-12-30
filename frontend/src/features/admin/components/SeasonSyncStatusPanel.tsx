@@ -61,8 +61,7 @@ function SkippedFixtures({ count, matches }: NonNullable<SeasonSyncStatus["skipp
       </strong>{" "}
       Pozostałe zapisano. Pominięte wrócą same przy następnym pobraniu, gdy dostawca poda poprawne
       dane.
-      {matches.length > 0 &&
-        ` Do tego czasu mogą mieć starą godzinę lub wynik: ${matches.join(", ")}.`}
+      {matches.length > 0 && ` Ostatnie pobranie nie potwierdziło: ${matches.join(", ")}.`}
     </p>
   );
 }
