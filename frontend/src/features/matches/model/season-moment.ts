@@ -1,15 +1,12 @@
 import type { FootballMatch } from "../api/season-matches";
-import { isResolvedMatch, tournamentStage, TournamentStage } from "./competition-stage";
+import { isFinal, isResolvedMatch, tournamentStage } from "./competition-stage";
 import { DISPLAY_TIME_ZONE } from "./match-presentation";
 import { MatchState } from "./match-status";
 import { isUnderway } from "./match-underway";
 
 /** The provider adds each stage after its draw, so only the final closes a season. */
 export function seasonEnded(matches: readonly FootballMatch[]) {
-  return matches.some(
-    (match) =>
-      tournamentStage(match.tournamentRound) === TournamentStage.Final && isResolvedMatch(match),
-  );
+  return matches.some((match) => isFinal(match) && isResolvedMatch(match));
 }
 
 const stageKey = ({ tournamentRound }: FootballMatch) =>
@@ -45,8 +42,7 @@ const dayAndMonth = new Intl.DateTimeFormat("pl-PL", {
 
 export function nextMatchesLabel(nextMatch: FootballMatch | undefined) {
   if (!nextMatch?.kickoffAt) return "Terminów następnych meczów jeszcze nie ma.";
-  const isFinal = tournamentStage(nextMatch.tournamentRound) === TournamentStage.Final;
   const day = dayAndMonth.format(new Date(nextMatch.kickoffAt));
   const provisional = nextMatch.status.state === MatchState.TimeUnconfirmed ? "wstępnie " : "";
-  return `${isFinal ? "Finał" : "Następne mecze"} ${provisional}${day}.`;
+  return `${isFinal(nextMatch) ? "Finał" : "Następne mecze"} ${provisional}${day}.`;
 }
