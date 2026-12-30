@@ -105,7 +105,7 @@ Nieobowiązkowa zmienna `LMUML_ADMIN_REMINDER_EMAIL` to adres osoby, która zatw
 
 - pierwszy mecz proponowanej rundy albo szkicu zaczyna się za najwyżej 5 dni,
 - problem z panelu dotyczy meczu w ciągu 5 dni, np. brakuje meczu w parze albo finał nie został dodany,
-- terminarz ma nieznaną nazwę etapu, a pierwszy taki mecz zaczyna się za mniej niż 14 dni, bo wtedy potrzebna jest poprawka w aplikacji,
+- terminarz ma nieznaną nazwę etapu, a pierwszy taki mecz zaczyna się za najwyżej 14 dni, bo wtedy potrzebna jest poprawka w aplikacji,
 - terminarz aktywnego sezonu nie odświeżył się od 26 godzin.
 
 Wiadomość zawiera nazwę rundy, termin, opis problemu i link do `/admin/`. Mówi, co zrobić, albo że na razie nic nie trzeba. Nie zawiera danych graczy. Wysyłka korzysta z ustawień `spring.mail` oraz z nadawcy i adresu aplikacji od resetu hasła: `LMUML_PLAYER_PASSWORD_RESET_FROM` i `LMUML_PLAYER_PASSWORD_RESET_PUBLIC_URL`. Bez `LMUML_ADMIN_REMINDER_EMAIL` nic się nie wysyła, a panel pisze, że przypomnienia są wyłączone. Gdy adres jest ustawiony, backend przy starcie sprawdza resztę: jeden adres odbiorcy, poprawnego nadawcę, adres aplikacji z `https://` i serwer poczty. Błąd nie zatrzymuje aplikacji. Log i panel podają nazwę złego ustawienia. Po poprawce trzeba uruchomić backend ponownie. Nieudana wysyłka zostawia w logu wpis bez adresu i treści; następna próba jest kolejnego dnia rano. Restart backendu dokładnie o 8:00 pomija przypomnienie z tego dnia.

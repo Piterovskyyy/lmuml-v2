@@ -207,7 +207,7 @@ final class RoundOutlook {
                 (round.isBlank() ? "Mecze bez nazwy etapu" : "Nieznana nazwa etapu „" + round + "”")
                         + ", liczba meczów: " + matches.size() + ". Aplikacja nie doda ich do żadnej rundy. "
                         + "Jeśli to mecze Ligi Mistrzów, potrzebna jest poprawka w aplikacji.",
-                firstKickoff(matches).isBefore(now.plus(SOON_FOR_NEW_VERSION)))));
+                within(SOON_FOR_NEW_VERSION, firstKickoff(matches), now))));
     }
 
     /** The provider uses the bare name "Play-offs" for the last qualifying round, before the league phase. */
@@ -288,7 +288,11 @@ final class RoundOutlook {
     }
 
     static boolean soon(Instant kickoff, Instant now) {
-        return kickoff != null && !kickoff.isAfter(now.plus(SOON));
+        return within(SOON, kickoff, now);
+    }
+
+    private static boolean within(Duration period, Instant kickoff, Instant now) {
+        return kickoff != null && !kickoff.isAfter(now.plus(period));
     }
 
     static String format(Instant kickoff) {
