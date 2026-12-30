@@ -12,7 +12,8 @@ class RoundProblemsTest {
     private static final String MATCHDAY_7 = "round:League Stage - 7";
     private static final String MATCHDAY_8 = "round:League Stage - 8";
     private static final String MATCHDAY_9 = "round:League Stage - 9";
-    private static final String NOTHING_TO_DO = " Na razie nic nie trzeba robić: blok pojawi się, gdy dostawca uzupełni terminarz.";
+    private static final String NOTHING_TO_DO = " Na razie nic nie trzeba robić: blok pojawi się, gdy dostawca "
+            + "poprawi terminarz. Jeśli nie zdąży przed pierwszym meczem, bloku nie będzie w typowaniu.";
     private static final String UNKNOWN_STAGE = "Aplikacja nie doda ich do żadnej rundy. Jeśli to mecze Ligi Mistrzów, "
             + "potrzebna jest poprawka w aplikacji.";
     private static final String BEFORE_APPROVAL = " Po zatwierdzeniu nie da się dodać ani usunąć meczu. Jeśli do pierwszego "

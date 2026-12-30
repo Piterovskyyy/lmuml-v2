@@ -184,8 +184,8 @@ final class RoundOutlook {
             var gaps = gaps(stage, fixtures, saved);
             if (!gaps.isEmpty()) {
                 problems.add(new Problem(stage.label + ": tych meczów nie można jeszcze dodać do rundy. "
-                        + String.join(" ", gaps) + " Na razie nic nie trzeba robić: blok pojawi się, gdy dostawca uzupełni "
-                        + "terminarz.", soon(waiting)));
+                        + String.join(" ", gaps) + " Na razie nic nie trzeba robić: blok pojawi się, gdy dostawca poprawi "
+                        + "terminarz. Jeśli nie zdąży przed pierwszym meczem, bloku nie będzie w typowaniu.", soon(waiting)));
             }
         }
     }
