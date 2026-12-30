@@ -5,6 +5,7 @@ import {
 } from "@/features/predictions/components/PredictionInterruption";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { useHomeData } from "../model/use-home-data";
+import { useTopAfterInterruption } from "../model/use-top-after-interruption";
 import { GuestHome } from "./GuestHome";
 import { HomeNotice } from "./HomeNotice";
 import { PlayerHome } from "./PlayerHome";
@@ -18,6 +19,7 @@ export function SeasonHome({ seasonCode }: { seasonCode: string }) {
     checking,
     playerId: sessionFailed ? undefined : player?.player.id,
   });
+  useTopAfterInterruption(player?.player.id, state.status, data);
 
   // Do not greet a player as a guest, and do not guess the stage of the day before the matches come.
   const waitingForSession = checking && !player;

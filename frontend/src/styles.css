@@ -122,6 +122,13 @@ input,
     outline-offset: 4px;
   }
 }
+/* Windows contrast themes remove the shadows that show focus in fields and on buttons. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid;
+    outline-offset: 2px;
+  }
+}
 ::selection {
   color: var(--background);
   background: var(--primary);
@@ -176,8 +183,7 @@ input,
   right: 0.5rem;
 }
 /* Share the title row so the close control remains reachable during long reads. */
-:is(.club-dialog, .player-privacy-dialog) > :first-child,
-:is(.club-dialog, .player-privacy-dialog) > .dialog-close-icon {
+:is(.club-dialog, .player-privacy-dialog) > :is(.dialog-close-icon, .dialog-close-icon + *) {
   grid-area: 1 / 1;
 }
 :is(.club-dialog, .player-privacy-dialog) > .dialog-close-icon {
@@ -191,6 +197,17 @@ input,
 }
 .player-privacy-dialog [data-slot="dialog-title"] {
   padding-inline-end: 2.5rem;
+}
+/* The text in index.html before the app starts. A quick start never shows it. */
+.app-boot {
+  padding: 2rem;
+  line-height: 1.7;
+  animation: app-boot 1ms 2s backwards;
+}
+@keyframes app-boot {
+  from {
+    visibility: hidden;
+  }
 }
 .page-container {
   max-width: 1264px;
@@ -708,6 +725,16 @@ input,
   font-weight: 700;
   letter-spacing: -0.04em;
   color: var(--foreground);
+}
+.footer-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1.25rem;
+}
+.footer-notes > .ui-button {
+  padding-inline: 0;
+  font-size: inherit;
 }
 .loading-state,
 .empty-state,

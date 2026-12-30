@@ -277,6 +277,25 @@ it("explains the latest change to the regulation score", async () => {
   );
 });
 
+it("announces a goal while the details are open, because the page behind them is silent", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  const match = createMatch(MatchState.Live);
+  const details = (shown: FootballMatch) => (
+    <MatchDetailsDialog match={shown}>
+      <button>Otwórz</button>
+    </MatchDetailsDialog>
+  );
+  const view = render(details(match));
+  fireEvent.click(screen.getByText("Otwórz"));
+  await screen.findByRole("tab", { name: "Przebieg" });
+  const announcement = document.querySelector("[data-score-announcement]");
+  expect(announcement).toBeEmptyDOMElement();
+
+  const scores = { ...match.scores, total: { home: 1, away: 1 } };
+  view.rerender(details({ ...match, scores }));
+  expect(announcement).toHaveTextContent("FC Północ 1 : 1 Goście");
+});
+
 it("shows the score that counts while extra time is on", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
   const match = createMatch(MatchState.Live);
@@ -299,6 +318,14 @@ async function selectStatistics() {
 async function selectLineups() {
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Składy" }), { button: 0 });
 }
+
+it("puts Close before the tabs, because Shift+Tab leaves them only for an earlier control", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  fireEvent.click(showMatch());
+  const tabs = await screen.findByRole("tablist");
+  const close = screen.getByRole("button", { name: "Zamknij" });
+  expect(tabs.compareDocumentPosition(close)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+});
 
 it("loads the venue only after opening its section", async () => {
   const venueUrl = `/api/v1/matches/${matchId}/venue`;

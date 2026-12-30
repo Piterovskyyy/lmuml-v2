@@ -1,4 +1,3 @@
-import { Check } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -20,6 +19,7 @@ import {
   picksPending,
   RoundPicksPending,
 } from "@/features/predictions/components/RoundPicksPending";
+import { SavePicksButton } from "@/features/predictions/components/SavePicksButton";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { draftChanged, scoreFromDraft } from "@/features/predictions/model/prediction-score";
 import { useRoundDrafts } from "@/features/predictions/model/round-draft-store";
@@ -371,10 +371,7 @@ export function QuickPicks({
                 <p role="alert">Szkic tylko w tej karcie. Zapisz typy przed jej zamknięciem.</p>
               )}
             </div>
-            <Button ref={saveButton} type="submit" disabled={editor.saving || ready.length === 0}>
-              <Check aria-hidden="true" /> {predictionCopy.save}
-              {ready.length > 0 && ` (${ready.length})`}
-            </Button>
+            <SavePicksButton ref={saveButton} saving={editor.saving} readyCount={ready.length} />
           </div>
         </form>
       )}

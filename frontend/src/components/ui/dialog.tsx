@@ -58,7 +58,7 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        {/* Shift+Tab can leave tabs only for an earlier control inside the dialog. */}
         {showCloseButton && (
           <DialogPrimitive.Close asChild>
             <Button type="button" variant="ghost" size="icon" className="dialog-close-icon">
@@ -67,6 +67,7 @@ function DialogContent({
             </Button>
           </DialogPrimitive.Close>
         )}
+        {children}
       </DialogPrimitive.Content>
     </DialogPortal>
   );

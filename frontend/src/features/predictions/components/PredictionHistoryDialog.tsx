@@ -79,6 +79,7 @@ function HistoryList({ playerId, roundId, refreshSession }: Props) {
   if (!changes.length) return <p>Nie masz jeszcze zapisów w tej rundzie.</p>;
   return (
     <ol
+      tabIndex={0}
       aria-label="Zmiany typów"
       className="min-h-0 overflow-y-auto overscroll-contain divide-y divide-border pr-2"
     >

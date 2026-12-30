@@ -2,11 +2,14 @@ import { lazy, useRef, useState, type ReactNode } from "react";
 import { DeferredContent } from "@/components/DeferredContent";
 import type { FootballMatch } from "@/features/matches/api/season-matches";
 import type { usePredictionSession } from "@/features/predictions/api/use-prediction-session";
+import { ScoreAnnouncement } from "@/features/matches/components/ScoreAnnouncement";
 import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
 import { canEditPrediction } from "@/features/predictions/model/prediction-availability";
+import { hasMatchDraft } from "@/features/predictions/model/round-draft-store";
 import { useOtherOpenRounds } from "@/features/predictions/model/use-other-open-rounds";
 import { RankingSort } from "@/features/ranking/api/player-ranking";
 import { playerPlaces } from "@/features/ranking/model/player-places";
+import { useKeptFocus } from "@/lib/use-kept-focus";
 import { HomeStage, isUnderway } from "../model/home-stage";
 import { sinceLastVisit, useLastVisit, type VisitSnapshot } from "../model/last-visit";
 import { playerStanding, standingRows } from "../model/standing";
@@ -59,6 +62,8 @@ export function PlayerHome({
       : undefined;
   const visit = useLastVisit(playerId, visitSnapshot);
 
+  const page = useRef<HTMLDivElement>(null);
+  useKeptFocus(page, confirmed);
   const quickPicks = useRef<QuickPicksHandle>(null);
   const [missing, setMissing] = useState<MissingPicks>();
   // Another round can become the closest one while the player is still typing in this one.
@@ -67,7 +72,14 @@ export function PlayerHome({
   const picksRound = editedRound?.matches.some((match) => canEditPrediction(match, now))
     ? editedRound
     : // After the last kickoff the edited round stays, to report picks that were not saved in time.
-      (rounds.find(({ id }) => id === data.openRoundId) ?? editedRound);
+      (rounds.find(({ id }) => id === data.openRoundId) ?? editedRound ?? findMissedRound());
+
+  /** A reload forgets the edited round, but not the scores that this device still keeps. */
+  function findMissedRound() {
+    return rounds.find(({ id, matches }) =>
+      matches.some((match) => isUnderway(match, now) && hasMatchDraft(playerId, id, match.id)),
+    );
+  }
 
   const otherRounds = useOtherOpenRounds(rounds, picksRound?.id, now, {
     playerId,
@@ -170,6 +182,7 @@ export function PlayerHome({
 
   return (
     <div
+      ref={page}
       className="home-start"
       // Hide personal data until the session is confirmed, but keep the player's place on the page.
       inert={!confirmed}
@@ -197,6 +210,7 @@ export function PlayerHome({
         )}
       </div>
       {cards}
+      <ScoreAnnouncement matches={rounds.flatMap(({ matches }) => matches)} />
     </div>
   );
 }

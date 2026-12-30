@@ -40,6 +40,17 @@ export function selectScoreOnEntry(input: HTMLInputElement | null) {
   };
 }
 
+// WebKit stops scrolling when a field reached with Tab touches the edge of the screen, and leaves it
+// under the fixed menu. Tapping and typing never come here, so they cannot move the card.
+function uncover(field: HTMLInputElement) {
+  const { left, top, bottom, width } = field.getBoundingClientRect();
+  const center = left + width / 2;
+  const covered = [top + 1, bottom - 1].some(
+    (edge) => document.elementFromPoint(center, edge) !== field,
+  );
+  if (covered) field.scrollIntoView({ block: "center", behavior: "instant" });
+}
+
 type Team = Pick<FootballMatch["homeTeam"], "name">;
 
 export function PredictionScoreInputs({
@@ -66,6 +77,9 @@ export function PredictionScoreInputs({
       placeholder="–"
       value={draft[side]}
       ref={selectScoreOnEntry}
+      onKeyUp={({ key, currentTarget }) => {
+        if (key === "Tab") uncover(currentTarget);
+      }}
       onChange={({ target }) => {
         if (isPredictionGoalDraft(target.value)) onChange({ ...draft, [side]: target.value });
       }}

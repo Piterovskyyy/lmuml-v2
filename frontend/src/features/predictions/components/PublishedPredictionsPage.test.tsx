@@ -1,4 +1,5 @@
 import { chooseOption } from "@/test/choose-option";
+import { goOnline } from "@/test/go-online";
 import { mockWebSocket } from "@/test/mock-web-socket";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -441,7 +442,7 @@ it("opens the linked round once the connection is back after an offline return",
   expect(await screen.findByText(/Nie udało się odświeżyć danych/)).toBeVisible();
 
   offline = false;
-  act(() => window.dispatchEvent(new Event("online")));
+  await goOnline();
   expect(await screen.findByRole("heading", { name: "Runda 5" })).toBeVisible();
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
@@ -1362,7 +1363,7 @@ it.each([true, false])(
     fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("sprawdzić sesji");
     offline = false;
-    act(() => window.dispatchEvent(new Event("online")));
+    await goOnline();
     expect(await screen.findByText("Wczytuję Twoje typy…")).toBeInTheDocument();
     expect(screen.queryByText("1 : 1")).toBeNull();
     await act(async () => finishRead(read(true)));
@@ -1724,7 +1725,7 @@ it("confirms only matching scores from a batch and keeps the remaining change ed
   }
   fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (2)" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("pobrać Twoich typów");
-  act(() => window.dispatchEvent(new Event("online")));
+  await goOnline();
   expect(await screen.findByText(/Potwierdzono 1 z 2/)).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: /Gole: Barcelona/ })).toHaveValue("2");
   expect(screen.getByRole("button", { name: "Zapisz typy (1)" })).toBeEnabled();

@@ -175,5 +175,16 @@ it("keeps the race filters across views and opens the opponent for a result usin
   expect(screen.queryByText("Odrobione straty")).toBeNull();
   fireEvent.click(screen.getByText("Wyścig drużyn"));
   expect(shown()).toHaveLength(3);
+
+  // A removed button must leave the focus next to its place.
+  const pins = () => screen.queryAllByRole("button", { name: /^Usuń wyróżnienie/ });
+  const [, middle, last] = pins();
+  fireEvent.click(middle);
+  expect(last).toHaveFocus();
+  fireEvent.click(last);
+  expect(pins()).toHaveLength(1);
+  expect(pins()[0]).toHaveFocus();
+  fireEvent.click(pins()[0]);
+  expect(screen.getByRole("combobox", { name: /Dodaj drużynę/ })).toHaveFocus();
   expect(fetchData).not.toHaveBeenCalled();
 });

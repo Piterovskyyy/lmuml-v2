@@ -371,6 +371,21 @@ describe("App navigation", () => {
     expect(window.location.hash).toBe("#ranking");
   });
 
+  it.each(["#start", "#ranking", "#konto"])(
+    "opens the privacy policy from the footer of %s and closes it with Back",
+    async (hash) => {
+      window.history.replaceState(null, "", "/" + hash);
+      render(<App />);
+      const footer = within(await screen.findByRole("contentinfo"));
+      fireEvent.click(footer.getByRole("button", { name: "Polityka prywatności" }));
+      expect(screen.getByRole("dialog", { name: "Prywatność w LMuML" })).toBeVisible();
+
+      act(() => window.history.back());
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(window.location.hash).toBe(hash);
+    },
+  );
+
   it("keeps readability settings across navigation", async () => {
     render(<App />);
     await screen.findByText("api-football-2-2024");

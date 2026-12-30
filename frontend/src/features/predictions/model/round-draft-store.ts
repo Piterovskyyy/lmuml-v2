@@ -91,6 +91,10 @@ export function hasPlayerDrafts(playerId: string) {
   return playerDraftKeys(playerId).some((key) => Object.keys(readDrafts(key)).length > 0);
 }
 
+export function hasMatchDraft(playerId: string, roundId: string, matchId: string) {
+  return matchId in readDrafts(playerPrefix(playerId) + roundId);
+}
+
 export function clearPlayerDrafts(playerId: string) {
   for (const key of playerDraftKeys(playerId)) {
     memoryOnly.delete(key);

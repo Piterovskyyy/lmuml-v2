@@ -3,6 +3,7 @@ import { UserRound } from "lucide-react";
 import { domAnimation, LazyMotion, MotionConfig, useReducedMotion } from "motion/react";
 import { HomePage } from "@/features/home/HomePage";
 import { subscribeToSessionChanges } from "@/features/account/api/session-changes";
+import { PrivacyPolicy } from "@/features/account/components/PrivacyPolicy";
 import {
   SeasonCatalogCache,
   SeasonCatalogContext,
@@ -251,7 +252,10 @@ export function App() {
             )}
             <footer className="site-footer page-container">
               <span className="footer-brand">LMuML</span>
-              <span>Niezależna aplikacja kibiców</span>
+              <div className="footer-notes">
+                <span>Niezależna aplikacja kibiców</span>
+                <PrivacyPolicy />
+              </div>
             </footer>
           </div>
         </SeasonCatalogContext.Provider>

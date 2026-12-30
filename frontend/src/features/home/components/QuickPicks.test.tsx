@@ -12,6 +12,7 @@ import {
   serveHome,
   signedIn,
 } from "@/test/home-server";
+import { goOnline } from "@/test/go-online";
 import { mockIntersectionObserver } from "@/test/mock-intersection-observer";
 import { mockWebSocket } from "@/test/mock-web-socket";
 import { HomePage } from "../HomePage";
@@ -150,6 +151,121 @@ it.each(screens)(
   },
 );
 
+it.each(screens)(
+  "keeps the announced status on $name while a refresh runs in the background",
+  async ({ Page }) => {
+    const sockets = mockWebSocket();
+    serveHome({ rounds: [closest] });
+    render(<Page seasonCode={homeSeason} />);
+    await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+    pick("Bayern", ["2", "2"]);
+    const status = screen.getByText("Gotowe do zapisania: 1.");
+
+    const respond = fetch;
+    const unanswered = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) =>
+      path.endsWith("/predictions") ? unanswered() : respond(path, init),
+    );
+    act(() => sockets.at(-1)!.open());
+    act(() => sockets.at(-1)!.fixtures("2026-10-21T17:40:00Z", null, 2));
+    await waitFor(() => expect(unanswered).toHaveBeenCalled());
+    expect(status).toHaveTextContent("Gotowe do zapisania: 1.");
+  },
+);
+
+it.each(screens)("returns to the field being typed in after a break on $name", async ({ Page }) => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const look = (away: boolean) =>
+    act(async () => {
+      hidden.mockReturnValue(away);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  serveHome({ rounds: [closest] });
+  render(
+    <>
+      <a href="#ranking">Ranking</a>
+      <Page seasonCode={homeSeason} />
+    </>,
+  );
+  await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+  const field = goals("Bayern", "Bayern");
+  field.focus();
+  type(field, "2");
+
+  await look(true);
+  // A browser takes the focus from a hidden field. This environment has to be told.
+  screen.getByRole("main").focus();
+  await look(false);
+  await waitFor(() => expect(field).toHaveFocus());
+  expect(field).toHaveValue("2");
+
+  await look(true);
+  const elsewhere = screen.getByText("Ranking", { selector: "a" });
+  elsewhere.focus();
+  await look(false);
+  await waitFor(() => expect(field).toBeVisible());
+  expect(elsewhere).toHaveFocus();
+  hidden.mockRestore();
+});
+
+it("still points to missing picks after a break when their card is off the screen", async () => {
+  const showOnScreen = mockIntersectionObserver();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const look = (away: boolean) =>
+    act(async () => {
+      hidden.mockReturnValue(away);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  const live = homeMatch(9, "Dinamo", "2026-10-21T17:00:00Z", MatchState.Live, [0, 0]);
+  const { state } = serveHome({ rounds: [closest, homeRound(3, [live])] });
+  renderHome();
+  await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+  const field = goals("Bayern", "Bayern");
+  act(() => field.focus());
+  pick("Bayern", ["2", "2"]);
+  showOnScreen(screen.getByRole("form", { name: "Szybkie typowanie" }).parentElement!, false);
+  vi.spyOn(field, "getBoundingClientRect").mockReturnValue({
+    top: 2_000,
+    bottom: 2_048,
+  } as DOMRect);
+  expect(screen.getByRole("button", { name: "Przejdź do zapisu" })).toBeVisible();
+
+  await look(true);
+  act(() => screen.getByRole("main").focus());
+  // The same score is saved on another device in the meantime.
+  state.saved = { [matchId(2)]: [2, 2] };
+  await look(false);
+  expect(await screen.findByRole("button", { name: "Wpisz typy" })).toBeVisible();
+  hidden.mockRestore();
+});
+
+it.each(screens)(
+  "keeps the focus on the button that saved the picks on $name",
+  async ({ Page }) => {
+    const server = serveHome({ rounds: [closest] });
+    render(<Page seasonCode={homeSeason} />);
+    await screen.findByRole("textbox", { name: "Gole: Bayern, mecz Bayern — Milan" });
+    const button = screen.getByRole("button", { name: "Zapisz typy" });
+    expect(button).toBeDisabled();
+    pick("Bayern", ["2", "2"]);
+    button.focus();
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+
+    // A disabled button would drop the focus and the next key would start from the top.
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(screen.getByText("Zapisano teraz: 1.")).toBeVisible();
+    expect(server.requests.filter(({ init }) => init?.method === "POST")).toHaveLength(1);
+
+    act(() => goals("Bayern", "Bayern").focus());
+    expect(button).toBeDisabled();
+  },
+);
+
 it("counts unsaved picks with the same words in My Picks", async () => {
   serveHome({ rounds: [closest] });
   const home = renderHome();
@@ -266,11 +382,21 @@ it("reports a pick that was not saved before the last kickoff of the round", asy
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-21T17:30:00Z"));
   serveHome({ rounds: [homeRound(4, closest.matches.slice(0, 2))] });
-  await act(async () => renderHome());
-  await act(async () => vi.advanceTimersByTimeAsync(1));
+  const open = async () => {
+    const view = renderHome();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    return view;
+  };
+  const visit = await open();
   pick("Bayern", ["2", "2"]);
 
   await act(async () => vi.advanceTimersByTimeAsync(75 * 60_000));
+  expect(screen.getByText(/^Bayern – Milan:/)).toBeVisible();
+
+  // The score is only on this device, so a reload must not hide that it was not saved.
+  visit.unmount();
+  await open();
   expect(screen.getByText(/^Bayern – Milan:/)).toBeVisible();
   expect(screen.queryByText(/^Arsenal – Milan:/)).toBeNull();
   expect(screen.getByRole("heading", { name: "Nie wszystkie typy są zapisane" })).toBeVisible();
@@ -498,6 +624,73 @@ it("shows the whole message to a player who loses the server while saving", asyn
   fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
   expect(await screen.findByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
   expect(goals("Bayern", "Bayern")).toHaveValue("2");
+});
+
+it.each([
+  { place: "near the top", scrolled: 200, scrolls: 1 },
+  { place: "far below", scrolled: 2_000, scrolls: 0 },
+])("shows the top of Start to a player $place when the server returns", async (example) => {
+  const scrollTo = vi.fn();
+  vi.stubGlobal("scrollTo", scrollTo);
+  vi.stubGlobal("scrollY", example.scrolled);
+  const server = serveHome({ rounds: [closest] });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  pick("Bayern", ["2", "2"]);
+  server.state.failing = ["save", "session"];
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  await screen.findByRole("alert");
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  server.state.failing = [];
+  await goOnline();
+  expect(await screen.findByRole("heading", { name: "Niezapisane typy: 1" })).toBeVisible();
+  expect(scrollTo).toHaveBeenCalledTimes(example.scrolls);
+
+  // Another check of the session changes nothing above the fields, so the page stays still.
+  type(goals("Bayern", "Bayern"), "3");
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz typy (1)" }));
+  expect(await screen.findByText("Zapisano teraz: 1.")).toBeVisible();
+  expect(scrollTo).toHaveBeenCalledTimes(example.scrolls);
+});
+
+it.each([
+  { match: "finished", number: 7, scrolls: 0 },
+  { match: "live", number: 8, scrolls: 1 },
+])("counts a draft of a $match match when the server returns: $scrolls", async (example) => {
+  const played = homeRound(3, [
+    homeMatch(7, "Dinamo", "2026-09-16T19:00:00Z", MatchState.Finished, [1, 1]),
+    homeMatch(8, "Everton", "2026-10-21T17:00:00Z", MatchState.Live, [0, 0]),
+  ]);
+  const { homeTeam, awayTeam } = played.matches.find(({ id }) => id === matchId(example.number))!;
+  const draft = {
+    homeTeamId: homeTeam.id,
+    awayTeamId: awayTeam.id,
+    expectedRevision: null,
+    score: { home: "1", away: "0" },
+  };
+  localStorage.setItem(
+    `lmuml.round-drafts.v1.${signedIn.player!.id}.${played.id}`,
+    JSON.stringify({ [matchId(example.number)]: draft }),
+  );
+  const scrollTo = vi.fn();
+  vi.stubGlobal("scrollTo", scrollTo);
+  const server = serveHome({ rounds: [closest, played] });
+  renderHome();
+  await screen.findByRole("heading", { name: "Brakuje 3 typów" });
+  server.state.failing = ["session"];
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  hidden.mockReturnValue(false);
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  await screen.findByRole("alert");
+
+  server.state.failing = [];
+  await goOnline();
+  expect(await screen.findByRole("heading", { name: "Brakuje 3 typów" })).toBeVisible();
+  expect(scrollTo).toHaveBeenCalledTimes(example.scrolls);
+  hidden.mockRestore();
 });
 
 it("does not call a pick unsaved or missing while Start checks a save that lost its answer", async () => {

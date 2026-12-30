@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +24,12 @@ export function CloseAccountDialog({ session, disabled, onFinish }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const passwordField = useRef<HTMLInputElement>(null);
+
+  // The field is disabled while the request runs, so it has to get the focus back.
+  useEffect(() => {
+    if (error) passwordField.current?.focus();
+  }, [error]);
 
   async function closeAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -73,7 +79,13 @@ export function CloseAccountDialog({ session, disabled, onFinish }: Props) {
           <Trash2 aria-hidden="true" /> Usuń konto
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          passwordField.current?.focus();
+        }}
+      >
         <DialogTitle>Usunąć konto gracza?</DialogTitle>
         <DialogDescription className="break-words">
           Konto {session.player.displayName} zostanie usunięte bezpowrotnie. Wylogujemy Cię na
@@ -83,6 +95,7 @@ export function CloseAccountDialog({ session, disabled, onFinish }: Props) {
         <form className="player-account-form" onSubmit={closeAccount}>
           <label htmlFor="close-password">Obecne hasło</label>
           <PlayerPasswordInput
+            ref={passwordField}
             id="close-password"
             name="currentPassword"
             autoComplete="current-password"

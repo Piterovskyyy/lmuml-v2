@@ -198,6 +198,7 @@ export function LeagueRace({ active, steps, partial, reduceMotion }: Props) {
     [steps, metric, pins, onlyPins],
   );
   const pinList = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLButtonElement>(null);
   const added = useRef(false);
   useEffect(() => {
     const list = pinList.current;
@@ -252,6 +253,7 @@ export function LeagueRace({ active, steps, partial, reduceMotion }: Props) {
             Dodaj drużynę
           </label>
           <SearchSelect
+            ref={picker}
             id={id}
             value=""
             options={options}
@@ -276,7 +278,13 @@ export function LeagueRace({ active, steps, partial, reduceMotion }: Props) {
                     ? row.disputedRange
                     : raceValue(metric, row[metric])
                 }
-                onClick={() => toggle(key)}
+                onClick={({ currentTarget }) => {
+                  // The removed button would drop the focus, so its neighbour takes it.
+                  const next =
+                    currentTarget.nextElementSibling ?? currentTarget.previousElementSibling;
+                  (next instanceof HTMLElement ? next : picker.current)?.focus();
+                  toggle(key);
+                }}
               >
                 <span className="race-dot" style={{ background: raceColor(i) }} />
                 <TeamCrest {...row.team} />

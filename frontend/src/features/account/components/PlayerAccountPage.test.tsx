@@ -47,11 +47,15 @@ it("rechecks the profile on resume and leaves a valid password form intact", asy
       document.dispatchEvent(new Event("visibilitychange"));
     });
   }
+  screen.getByLabelText("Obecne hasło").focus();
   await visibility(true);
   expect(fetchMock).toHaveBeenCalledTimes(1);
+  // A browser takes the focus from a hidden field. This environment has to be told.
+  screen.getByRole("main").focus();
   await visibility(false);
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(screen.getByLabelText("Obecne hasło")).toHaveValue(testPassword);
+  expect(screen.getByLabelText("Obecne hasło")).toHaveFocus();
 
   await visibility(true);
   session = signedOut;
@@ -296,6 +300,7 @@ it("closes only the current account and clears only its local drafts after confi
     fireEvent.click(await screen.findByRole("button", { name: "Usuń konto" }));
     const dialog = within(screen.getByRole("dialog"));
     expect(requests).toHaveBeenCalledOnce();
+    expect(dialog.getByLabelText("Obecne hasło")).toHaveFocus();
     fireEvent.change(dialog.getByLabelText("Obecne hasło"), { target: { value: testPassword } });
     fireEvent.click(dialog.getByRole("button", { name: "Usuń konto na zawsze" }));
     expect(await screen.findByText(/Konto zostało usunięte/)).toBeVisible();
@@ -306,6 +311,24 @@ it("closes only the current account and clears only its local drafts after confi
     localStorage.removeItem(key);
     localStorage.removeItem(other);
   }
+});
+
+it("returns to the password field when it does not confirm closing the account", async () => {
+  vi.stubGlobal("fetch", async (url: string) =>
+    url === accountPath + "/session"
+      ? Response.json(signedIn)
+      : new Response(null, { status: 422 }),
+  );
+  render(<PlayerAccountPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Usuń konto" }));
+  const password = screen.getByLabelText("Obecne hasło");
+  fireEvent.change(password, { target: { value: testPassword } });
+  const close = screen.getByRole("button", { name: "Usuń konto na zawsze" });
+  close.focus();
+  fireEvent.click(close);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Obecne hasło jest nieprawidłowe.");
+  expect(password).toHaveValue("");
+  await waitFor(() => expect(password).toHaveFocus());
 });
 
 it("remembers a device only by choice and asks for confirmation before ending all sessions", async () => {
@@ -328,6 +351,7 @@ it("remembers a device only by choice and asks for confirmation before ending al
   fireEvent.click(screen.getByRole("button", { name: "Zaloguj się" }));
   const name = "Wyloguj ze wszystkich urządzeń";
   const logoutAll = await screen.findByRole("button", { name });
+  await waitFor(() => expect(screen.getByRole("heading", { name: /^Cześć/ })).toHaveFocus());
   const login = requests.mock.calls.find(([url]) => url.endsWith("/login"))!;
   expect((login[1]?.body as URLSearchParams).get("rememberMe")).toBe("true");
   fireEvent.click(logoutAll);

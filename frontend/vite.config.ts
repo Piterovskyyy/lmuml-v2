@@ -34,5 +34,11 @@ export default defineConfig({
       },
     },
   },
-  test: { environment: "jsdom", setupFiles: ["./src/test/setup.ts"], restoreMocks: true },
+  test: {
+    environment: "jsdom",
+    setupFiles: ["./src/test/setup.ts"],
+    restoreMocks: true,
+    // One search may wait 10 seconds (see setup.ts), so a whole test needs more than the default 5.
+    testTimeout: 30_000,
+  },
 });

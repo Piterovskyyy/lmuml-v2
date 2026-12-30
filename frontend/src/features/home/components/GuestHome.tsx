@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { ScoreAnnouncement } from "@/features/matches/components/ScoreAnnouncement";
 import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
 import { canEditPrediction } from "@/features/predictions/model/prediction-availability";
 import { AppPage, PLAYER_PAGES } from "@/lib/player-routes";
@@ -95,6 +96,7 @@ export function GuestHome({
           </div>
         </section>
       )}
+      <ScoreAnnouncement matches={matches} />
     </div>
   );
 }
