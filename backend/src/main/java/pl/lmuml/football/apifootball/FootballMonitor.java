@@ -20,6 +20,13 @@ public final class FootballMonitor {
             WHERE daily_limit IS NOT NULL AND observed_at >= %s
             ORDER BY observed_at DESC, id DESC LIMIT 1
             """.formatted(TODAY);
+    // Only a full import saves a match and its teams with the same time.
+    private static final String LAST_SCHEDULE_IMPORT = """
+            SELECT max(m.provider_observed_at) FROM lmuml.matches m
+            JOIN lmuml.seasons s ON s.id = m.season_id
+            JOIN lmuml.teams home ON home.id = m.home_team_id AND home.source_captured_at = m.provider_observed_at
+            WHERE s.code = :code
+            """;
     private final JdbcClient jdbc;
 
     public FootballMonitor(DataSource source) {
@@ -47,6 +54,26 @@ public final class FootballMonitor {
         return new Report(account, reserved, cap, manual, ManualSeasonSyncStore.DAILY_REQUEST_LIMIT,
                 account == null ? 1 : batchSize(account.limit()), coverage(code), forecast(code),
                 history(), endpoints(), incidents());
+    }
+
+    /** What the season's last full schedule import left out. The log counts the fixtures, but does not name them. */
+    public SkippedFixtures skippedFixtures(String code) {
+        int count = jdbc.sql("""
+                SELECT count(*) FROM lmuml.football_request_log WHERE endpoint = :incident AND observed_at >= (%s)
+                """.formatted(LAST_SCHEDULE_IMPORT)).param("incident", ApiFootballCatalogImporter.SKIPPED_FIXTURES)
+                .param("code", code).query(Integer.class).single();
+        if (count == 0) return new SkippedFixtures(0, List.of());
+        var outdated = jdbc.sql("""
+                SELECT concat(home.name, ' – ', away.name)
+                FROM lmuml.matches m
+                JOIN lmuml.seasons s ON s.id = m.season_id
+                JOIN lmuml.teams home ON home.id = m.home_team_id
+                JOIN lmuml.teams away ON away.id = m.away_team_id
+                WHERE s.code = :code AND m.provider_observed_at < (%s)
+                ORDER BY m.kickoff_at, m.id
+                """.formatted(LAST_SCHEDULE_IMPORT)).param("code", code).query(String.class).list();
+        // With more matches than incidents, some are simply gone from the provider's schedule.
+        return new SkippedFixtures(count, outdated.size() > count ? List.of() : outdated);
     }
 
     private Coverage coverage(String code) {
@@ -118,6 +145,7 @@ public final class FootballMonitor {
     public record Report(Account account, int proReserved, int proCap, int manualReserved, int manualCap,
                          int batchSize, Coverage coverage, Forecast forecast, List<Day> days,
                          List<Endpoint> endpoints, List<Incident> incidents) {}
+    public record SkippedFixtures(int count, List<String> matches) {}
     public record Account(int limit, int remaining, Instant observedAt) {}
     public record Coverage(int finished, int events, int lineups, int statistics, int players, int eligible) {}
     private record Start(LocalDate day, Instant at) {}

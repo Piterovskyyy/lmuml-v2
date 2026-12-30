@@ -118,7 +118,7 @@ Nieistniejąca lub nieopublikowana runda zwraca 404. Zapis i wycofanie korzystaj
 
 Parametr `roundId` obejmuje jedną opublikowaną rundę. `throughRoundId` obejmuje opublikowane rundy od początku sezonu do wybranej rundy włącznie. Bez obu parametrów ranking obejmuje cały sezon. Podanie obu parametrów daje 400, a runda z innego sezonu lub bez publikacji daje 404.
 
-Punkty są przeliczane z bieżących wyników także dla wcześniejszych zakresów. Odpowiedź wskazuje `roundId` oraz `throughRoundId`, a `latestScoredRound` odnosi się do ostatniej rozliczonej rundy w wybranym zakresie narastającym.
+Punkty są przeliczane z bieżących wyników także dla wcześniejszych zakresów. Odpowiedź wskazuje `roundId` oraz `throughRoundId`, a `latestScoredRound` odnosi się do ostatniej rozliczonej rundy w wybranym zakresie narastającym. Gracze pytający w tej samej chwili dostają wynik jednego wspólnego odczytu ([ADR 0016](../decisions/0016-shared-ranking-read.md)). Tak samo działa [podsumowanie rundy](#podsumowanie-rundy).
 
 Pole `entries` obejmuje punkty rozliczone. `liveEntries` zawiera osobny podgląd punktów z meczów w trakcie gry, z nazwą gracza i liczbą typów objętych podglądem.
 

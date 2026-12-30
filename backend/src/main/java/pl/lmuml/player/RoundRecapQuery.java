@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -27,20 +28,28 @@ class RoundRecapQuery {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate read;
+    private final SharedRead<String, Optional<SeasonRecap>> recaps = new SharedRead<>();
 
     RoundRecapQuery(DataSource source, PlatformTransactionManager transactions) {
         jdbc = JdbcClient.create(source);
         read = new TransactionTemplate(transactions);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        // A read that hangs would hold up everyone waiting for the next one.
+        read.setTimeout((int) SharedRead.LONGEST_WAIT.toSeconds());
     }
 
     Optional<Response> find(String seasonCode, UUID currentPlayerId) {
+        return recaps.get(seasonCode, () -> readRecap(seasonCode))
+                .map(season -> new Response(season.seenBy(currentPlayerId)));
+    }
+
+    private Optional<SeasonRecap> readRecap(String seasonCode) {
         return read.execute(transaction -> jdbc.sql("SELECT id FROM lmuml.seasons WHERE code = :seasonCode")
                 .param("seasonCode", seasonCode)
                 .query(UUID.class).optional()
-                .map(seasonId -> new Response(latestCompletedRound(seasonId)
-                        .map(round -> summarize(seasonId, round, currentPlayerId)).orElse(null))));
+                .map(seasonId -> latestCompletedRound(seasonId).map(round -> summarize(seasonId, round))
+                        .orElse(SeasonRecap.NONE)));
     }
 
     private Optional<Round> latestCompletedRound(UUID seasonId) {
@@ -65,8 +74,8 @@ class RoundRecapQuery {
                 .optional();
     }
 
-    private Recap summarize(UUID seasonId, Round round, UUID currentPlayerId) {
-        ResultSetExtractor<Recap> totals = rows -> summarize(rows, round, currentPlayerId);
+    private SeasonRecap summarize(UUID seasonId, Round round) {
+        ResultSetExtractor<SeasonRecap> totals = rows -> summarize(rows, round);
         return PublishedPredictionMatches.inSeason(jdbc, seasonId, null, """
                 SELECT m.id AS match_id, m.round_number, m.provider_status, m.fulltime_home, m.fulltime_away,
                        p.id AS player_id, p.display_name, prediction.home_goals, prediction.away_goals,
@@ -81,10 +90,10 @@ class RoundRecapQuery {
                 """).param("roundNumber", round.number()).query(totals);
     }
 
-    private static Recap summarize(ResultSet rows, Round round, UUID currentPlayerId) throws SQLException {
+    private static SeasonRecap summarize(ResultSet rows, Round round) throws SQLException {
         var earlierTotals = new HashMap<UUID, PlayerTotal>();
         var roundTotals = new HashMap<UUID, PlayerTotal>();
-        BestMatch bestMatch = null;
+        var bestMatches = new HashMap<UUID, BestMatch>();
         while (rows.next()) {
             var result = PredictionScoring.settle(rows.getInt("home_goals"), rows.getInt("away_goals"),
                     rows.getString("provider_status"), rows.getObject("fulltime_home", Integer.class),
@@ -96,9 +105,11 @@ class RoundRecapQuery {
             boolean inRound = rows.getInt("round_number") == round.number();
             var totals = inRound ? roundTotals : earlierTotals;
             totals.merge(playerId, score, PlayerTotal::add);
-            if (inRound && playerId.equals(currentPlayerId) && (bestMatch == null || score.points() > bestMatch.points())) {
-                bestMatch = new BestMatch(rows.getObject("match_id", UUID.class), rows.getString("home_team_name"),
+            if (inRound) {
+                var match = new BestMatch(rows.getObject("match_id", UUID.class), rows.getString("home_team_name"),
                         rows.getString("away_team_name"), score.points());
+                // The earliest match wins a tie.
+                bestMatches.merge(playerId, match, (best, next) -> next.points() > best.points() ? next : best);
             }
         }
 
@@ -117,16 +128,20 @@ class RoundRecapQuery {
                 .toList();
         int biggestGain = climbers.stream().mapToInt(Climber::placesGained).max().orElse(0);
         var biggestClimbers = climbers.stream().filter(climber -> climber.placesGained() == biggestGain).toList();
-        return new Recap(round, winners, biggestClimbers,
-                personal(roundPlacements, currentPlayerId, before.get(currentPlayerId), bestMatch));
+        var personal = roundPlacements.stream().collect(Collectors.toMap(placement -> placement.player().playerId(),
+                placement -> new Personal(placement.player().points(), placement.position(),
+                        before.get(placement.player().playerId()), bestMatches.get(placement.player().playerId()))));
+        return new SeasonRecap(new Recap(round, winners, biggestClimbers, null), personal);
     }
 
-    private static Personal personal(List<PredictionLeaderboard.Placement> round, UUID playerId,
-            Integer previousPosition, BestMatch bestMatch) {
-        return round.stream().filter(placement -> placement.player().playerId().equals(playerId)).findFirst()
-                .map(placement -> new Personal(placement.player().points(), placement.position(), previousPosition,
-                        bestMatch))
-                .orElse(null);
+    /** Everyone's results of a round. {@link #seenBy} picks the one the reader may get. */
+    private record SeasonRecap(Recap shared, Map<UUID, Personal> personal) {
+        static final SeasonRecap NONE = new SeasonRecap(null, Map.of());
+
+        Recap seenBy(UUID playerId) {
+            if (shared == null || playerId == null) return shared;
+            return new Recap(shared.round(), shared.winners(), shared.biggestClimbers(), personal.get(playerId));
+        }
     }
 
     record Response(@JsonInclude(JsonInclude.Include.ALWAYS) Recap recap) {}

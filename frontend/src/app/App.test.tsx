@@ -367,7 +367,7 @@ describe("App navigation", () => {
 
     resolveSeason(Response.json({ seasonCode: "liga-2026" }));
     await screen.findByRole("heading", { name: "Ranking testowy" });
-    expect(screen.getByRole("main")).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
     expect(window.location.hash).toBe("#ranking");
   });
 

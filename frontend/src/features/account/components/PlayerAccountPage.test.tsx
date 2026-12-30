@@ -487,7 +487,7 @@ it("checks password confirmation, handles an incorrect current password and retu
   fireEvent.change(screen.getByLabelText("Powtórz nowe hasło"), { target: { value: newPassword } });
   fireEvent.click(save);
   expect(await screen.findByRole("alert")).toHaveTextContent("Obecne hasło jest nieprawidłowe.");
-  expect(screen.getByLabelText("Obecne hasło")).toHaveFocus();
+  await waitFor(() => expect(screen.getByLabelText("Obecne hasło")).toHaveFocus());
 
   fireEvent.change(screen.getByLabelText("Obecne hasło"), { target: { value: testPassword } });
   fireEvent.click(save);

@@ -39,6 +39,7 @@ final class SeasonSyncStatusController {
         var status = seasonStatus(seasonCode);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new SyncStatus(status.lastSuccessfulAt(), status.lastAttempt(), status.staleFixtures(),
+                        monitor.skippedFixtures(seasonCode),
                         manual.status(seasonCode),
                         monitor.read(seasonCode)));
     }
@@ -73,5 +74,6 @@ final class SeasonSyncStatusController {
     }
 
     record SyncStatus(Instant lastSuccessfulAt, SeasonSyncStatusStore.Attempt lastAttempt, int staleFixtures,
-            ManualSeasonSyncStore.Status manual, FootballMonitor.Report monitor) {}
+            FootballMonitor.SkippedFixtures skippedFixtures, ManualSeasonSyncStore.Status manual,
+            FootballMonitor.Report monitor) {}
 }

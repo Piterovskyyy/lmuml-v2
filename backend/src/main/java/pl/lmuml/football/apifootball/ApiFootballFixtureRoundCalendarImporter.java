@@ -4,8 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -58,20 +57,20 @@ final class ApiFootballFixtureRoundCalendarImporter {
                 "dates", "true", "timezone", FIXTURE_ROUNDS_TIME_ZONE));
         if (!response.isArray()) throw invalidCalendar();
 
-        var seen = new HashSet<String>();
-        var rounds = new ArrayList<RoundDates>();
+        // The provider can list one round twice, under two spellings of its name.
+        var rounds = new LinkedHashMap<String, TreeSet<String>>();
         for (var item : json.convertValue(response, ROUNDS)) {
-            if (item == null || item.round() == null || item.dates() == null) throw invalidCalendar();
-            var name = item.round().strip();
-            if (name.isBlank() || name.length() > 200 || !seen.add(name)) throw invalidCalendar();
+            if (item == null || item.dates() == null) throw invalidCalendar();
+            var name = ApiFootballRoundName.normalize(item.round());
+            if (name == null || name.length() > 200) throw invalidCalendar();
 
-            var dates = new TreeSet<String>();
+            var dates = rounds.computeIfAbsent(name, round -> new TreeSet<>());
             for (var date : item.dates()) {
                 dates.add(requireDate(date));
             }
-            if (!dates.isEmpty()) rounds.add(new RoundDates(name, List.copyOf(dates)));
         }
-        return rounds;
+        return rounds.entrySet().stream().filter(round -> !round.getValue().isEmpty())
+                .map(round -> new RoundDates(round.getKey(), List.copyOf(round.getValue()))).toList();
     }
 
     private static String requireDate(String raw) {

@@ -22,6 +22,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailSendException;
 import org.springframework.stereotype.Service;
+import pl.lmuml.security.PublicOrigin;
 
 import static pl.lmuml.player.PlayerAccountInput.normalizeEmail;
 import static pl.lmuml.player.PlayerAccountInput.validEmail;
@@ -48,7 +49,7 @@ final class PlayerPasswordResetService {
         this.players = players;
         this.store = store;
         this.mail = mail;
-        this.publicOrigin = validateOrigin(publicUrl);
+        this.publicOrigin = PublicOrigin.parse(publicUrl);
     }
 
     boolean request(String email) {
@@ -118,18 +119,6 @@ final class PlayerPasswordResetService {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
-    }
-
-    private static URI validateOrigin(String value) {
-        URI origin = URI.create(value);
-        boolean localHttp = "http".equalsIgnoreCase(origin.getScheme())
-                && ("127.0.0.1".equals(origin.getHost()) || "localhost".equalsIgnoreCase(origin.getHost()));
-        if (origin.getHost() == null || (!"https".equalsIgnoreCase(origin.getScheme()) && !localHttp)
-                || origin.getUserInfo() != null || origin.getQuery() != null || origin.getFragment() != null
-                || !(origin.getPath().isEmpty() || "/".equals(origin.getPath()))) {
-            throw new IllegalArgumentException("Password reset requires an HTTPS public origin or local HTTP origin");
-        }
-        return origin;
     }
 
     @PreDestroy

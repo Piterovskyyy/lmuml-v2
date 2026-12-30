@@ -318,7 +318,7 @@ mise exec -- node scripts/import-api-football.mjs --directory .local/api-footbal
 
 Powyższa nazwa jest przykładem istniejącej lokalnej próbki; świeży checkout wymaga własnego katalogu z czterema plikami: `leagues.json`, `fixtures.json`, `leagues.metadata.json`, `fixtures.metadata.json`. Importer nie potrzebuje klucza API. Zachowuje czas pobrania z metadanych i nie wysyła żądań HTTP.
 
-Profil `api-football-import` używa `LMUML_IMPORT_DB_USER/PASSWORD`, jednego połączenia transakcyjnego do zapisu katalogu/snapshotów i nie uruchamia HTTP ani Flyway. Ponowienie tej samej komendy nie tworzy duplikatów i nie zmienia UUID. Starsza próbka lub konflikt sezonu meczu wycofują całą transakcję. Brakujące mecze nie są usuwane.
+Profil `api-football-import` używa `LMUML_IMPORT_DB_USER/PASSWORD`, jednego połączenia transakcyjnego do zapisu katalogu/snapshotów i nie uruchamia HTTP ani Flyway. Ponowienie tej samej komendy nie tworzy duplikatów i nie zmienia UUID. Starsza próbka lub konflikt sezonu meczu wycofują całą transakcję. Pojedynczy błędny mecz jest pomijany, a komenda podaje liczbę pominiętych. Brakujące mecze nie są usuwane. Mecz, któremu dostawca zmienił numer, zachowuje UUID, rundę i typy.
 
 Komunikat podaje liczbę przetworzonych elementów wejściowych, nie liczbę nowo dodanych rekordów. Lokalny import próbki Ligi Mistrzów 2024/25 dał 1 rozgrywkę, 1 sezon, 81 drużyn, 279 meczów i 2 snapshoty. Powtórka zachowała wszystkie wartości. Metadane API są aktualizowane przez importer, więc ręczne poprawki tych samych pól mogą zostać nadpisane przy kolejnym imporcie.
 
@@ -455,6 +455,10 @@ mise exec -- node scripts/run-backend.mjs
 ```
 
 W otwartym frontendzie przejdź do `/admin/`. Login to `admin`, a hasło jest w ignorowanym przez Git pliku `.local/admin-password.txt`. Skrypt tworzy ten plik tylko raz. Launcher przekazuje Springowi skrót PBKDF2. Po publikacji lub odrzuceniu szkicu panel odświeża bloki. Konflikt oznacza, że przed zapisem trzeba ponownie sprawdzić wybór.
+
+Sekcja „Następna runda” pokazuje rundę wyliczoną z bieżącego terminarza: liczbę meczów, listę spotkań i termin, do którego trzeba ją zatwierdzić. „Zatwierdź rundę” publikuje dokładnie te mecze; aplikacja nigdy nie robi tego sama. Gdy nie ma czego zatwierdzić, panel podaje powód. Nad propozycją są problemy, które mogą zatrzymać mecz poza rundą, np. brakujący mecz pary albo nieznana nazwa etapu. Własny zestaw bloków nadal można ułożyć w sekcji „Nowa runda”. Zasady opisuje [ADR 0006](../decisions/0006-betting-rounds.md). Przypomnienia e-mail są lokalnie wyłączone; [zmienną do wdrożenia](../operations/deployment-plan.md#przypomnienia-dla-organizatora) opisuje plan wdrożenia.
+
+Po wygaśnięciu sesji panel mówi, która operacja się nie wykonała. Wybrany sezon, bloki i numer rundy zostają do ponownego zalogowania, o ile karta nie została odświeżona.
 
 Aby ustawić domyślny sezon dla graczy, wybierz istniejący sezon z listy, użyj przycisku ustawienia aktywnego sezonu i potwierdź. Wybór zapisuje się w PostgreSQL. Odczytują go gracze przy otwarciu aplikacji i proces `--watch` uruchomiony bez wskazania ligi i sezonu.
 

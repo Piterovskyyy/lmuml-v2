@@ -80,12 +80,12 @@ record ApiFootballSnapshot(Endpoint endpoint, long leagueId, int season, Instant
             throw new IllegalArgumentException("League metadata must contain the requested season.");
         }
         for (JsonNode item : items) {
-            JsonNode league = item.get("league");
-            if (league == null || !integerEquals(league.get("id"), leagueId)) {
+            JsonNode league = item.path("league");
+            if (!inScope(league.get("id"), leagueId, endpoint)) {
                 throw new IllegalArgumentException("Snapshot league does not match its request scope.");
             }
             if (endpoint != Endpoint.LEAGUES) {
-                if (!integerEquals(league.get("season"), season)) {
+                if (!inScope(league.get("season"), season, endpoint)) {
                     throw new IllegalArgumentException("Snapshot season does not match its request scope.");
                 }
             } else {
@@ -101,6 +101,12 @@ record ApiFootballSnapshot(Endpoint endpoint, long leagueId, int season, Instant
                 }
             }
         }
+    }
+
+    // The catalog import skips a fixture that does not name its league or season. Another league or season still means
+    // that the response cannot be trusted.
+    private static boolean inScope(JsonNode value, long expected, Endpoint endpoint) {
+        return integerEquals(value, expected) || endpoint == Endpoint.FIXTURES && (value == null || value.isNull());
     }
 
     private static void requireParameters(JsonNode parameters, Endpoint endpoint, long leagueId, int season) {

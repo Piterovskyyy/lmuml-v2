@@ -73,6 +73,11 @@ class ApplicationHealthIT {
     }
 
     @Test
+    void givesUpOnALockThatSomebodyKeeps() {
+        assertThat(jdbc.queryForObject("SHOW lock_timeout", String.class)).isEqualTo("2s");
+    }
+
+    @Test
     void exposesHealthWithoutInternalDetailsOrOtherManagementEndpoints() throws Exception {
         assertHealth("liveness", 200, "UP");
         assertHealth("readiness", 200, "UP");

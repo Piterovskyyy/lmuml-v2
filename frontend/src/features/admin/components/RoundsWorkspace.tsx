@@ -1,5 +1,5 @@
 import { FieldSelect } from "@/components/ui/field-select";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { commonCopy } from "@/lib/common-copy";
@@ -9,6 +9,7 @@ import {
   adminApi,
   isAdminSessionError,
   RoundConflictCode,
+  type AdminRound,
   type AdminSeason,
   type RoundWorkspace,
   type SaveDraft,
@@ -16,29 +17,50 @@ import {
 import { RoundActionKind, type RoundAction } from "../model/round-action";
 import { ActiveSeasonControl } from "./ActiveSeasonControl";
 import { AdminRankingShare } from "./AdminRankingShare";
+import { NextRound, type RoundApproval } from "./NextRound";
 import { RoundBuilder, type RoundSelection } from "./RoundBuilder";
 import { SavedRounds } from "./SavedRounds";
 import { SeasonSyncStatusPanel } from "./SeasonSyncStatusPanel";
 
 const conflictMessages: Record<RoundConflictCode, string> = {
+  [RoundConflictCode.NoConfirmedKickoff]:
+    "Żaden mecz tej rundy nie ma jeszcze potwierdzonej godziny. Opublikujesz ją, gdy terminarz poda choć jedną. Nic się nie zmieniło.",
   [RoundConflictCode.StaleDraft]:
     "Skład bloku zmienił się od zapisu. Odśwież dane, usuń szkic i wybierz aktualne bloki ponownie.",
   [RoundConflictCode.MatchStarted]:
     "Mecz już się rozpoczął lub minął jego termin. Nie dodano żadnego meczu do typowania. Bloku z takim meczem nie można opublikować nawet częściowo. Odśwież dane. Szkic z kilkoma blokami możesz usunąć i zapisać na nowo bez tego bloku.",
 };
 
+type RunOutcome<T> = {
+  success: string | ((result: T) => string);
+  lost: string;
+  resetBuilder?: boolean;
+};
+
+const published = ({ name }: AdminRound) => `${name} została opublikowana.`;
+
+type WorkspaceChoices = { seasonCode: string; selections: Record<string, RoundSelection> };
+
+export const noChoices: WorkspaceChoices = { seasonCode: "", selections: {} };
+
 export function RoundsWorkspace({
   csrfToken,
+  choices,
+  onChoicesChange,
   onSessionExpired,
 }: {
   csrfToken: string;
-  onSessionExpired: () => void;
+  choices: WorkspaceChoices;
+  onChoicesChange: Dispatch<SetStateAction<WorkspaceChoices>>;
+  onSessionExpired: (lostOperation?: string) => void;
 }) {
   const [seasons, setSeasons] = useState<AdminSeason[] | null>(null);
-  const [seasonCode, setSeasonCode] = useState("");
-  const [selections, setSelections] = useState<Record<string, RoundSelection>>({});
+  const { seasonCode, selections } = choices;
   function keepSelection(selection: RoundSelection) {
-    setSelections((previous) => ({ ...previous, [seasonCode]: selection }));
+    onChoicesChange((previous) => ({
+      ...previous,
+      selections: { ...previous.selections, [seasonCode]: selection },
+    }));
   }
   const [data, setData] = useState<RoundWorkspace | null>(null);
   const [reload, setReload] = useState(0);
@@ -66,9 +88,12 @@ export function RoundsWorkspace({
       .then((available) => {
         if (controller.signal.aborted) return;
         const requestedSeason = new URLSearchParams(location.search).get("season");
-        const initial = available.find((season) => season.code === requestedSeason) ?? available[0];
+        const find = (code: string | null) => available.find((season) => season.code === code);
         setSeasons(available);
-        setSeasonCode(initial?.code ?? "");
+        onChoicesChange((previous) => {
+          const initial = find(previous.seasonCode) ?? find(requestedSeason) ?? available[0];
+          return { ...previous, seasonCode: initial?.code ?? "" };
+        });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -76,7 +101,7 @@ export function RoundsWorkspace({
         else setError("Nie udało się wczytać sezonów. Spróbuj ponownie.");
       });
     return () => controller.abort();
-  }, [onSessionExpired, seasonReload]);
+  }, [onChoicesChange, onSessionExpired, seasonReload]);
 
   useEffect(() => {
     if (!seasonCode) return;
@@ -103,22 +128,25 @@ export function RoundsWorkspace({
     setReload((value) => value + 1);
   }
 
-  async function run(operation: () => Promise<Response>, success: string, resetBuilder = false) {
+  async function run<T>(
+    operation: () => Promise<T>,
+    { success, lost, resetBuilder = false }: RunOutcome<T>,
+  ) {
     if (pendingWrite.current) return;
     pendingWrite.current = true;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      await operation();
+      const result = await operation();
       if (resetBuilder) {
         keepSelection({ selectedKeys: [] });
         setData(null);
       }
-      setMessage(success);
+      setMessage(typeof success === "string" ? success : success(result));
       reloadWorkspace();
     } catch (error) {
-      if (isAdminSessionError(error)) onSessionExpired();
+      if (isAdminSessionError(error)) onSessionExpired(lost);
       else if (
         error instanceof AdminApiError &&
         (error.status === HttpStatus.NotFound || error.status === HttpStatus.Conflict)
@@ -142,22 +170,45 @@ export function RoundsWorkspace({
   }
 
   function save(draft: SaveDraft) {
-    void run(() => adminApi.save(csrfToken, draft), "Szkic został zapisany.", true);
+    void run(() => adminApi.save(csrfToken, draft), {
+      success: "Szkic został zapisany.",
+      lost: "Szkic nie został zapisany.",
+      resetBuilder: true,
+    });
+  }
+
+  function approve({ proposal: { draftId, number }, groups }: RoundApproval) {
+    void run(
+      () =>
+        draftId
+          ? adminApi.publish(csrfToken, draftId, groups)
+          : adminApi.approve(csrfToken, { seasonCode, number, groups }),
+      {
+        success: published,
+        lost: `Runda ${number} nie została opublikowana.`,
+      },
+    );
   }
 
   function changeRound(action: RoundAction) {
     switch (action.kind) {
       case RoundActionKind.Publish:
-        void run(() => adminApi.publish(csrfToken, action.id), "Runda została opublikowana.");
+        void run(() => adminApi.publish(csrfToken, action.id, action.groups), {
+          success: published,
+          lost: "Runda nie została opublikowana.",
+        });
         break;
       case RoundActionKind.Discard:
-        void run(() => adminApi.discard(csrfToken, action.id), "Szkic został usunięty.");
+        void run(() => adminApi.discard(csrfToken, action.id), {
+          success: "Szkic został usunięty.",
+          lost: "Szkic nie został usunięty.",
+        });
         break;
       case RoundActionKind.AttachFinal:
-        void run(
-          () => adminApi.attachFinal(csrfToken, action.id, action.matchId),
-          "Finał został dodany.",
-        );
+        void run(() => adminApi.attachFinal(csrfToken, action.id, action.matchId), {
+          success: "Finał został dodany.",
+          lost: "Finał nie został dodany.",
+        });
         break;
     }
   }
@@ -190,7 +241,9 @@ export function RoundsWorkspace({
 
   return (
     <>
-      <p className="admin-muted">Twórz rundy typowania z całych bloków meczowych.</p>
+      <p className="admin-muted">
+        Zatwierdź proponowaną rundę albo ułóż własną z całych bloków meczowych.
+      </p>
       <div className="admin-season-controls">
         <label className="admin-field">
           Sezon
@@ -203,7 +256,7 @@ export function RoundsWorkspace({
               setError("");
               setMessage("");
               setRefreshRequired(false);
-              setSeasonCode(next);
+              onChoicesChange((previous) => ({ ...previous, seasonCode: next }));
             }}
             options={seasons.map((season) => ({ value: season.code, label: season.name }))}
           />
@@ -212,6 +265,17 @@ export function RoundsWorkspace({
           <RefreshCw aria-hidden="true" /> Odśwież dane
         </Button>
       </div>
+      {message && (
+        <p ref={notice} tabIndex={-1} className="admin-success" role="status">
+          {message}
+        </p>
+      )}
+      {error && (
+        <p ref={notice} tabIndex={-1} className="admin-error" role="alert">
+          {error}
+        </p>
+      )}
+      {data && <NextRound workspace={data} busy={busy || refreshRequired} onApprove={approve} />}
       {selectedSeason && (
         <>
           <ActiveSeasonControl
@@ -228,19 +292,13 @@ export function RoundsWorkspace({
           />
         </>
       )}
-      {message && (
-        <p ref={notice} tabIndex={-1} className="admin-success" role="status">
-          {message}
-        </p>
-      )}
-      {error && (
-        <p ref={notice} tabIndex={-1} className="admin-error" role="alert">
-          {error}
-        </p>
-      )}
       {data ? (
         <>
-          <AdminRankingShare workspace={data} onSessionExpired={onSessionExpired} />
+          <AdminRankingShare
+            workspace={data}
+            refreshCount={reload}
+            onSessionExpired={onSessionExpired}
+          />
           <div className="admin-workspace">
             <RoundBuilder
               selection={selections[seasonCode] ?? { selectedKeys: [] }}
