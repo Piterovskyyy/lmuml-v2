@@ -1,16 +1,12 @@
 package pl.lmuml.player;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -59,17 +55,6 @@ final class PredictionStatisticsController {
     @ExceptionHandler(ErrorResponseException.class)
     ProblemDetail requestError(ErrorResponseException error) {
         return error.getBody();
-    }
-
-    @ExceptionHandler({DataAccessResourceFailureException.class, TransientDataAccessException.class,
-            CannotCreateTransactionException.class})
-    ProblemDetail databaseUnavailable() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Statystyki są chwilowo niedostępne.");
-    }
-
-    @ExceptionHandler(DataAccessException.class)
-    ProblemDetail databaseFailure() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Nie udało się odczytać statystyk.");
     }
 
     private static void validateSeasonCode(String seasonCode) {

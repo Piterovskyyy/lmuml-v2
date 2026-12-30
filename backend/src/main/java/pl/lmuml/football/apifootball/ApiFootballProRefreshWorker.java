@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
+import pl.lmuml.errors.FailureSummary;
 import pl.lmuml.football.apifootball.ApiFootballProPlayerCareerSchedule.Player;
 import pl.lmuml.football.apifootball.ApiFootballProPlayerBatchSchedule.Dataset;
 import pl.lmuml.football.apifootball.ApiFootballPlayerPerformanceSchedule.PlayerSeason;
@@ -215,7 +216,7 @@ final class ApiFootballProRefreshWorker {
             var operationName = currentRequest == null ? "sync" : currentRequest.name().toLowerCase(Locale.ROOT);
             client.recordImportError(operationName);
             LOG.warn("API-Football Pro {} for league {} season {} could not be imported ({})",
-                    operationName, season.leagueId(), season.year(), failure.getClass().getSimpleName());
+                    operationName, season.leagueId(), season.year(), FailureSummary.of(failure));
         }
         return false;
     }
@@ -329,8 +330,8 @@ final class ApiFootballProRefreshWorker {
             case ABSENCES -> client.fetchPlayerAbsences(claimed);
         }).ifPresent(payload -> {
             switch (dataset) {
-                case TROPHIES -> playerTrophies.importTrophies(season.id(), claimed, capturedAt, payload);
-                case ABSENCES -> playerAbsences.importAbsences(season.id(), claimed, capturedAt, payload);
+                case TROPHIES -> playerTrophies.importTrophies(season.id(), claimed, capturedAt, payload, client);
+                case ABSENCES -> playerAbsences.importAbsences(season.id(), claimed, capturedAt, payload, client);
             }
         });
     }

@@ -1,14 +1,9 @@
 package pl.lmuml.football.seasons;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,18 +39,6 @@ final class ActiveSeasonController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Nie znaleziono sezonu w katalogu.");
         }
         return new Selection(seasonCode);
-    }
-
-    @ExceptionHandler({DataAccessResourceFailureException.class, TransientDataAccessException.class})
-    ProblemDetail databaseUnavailable() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-                "Wybór aktywnego sezonu jest chwilowo niedostępny.");
-    }
-
-    @ExceptionHandler(DataAccessException.class)
-    ProblemDetail databaseFailure() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
-                "Nie udało się odczytać albo zapisać aktywnego sezonu.");
     }
 
     private static ResponseStatusException invalidCode() {

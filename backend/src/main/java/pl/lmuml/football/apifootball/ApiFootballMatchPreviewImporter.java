@@ -55,7 +55,7 @@ final class ApiFootballMatchPreviewImporter {
                               JOIN lmuml.betting_rounds round ON round.id = assigned.betting_round_id
                               WHERE member.match_id = m.id AND round.published_at <= :capturedAt
                           )
-                        FOR UPDATE OF m
+                        FOR NO KEY UPDATE OF m
                         ON CONFLICT (match_id) DO UPDATE
                         SET home_team_id = EXCLUDED.home_team_id, away_team_id = EXCLUDED.away_team_id,
                             kickoff_at = EXCLUDED.kickoff_at, captured_at = EXCLUDED.captured_at,
@@ -186,7 +186,7 @@ final class ApiFootballMatchPreviewImporter {
                 JOIN lmuml.teams away ON away.id = m.away_team_id
                 WHERE m.api_football_id IN (:ids) AND home.api_football_id IS NOT NULL AND away.api_football_id IS NOT NULL
                 ORDER BY m.api_football_id
-                FOR UPDATE OF m
+                FOR NO KEY UPDATE OF m
                 """).param("ids", fixtureIds).query((row, index) -> new Fixture(row.getLong(1),
                 row.getObject(2, UUID.class), row.getLong(3), row.getLong(4), new ArrayList<>())).list();
         if (rows.size() != fixtureIds.size()) throw new IllegalArgumentException("Expected known matches for injury reports.");

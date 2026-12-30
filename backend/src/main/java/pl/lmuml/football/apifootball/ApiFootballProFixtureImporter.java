@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import pl.lmuml.errors.FailureSummary;
 import pl.lmuml.football.apifootball.ApiFootballImportBatch.Match;
 import pl.lmuml.football.apifootball.ApiFootballProRefreshStore.Season;
 import pl.lmuml.football.seasons.SeasonFixturesLock;
@@ -90,6 +91,7 @@ final class ApiFootballProFixtureImporter {
                 results.put(id, ApiFootballImportMapper.match(fixture));
             } catch (JacksonException | IllegalArgumentException invalid) {
                 // The caller reports every requested fixture without a result.
+                LOG.warn("Unusable API-Football result for fixture {} ({})", id, FailureSummary.of(invalid));
             }
         }
         return results;
@@ -108,9 +110,9 @@ final class ApiFootballProFixtureImporter {
             var skipped = new ArrayList<String>();
             try {
                 samples.add(ApiFootballFixtureDetailsSample.decodeFixture(id, capturedAt, fixture, json,
-                        (section, failure) -> skipped.add(section)));
+                        (section, failure) -> skipped.add(section + ": " + FailureSummary.of(failure))));
             } catch (IllegalArgumentException incomplete) {
-                skipped.add("fixture");
+                skipped.add("fixture: " + FailureSummary.of(incomplete));
             }
             if (!skipped.isEmpty()) {
                 LOG.warn("Skipped API-Football details for fixture {}: {}", id, skipped);

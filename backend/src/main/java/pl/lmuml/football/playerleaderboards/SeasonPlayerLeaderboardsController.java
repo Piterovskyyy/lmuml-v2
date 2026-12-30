@@ -1,14 +1,9 @@
 package pl.lmuml.football.playerleaderboards;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,17 +28,5 @@ final class SeasonPlayerLeaderboardsController {
         var report = query.findBySeasonCode(seasonCode).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "The requested season does not exist."));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(report);
-    }
-
-    @ExceptionHandler({DataAccessResourceFailureException.class, QueryTimeoutException.class})
-    ProblemDetail databaseUnavailable() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-                "Season player leaderboards are temporarily unavailable.");
-    }
-
-    @ExceptionHandler(DataAccessException.class)
-    ProblemDetail databaseFailure() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
-                "An unexpected error occurred while reading season player leaderboards.");
     }
 }

@@ -20,6 +20,7 @@ import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
+import pl.lmuml.errors.DatabaseErrors;
 import pl.lmuml.football.matches.SeasonMatchesQuery.CatalogRevision;
 import pl.lmuml.football.seasons.SeasonCode;
 import tools.jackson.core.JacksonException;
@@ -95,7 +96,8 @@ final class SeasonFixtureUpdates extends TextWebSocketHandler {
         CatalogRevision revision;
         try {
             revision = query.findCatalogRevision(seasonCode).orElse(null);
-        } catch (DataAccessException unavailable) {
+        } catch (DataAccessException failure) {
+            DatabaseErrors.report(failure, "a live update subscription");
             close(client, CloseStatus.SERVER_ERROR);
             return;
         }
@@ -143,7 +145,8 @@ final class SeasonFixtureUpdates extends TextWebSocketHandler {
         Map<String, CatalogRevision> versions;
         try {
             versions = query.findCatalogRevisions(seasonCodes);
-        } catch (DataAccessException unavailable) {
+        } catch (DataAccessException failure) {
+            DatabaseErrors.report(failure, "the live update check");
             subscribers.forEach(subscriber -> publishVersion(subscriber, null, CloseStatus.SERVER_ERROR));
             return;
         }

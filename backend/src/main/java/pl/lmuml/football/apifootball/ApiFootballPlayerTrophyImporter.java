@@ -9,9 +9,13 @@ import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import pl.lmuml.errors.FailureSummary;
 import pl.lmuml.football.apifootball.dto.ApiFootballTrophy;
 import pl.lmuml.football.matches.FootballTrophy;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -21,8 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
 import static pl.lmuml.football.apifootball.ApiFootballClient.TROPHIES_ENDPOINT;
 
 final class ApiFootballPlayerTrophyImporter {
+    private static final Logger LOG = LoggerFactory.getLogger(ApiFootballPlayerTrophyImporter.class);
     private static final TypeReference<List<ApiFootballTrophy>> TROPHIES = new TypeReference<>() {};
-    private static final TypeReference<List<TrophyGroup>> GROUPS = new TypeReference<>() {};
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
@@ -32,12 +36,13 @@ final class ApiFootballPlayerTrophyImporter {
                 .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT).build();
     }
 
-    int importTrophies(UUID seasonId, List<Long> playerIds, Instant capturedAt, ApiFootballPayload payload) {
+    int importTrophies(UUID seasonId, List<Long> playerIds, Instant capturedAt, ApiFootballPayload payload,
+            ApiFootballClient client) {
         var parameter = ApiFootballClient.playerBatchParameter(playerIds);
         var response = payload.requireCompleteResponse(TROPHIES_ENDPOINT, Map.ofEntries(parameter));
         if (!response.isArray()) throw invalidResponse();
 
-        var snapshots = snapshots(playerIds, response);
+        var snapshots = snapshots(playerIds, response, client);
         if (snapshots.isEmpty()) return 0;
 
         return jdbc.sql("""
@@ -55,7 +60,7 @@ final class ApiFootballPlayerTrophyImporter {
                 .param("snapshots", json.writeValueAsString(snapshots)).update();
     }
 
-    private List<TrophySnapshot> snapshots(List<Long> playerIds, JsonNode response) {
+    private List<TrophySnapshot> snapshots(List<Long> playerIds, JsonNode response, ApiFootballClient client) {
         if (playerIds.size() == 1) {
             return List.of(new TrophySnapshot(playerIds.getFirst(),
                     ApiFootballTrophyDecoder.winners(json.convertValue(response, TROPHIES))));
@@ -63,9 +68,17 @@ final class ApiFootballPlayerTrophyImporter {
 
         var missing = new HashSet<>(playerIds);
         var snapshots = new ArrayList<TrophySnapshot>();
-        for (var group : json.convertValue(response, GROUPS)) {
-            if (group == null || !missing.remove(group.id())) throw invalidResponse();
-            snapshots.add(new TrophySnapshot(group.id(), ApiFootballTrophyDecoder.winners(group.trophies())));
+        for (var player : response) {
+            // An unknown or repeated player means the response cannot be trusted at all.
+            var id = player.path("id");
+            if (!id.isIntegralNumber() || !missing.remove(id.asLong())) throw invalidResponse();
+            try {
+                snapshots.add(new TrophySnapshot(id.asLong(),
+                        ApiFootballTrophyDecoder.winners(json.convertValue(player.get("trophies"), TROPHIES))));
+            } catch (JacksonException | IllegalArgumentException unusable) {
+                LOG.warn("Skipped unusable API-Football trophies of player {} ({})", id.asLong(), FailureSummary.of(unusable));
+                client.recordImportError("player_trophies");
+            }
         }
         return snapshots;
     }
@@ -73,8 +86,6 @@ final class ApiFootballPlayerTrophyImporter {
     private static IllegalArgumentException invalidResponse() {
         return new IllegalArgumentException("Invalid API-Football player trophy response.");
     }
-
-    private record TrophyGroup(Long id, List<ApiFootballTrophy> trophies) {}
 
     private record TrophySnapshot(long playerId, List<FootballTrophy> items) {}
 }

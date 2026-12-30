@@ -9,6 +9,8 @@ import java.util.Locale;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -17,8 +19,11 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
+import pl.lmuml.errors.FailureSummary;
 
 final class ThrottledLogin implements AuthenticationManager {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ThrottledLogin.class);
 
     private final AuthenticationManager delegate;
     private final LoginAttemptWindow attempts = new LoginAttemptWindow(System::nanoTime);
@@ -50,6 +55,7 @@ final class ThrottledLogin implements AuthenticationManager {
             response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         } else if (failure instanceof AuthenticationServiceException) {
+            LOG.warn("Login unavailable ({})", FailureSummary.of(failure));
             response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         } else {

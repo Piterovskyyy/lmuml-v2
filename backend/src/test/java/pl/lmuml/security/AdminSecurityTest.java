@@ -6,10 +6,13 @@ import java.util.UUID;
 import jakarta.servlet.Filter;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.http.MediaType;
@@ -41,6 +44,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@ExtendWith(OutputCaptureExtension.class)
 class AdminSecurityTest {
 
     private static final String PLAYER_PATH = "/api/v1/player";
@@ -110,7 +114,7 @@ class AdminSecurityTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "wrong-format"})
-    void keepsTheAdminNamespaceDisabledWithoutAValidHash(String hash) throws Exception {
+    void keepsTheAdminNamespaceDisabledWithoutAValidHash(String hash, CapturedOutput output) throws Exception {
         try (var context = webContext(hash)) {
             MockMvc mvc = mvc(context);
             mvc.perform(get("/api/probe")).andExpect(status().isOk());
@@ -119,6 +123,9 @@ class AdminSecurityTest {
             mvc.perform(post("/api/admin/login")).andExpect(status().isNotFound());
             mvc.perform(get("/api/admin/check")).andExpect(status().isNotFound());
         }
+        // The value may be a password pasted by mistake.
+        if (hash.isEmpty()) assertThat(output).doesNotContain("LMUML_ADMIN_PASSWORD_HASH");
+        else assertThat(output).contains("LMUML_ADMIN_PASSWORD_HASH").doesNotContain(hash);
     }
 
     @Test

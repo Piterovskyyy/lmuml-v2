@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.PlatformTransactionManager;
+import pl.lmuml.errors.FailureSummary;
 import pl.lmuml.football.apifootball.ApiFootballSnapshot.Endpoint;
 import pl.lmuml.football.seasons.ManualSeasonSyncStore;
 import pl.lmuml.football.seasons.ManualSeasonSyncStore.Job;
@@ -52,7 +53,7 @@ class ApiFootballManualSyncConfiguration {
                 } catch (RuntimeException failure) {
                     client.recordImportError(job.kind().name().toLowerCase(java.util.Locale.ROOT));
                     LOG.warn("Could not import manual API-Football request {} ({})", job.id(),
-                            failure.getClass().getSimpleName());
+                            FailureSummary.of(failure));
                     queue.completeWithoutImport(job, State.FAILED);
                 }
             });

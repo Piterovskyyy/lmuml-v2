@@ -20,13 +20,23 @@ export async function localAdminEnvironment(environment, { migrate = false } = {
   if (!/^[a-zA-Z0-9_-]{32}$/.test(password)) {
     throw new Error("Nieprawidłowy lokalny plik hasła administratora.");
   }
-  // Format Spring Security PBKDF2 v5.8: hexadecimal salt followed by the derived key.
-  const salt = randomBytes(16);
-  const hash = pbkdf2Sync(password, salt, 310_000, 32, "sha256");
-  return { LMUML_ADMIN_PASSWORD_HASH: Buffer.concat([salt, hash]).toString("hex") };
+  return { LMUML_ADMIN_PASSWORD_HASH: adminPasswordHash(password) };
 }
 
-if (import.meta.main) {
+// Format Spring Security PBKDF2 v5.8: hexadecimal salt followed by the derived key.
+export function adminPasswordHash(password, salt = randomBytes(16)) {
+  const hash = pbkdf2Sync(password, salt, 310_000, 32, "sha256");
+  return Buffer.concat([salt, hash]).toString("hex");
+}
+
+if (import.meta.main && process.argv[2] === "--server") {
+  // A separate password: the local one stays on this computer.
+  const password = randomBytes(24).toString("base64url");
+  console.log("Hasło organizatora na serwerze (zapisz je w menedżerze haseł, nie jest nigdzie zapisane):");
+  console.log(password);
+  console.log("Ustawienie do wklejenia na serwerze:");
+  console.log("LMUML_ADMIN_PASSWORD_HASH=" + adminPasswordHash(password));
+} else if (import.meta.main) {
   try {
     await mkdir(privateDirectory, { recursive: true, mode: 0o700 });
     await writeFile(passwordFile, randomBytes(24).toString("base64url") + "\n", {

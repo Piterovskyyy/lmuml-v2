@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
+import pl.lmuml.errors.FailureSummary;
 import pl.lmuml.football.seasons.ManualSeasonSyncStore;
 import pl.lmuml.football.seasons.ManualSeasonSyncStore.Job;
 import tools.jackson.databind.json.JsonMapper;
@@ -72,7 +73,7 @@ final class FixtureBackfill {
                 samples.add(requested.get(id).missing(sample));
             } catch (IllegalArgumentException unusable) {
                 // One unusable report must not hold back its batch. The attempt below postpones it for a day.
-                LOG.warn("Skipped unusable API-Football details for fixture {}", id);
+                LOG.warn("Skipped unusable API-Football details for fixture {} ({})", id, FailureSummary.of(unusable));
                 client.recordImportError("details");
             }
         }

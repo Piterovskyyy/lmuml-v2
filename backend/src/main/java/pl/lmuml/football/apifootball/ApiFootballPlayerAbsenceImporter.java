@@ -12,10 +12,13 @@ import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import pl.lmuml.errors.FailureSummary;
 import pl.lmuml.football.apifootball.dto.ApiFootballPlayerAbsence;
-import pl.lmuml.football.apifootball.dto.ApiFootballPlayerAbsence.PlayerHistory;
 import pl.lmuml.football.matches.PlayerCareer.Absence;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -25,8 +28,8 @@ import tools.jackson.databind.json.JsonMapper;
 import static pl.lmuml.football.apifootball.ApiFootballClient.SIDELINED_ENDPOINT;
 
 final class ApiFootballPlayerAbsenceImporter {
+    private static final Logger LOG = LoggerFactory.getLogger(ApiFootballPlayerAbsenceImporter.class);
     private static final TypeReference<List<ApiFootballPlayerAbsence>> ABSENCES = new TypeReference<>() {};
-    private static final TypeReference<List<PlayerHistory>> HISTORIES = new TypeReference<>() {};
     private static final Comparator<Absence> ABSENCE_ORDER = Comparator.comparing(Absence::startDate).reversed()
             .thenComparing(Absence::endDate, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(Absence::reason);
@@ -40,12 +43,13 @@ final class ApiFootballPlayerAbsenceImporter {
                 .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT).build();
     }
 
-    int importAbsences(UUID seasonId, List<Long> playerIds, Instant capturedAt, ApiFootballPayload payload) {
+    int importAbsences(UUID seasonId, List<Long> playerIds, Instant capturedAt, ApiFootballPayload payload,
+            ApiFootballClient client) {
         var parameter = ApiFootballClient.playerBatchParameter(playerIds);
         var response = payload.requireCompleteResponse(SIDELINED_ENDPOINT, Map.ofEntries(parameter));
         if (!response.isArray()) throw invalidResponse();
 
-        var snapshots = snapshots(playerIds, response);
+        var snapshots = snapshots(playerIds, response, client);
         if (snapshots.isEmpty()) return 0;
 
         return jdbc.sql("""
@@ -63,16 +67,24 @@ final class ApiFootballPlayerAbsenceImporter {
                 .param("snapshots", json.writeValueAsString(snapshots)).update();
     }
 
-    private List<AbsenceSnapshot> snapshots(List<Long> playerIds, JsonNode response) {
+    private List<AbsenceSnapshot> snapshots(List<Long> playerIds, JsonNode response, ApiFootballClient client) {
         if (playerIds.size() == 1) {
             return List.of(new AbsenceSnapshot(playerIds.getFirst(), decode(json.convertValue(response, ABSENCES))));
         }
 
         var missing = new HashSet<>(playerIds);
         var snapshots = new ArrayList<AbsenceSnapshot>();
-        for (var history : json.convertValue(response, HISTORIES)) {
-            if (history == null || !missing.remove(history.id())) throw invalidResponse();
-            snapshots.add(new AbsenceSnapshot(history.id(), decode(history.sidelined())));
+        for (var player : response) {
+            // An unknown or repeated player means the response cannot be trusted at all.
+            var id = player.path("id");
+            if (!id.isIntegralNumber() || !missing.remove(id.asLong())) throw invalidResponse();
+            try {
+                snapshots.add(new AbsenceSnapshot(id.asLong(),
+                        decode(json.convertValue(player.get("sidelined"), ABSENCES))));
+            } catch (JacksonException | IllegalArgumentException unusable) {
+                LOG.warn("Skipped unusable API-Football absences of player {} ({})", id.asLong(), FailureSummary.of(unusable));
+                client.recordImportError("player_absences");
+            }
         }
         return snapshots;
     }

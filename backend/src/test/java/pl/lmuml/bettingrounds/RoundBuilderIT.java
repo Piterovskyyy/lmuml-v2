@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -203,7 +204,7 @@ class RoundBuilderIT {
 
         assertThat(group(builder, "final").matches()).isEmpty();
         var finalMatch = insertMatch(catalog, 7499, "Final", semiFirst, semiSecond,
-                OffsetDateTime.parse("2027-05-29T20:00:00Z"), "TBD");
+                OffsetDateTime.now().plusMonths(6).truncatedTo(ChronoUnit.SECONDS), "TBD");
         assertThat(group(builder, "final").matches()).isEmpty();
 
         var finale = create(builder, 3, group(builder, "semi-final:first-leg"),

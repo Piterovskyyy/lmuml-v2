@@ -202,7 +202,7 @@ class ApiFootballProRefreshWorkerTest {
         order.verify(store).reserve(eq(RequestKind.PLAYER_TROPHIES), any());
         order.verify(playerBatches).claim(eq(Dataset.TROPHIES), eq(season.id()), eq(candidates), any());
         order.verify(client).fetchPlayerTrophies(claimed);
-        order.verify(playerTrophies).importTrophies(eq(season.id()), eq(claimed), any(), eq(payload));
+        order.verify(playerTrophies).importTrophies(eq(season.id()), eq(claimed), any(), eq(payload), eq(client));
         verify(client).fetchPlayerTrophies(any());
     }
 
@@ -225,7 +225,7 @@ class ApiFootballProRefreshWorkerTest {
         order.verify(store).reserve(eq(RequestKind.PLAYER_ABSENCES), any());
         order.verify(playerBatches).claim(eq(Dataset.ABSENCES), eq(season.id()), eq(candidates), any());
         order.verify(client).fetchPlayerAbsences(claimed);
-        order.verify(playerAbsences).importAbsences(eq(season.id()), eq(claimed), any(), eq(payload));
+        order.verify(playerAbsences).importAbsences(eq(season.id()), eq(claimed), any(), eq(payload), eq(client));
         verify(client).fetchPlayerAbsences(any());
         verifyNoInteractions(playerTrophies);
     }
