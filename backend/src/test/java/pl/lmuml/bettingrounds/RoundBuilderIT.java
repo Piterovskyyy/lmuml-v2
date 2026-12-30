@@ -242,6 +242,25 @@ class RoundBuilderIT {
     }
 
     @Test
+    void approvesAStageWithoutAMatchMissingFromTheLastFullImport() {
+        var home = createPair(catalog, 8, "Semi-finals", "2027-04-20T20:00:00Z");
+        createPair(catalog, 9, "Semi-finals", "2027-04-21T20:00:00Z");
+        var other = catalog.queryForObject("SELECT id FROM lmuml.teams WHERE api_football_id = 201", UUID.class);
+        var leftover = insertMatch(catalog, 7498, "Semi-finals", home, other, OffsetDateTime.now().plusMonths(3), "NS");
+        assertThat(builder.plan(SEASON).groups()).extracting(Group::key).doesNotContain("semi-final:first-leg");
+
+        catalog.update("UPDATE lmuml.matches SET provider_observed_at = date_trunc('day', now()) WHERE id <> ?", leftover);
+        // A refresh of one result after the import does not make the other matches old.
+        catalog.update("UPDATE lmuml.matches SET provider_observed_at = now() WHERE api_football_id = 7001");
+        catalog.update("UPDATE lmuml.matches SET provider_observed_at = now() - interval '3 days' WHERE id = ?", leftover);
+        var firstLegs = group(builder, "semi-final:first-leg");
+        assertThat(firstLegs.matches()).hasSize(2).extracting(Match::id).doesNotContain(leftover);
+        assertThat(firstLegs.warning()).isNull();
+        assertThat(builder.approve(new DraftRequest(SEASON, 1, List.of(new GroupSelection(firstLegs.key(),
+                firstLegs.matches().stream().map(Match::id).toList())))).matchCount()).isEqualTo(2);
+    }
+
+    @Test
     void approvesExactlyTheProposedMatchesInOneStep() {
         var added = addLeagueMatch();
         var proposal = builder.plan(SEASON).proposal();

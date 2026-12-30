@@ -16,7 +16,7 @@ final class AdminRoundModels {
 
     record Match(UUID id, Instant kickoffAt, String homeTeam, String awayTeam) {}
 
-    /** The warning names teams without exactly one match in a league round. It never blocks the organiser. */
+    /** The warning names missing, repeated or no longer listed matches. It never blocks the organiser. */
     record Group(String key, String label, String tournamentRound, List<Match> matches, UUID assignedRoundId,
                  String warning) {
         Group {

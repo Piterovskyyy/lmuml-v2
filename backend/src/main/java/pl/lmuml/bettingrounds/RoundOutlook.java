@@ -196,7 +196,7 @@ final class RoundOutlook {
         var savedFinal = saved.stream().filter(group -> FINAL_KEY.equals(group.key())).findFirst().orElse(null);
         if (finals.isEmpty() || savedFinal != null && !savedFinal.matchIds().isEmpty()) return;
         if (finals.size() > 1) {
-            problems.add(new Problem("W terminarzu jest kilka finałów: " + finals.stream().map(RoundOutlook::teams)
+            problems.add(new Problem("W terminarzu jest kilka finałów: " + finals.stream().map(Fixture::teams)
                     .collect(Collectors.joining(", ")) + ". Finał dodasz do rundy, gdy zostanie jeden.", soon(finals)));
             return;
         }
@@ -204,10 +204,10 @@ final class RoundOutlook {
         var fixture = finals.getFirst();
         int number = rounds.stream().filter(round -> round.id().equals(savedFinal.roundId())).findFirst().orElseThrow().number();
         if (started(fixture)) {
-            problems.add(new Problem("Finał " + teams(fixture) + " rozpoczął się, zanim trafił do rundy " + number
+            problems.add(new Problem("Finał " + fixture.teams() + " rozpoczął się, zanim trafił do rundy " + number
                     + ". Nie da się go już dodać.", false));
         } else if (fixture.confirmed()) {
-            problems.add(new Problem("Finału " + teams(fixture) + " nie ma jeszcze w rundzie " + number
+            problems.add(new Problem("Finału " + fixture.teams() + " nie ma jeszcze w rundzie " + number
                     + ". Dodaj go w „Zapisanych rundach” przed " + format(fixture.match().kickoffAt())
                     + ", potem się nie da.", soon(finals)));
         }
@@ -240,10 +240,6 @@ final class RoundOutlook {
 
     static String format(Instant kickoff) {
         return TIME.format(kickoff);
-    }
-
-    private static String teams(Fixture fixture) {
-        return fixture.match().homeTeam() + " – " + fixture.match().awayTeam();
     }
 
     /** The first knockout stage without both blocks, counted from the last stage that already began. */

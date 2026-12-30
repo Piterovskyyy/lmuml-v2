@@ -107,21 +107,27 @@ class RoundStore {
     }
 
     List<Fixture> fixtures(UUID seasonId, List<SavedGroup> saved) {
-        return withoutReplaced(jdbc.sql("""
+        return withoutReplaced(schedule(seasonId), saved);
+    }
+
+    private List<Fixture> schedule(UUID seasonId) {
+        return jdbc.sql("""
                 SELECT m.id, m.kickoff_at, m.api_round, m.provider_status, m.home_team_id, m.away_team_id,
-                    home.name AS home_team, away.name AS away_team
+                    home.name AS home_team, away.name AS away_team,
+                    COALESCE(m.provider_observed_at >= %s, TRUE) AS listed
                 FROM lmuml.matches m
                 JOIN lmuml.teams home ON home.id = m.home_team_id
                 JOIN lmuml.teams away ON away.id = m.away_team_id
                 WHERE m.season_id = :seasonId
                 ORDER BY m.kickoff_at NULLS LAST, m.id
-                """)
+                """.formatted(FullImport.capturedAt(":seasonId")))
                 .param("seasonId", seasonId)
                 .query((row, index) -> new Fixture(new Match(row.getObject("id", UUID.class),
                         instant(row, "kickoff_at"), row.getString("home_team"), row.getString("away_team")),
                         row.getObject("home_team_id", UUID.class), row.getObject("away_team_id", UUID.class),
-                        row.getString("api_round"), row.getString("provider_status")))
-                .list(), saved);
+                        row.getString("api_round"), row.getString("provider_status"),
+                        row.getBoolean("listed")))
+                .list();
     }
 
     List<RoundRow> rounds(UUID seasonId) {

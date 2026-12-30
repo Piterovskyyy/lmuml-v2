@@ -1801,6 +1801,16 @@ class SeasonMatchesIT {
         owner.update("UPDATE lmuml.matches SET provider_status = '1H' WHERE api_football_id = 7105");
         assertThat(json.readTree(get("demo-2026", "betting-rounds").body()).path("rounds").get(0)
                 .path("awaitingFinal").asBoolean()).isFalse();
+
+        // An old entry with other teams, which the last full import no longer listed, does not reopen the question.
+        owner.update("UPDATE lmuml.matches SET provider_observed_at = '2026-10-21T04:00:00Z'");
+        owner.update("""
+                UPDATE lmuml.matches SET provider_status = 'NS', provider_observed_at = '2026-10-20T04:00:00Z',
+                    away_team_id = (SELECT id FROM lmuml.teams WHERE id NOT IN (home_team_id, away_team_id) ORDER BY id LIMIT 1)
+                WHERE api_football_id = 7104
+                """);
+        assertThat(json.readTree(get("demo-2026", "betting-rounds").body()).path("rounds").get(0)
+                .path("awaitingFinal").asBoolean()).isFalse();
     }
 
     @Test

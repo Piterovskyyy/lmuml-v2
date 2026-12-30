@@ -52,7 +52,7 @@ final class SeasonSchedule {
 
     Fixture match(String round, int home, int away, String kickoff, String status) {
         var fixture = new Fixture(new Match(UUID.randomUUID(), kickoff == null ? null : Instant.parse(kickoff),
-                "Klub " + home, "Klub " + away), team(home), team(away), round, status);
+                "Klub " + home, "Klub " + away), team(home), team(away), round, status, true);
         fixtures.add(fixture);
         return fixture;
     }
@@ -61,14 +61,24 @@ final class SeasonSchedule {
     Fixture reschedule(Fixture old, String kickoff) {
         cancel(old);
         var replacement = new Fixture(new Match(UUID.randomUUID(), Instant.parse(kickoff), old.match().homeTeam(),
-                old.match().awayTeam()), old.homeTeamId(), old.awayTeamId(), old.tournamentRound(), "NS");
+                old.match().awayTeam()), old.homeTeamId(), old.awayTeamId(), old.tournamentRound(), "NS", true);
         fixtures.add(replacement);
         return replacement;
     }
 
     void cancel(Fixture old) {
-        fixtures.set(fixtures.indexOf(old), new Fixture(old.match(), old.homeTeamId(), old.awayTeamId(),
-                old.tournamentRound(), "CANC"));
+        change(old, "CANC", true);
+    }
+
+    /** The last full schedule no longer contains the match, or the import skipped it. */
+    void dropFromSchedule(Fixture old) {
+        change(old, old.providerStatus(), false);
+    }
+
+    Fixture change(Fixture old, String status, boolean listed) {
+        var changed = new Fixture(old.match(), old.homeTeamId(), old.awayTeamId(), old.tournamentRound(), status, listed);
+        fixtures.set(fixtures.indexOf(old), changed);
+        return changed;
     }
 
     SeasonSchedule published(int number, String... keys) {

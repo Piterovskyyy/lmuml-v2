@@ -99,7 +99,7 @@ class RoundProblemsTest {
         assertThat(only(season)).isEqualTo("W terminarzu jest kilka finałów: Klub 0 – Klub 2, Klub 0 – Klub 3. "
                 + "Finał dodasz do rundy, gdy zostanie jeden.");
         season.cancel(fixture);
-        assertThat(only(season)).as("a different pair does not replace the cancelled final").contains("kilka finałów");
+        assertThat(only(season)).as("the cancelled one no longer counts").startsWith("Finału Klub 0 – Klub 3 nie ma jeszcze");
     }
 
     @Test
