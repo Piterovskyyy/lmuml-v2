@@ -257,7 +257,7 @@ final class ApiFootballProRefreshWorker {
         var metadata = snapshot(Endpoint.LEAGUES, season, capturedAt, league.orElseThrow());
         request(RequestKind.FIXTURES, () -> client.fetchFixtures(season.leagueId(), season.year())).ifPresent(fixtures -> {
             var result = catalog.importSnapshots(metadata, snapshot(Endpoint.FIXTURES, season, capturedAt, fixtures));
-            if (result.skipped() > 0) client.recordImportError(ApiFootballCatalogImporter.SKIPPED_FIXTURES);
+            for (int i = 0; i < result.skipped(); i++) client.recordImportError(ApiFootballCatalogImporter.SKIPPED_FIXTURES);
         });
     }
 

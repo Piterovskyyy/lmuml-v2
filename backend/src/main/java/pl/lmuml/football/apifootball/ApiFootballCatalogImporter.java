@@ -8,7 +8,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 final class ApiFootballCatalogImporter {
 
-    /** Name of the incident shown to the organiser when an import saved only part of the schedule. */
+    /** Name of the incident recorded for every fixture that an import left out. The organiser's panel counts them. */
     static final String SKIPPED_FIXTURES = "skipped_fixtures";
 
     private final ApiFootballImportMapper mapper;

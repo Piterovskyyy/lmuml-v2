@@ -48,6 +48,9 @@ const sessionSchema = z.object({ authenticated: z.boolean(), csrfToken: z.string
 const instant = z.iso.datetime({ offset: true });
 const seasonSyncStatusSchema = z.object({
   staleFixtures: z.int().nonnegative().optional(),
+  skippedFixtures: z
+    .object({ count: z.int().nonnegative(), matches: z.array(z.string().min(1)) })
+    .optional(),
   monitor: footballMonitorSchema.optional(),
   lastSuccessfulAt: instant.nullable(),
   lastAttempt: z

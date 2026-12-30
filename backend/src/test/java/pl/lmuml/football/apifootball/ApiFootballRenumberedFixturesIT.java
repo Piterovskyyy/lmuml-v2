@@ -33,6 +33,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -85,7 +86,8 @@ class ApiFootballRenumberedFixturesIT {
     @BeforeEach
     void emptyCatalog() {
         for (var table : List.of("api_football_snapshots", "player_predictions", "players", "betting_round_matches",
-                "betting_round_groups", "betting_rounds", "matches", "seasons", "teams", "competitions")) {
+                "betting_round_groups", "betting_rounds", "matches", "seasons", "teams", "competitions",
+                "football_request_log")) {
             owner.update("DELETE FROM lmuml." + table);
         }
     }
@@ -298,6 +300,42 @@ class ApiFootballRenumberedFixturesIT {
 
         assertThat(matches()).isEqualTo(before);
         assertThat(output).doesNotContain("is now fixture");
+    }
+
+    @Test
+    void tellsTheOrganiserWhichMatchesTheLastImportLeftOut() throws Exception {
+        var journal = new FootballRequestJournal(source, true);
+        var invalid = fixture(OLD).json().replace("\"id\":5", "\"id\":0");
+        var later = new Fixture(7060, 205, 206);
+        importSchedule(YESTERDAY, fixture(OLD), OTHER, later);
+        assertThat(skippedFixtures()).isEqualTo(JSON.readTree("{\"count\":0,\"matches\":[]}"));
+
+        importer.importSnapshots(leagues(YEAR, TODAY), schedule(YEAR, TODAY, 1, OTHER.json(), later.json(), invalid));
+        journal.importError("skipped_fixtures");
+        // Results refreshed between two imports of the schedule do not bring the skipped match back.
+        refreshResults(OTHER.withStatus("1H", 1, 0));
+        assertThat(skippedFixtures()).isEqualTo(JSON.readTree("{\"count\":1,\"matches\":[\"Team 201 – Team 202\"]}"));
+
+        var tomorrow = NOW.plus(Duration.ofDays(1));
+        importSchedule(tomorrow, fixture(OLD), OTHER, later);
+        assertThat(skippedFixtures()).isEqualTo(JSON.readTree("{\"count\":0,\"matches\":[]}"));
+    }
+
+    @Test
+    void doesNotNameMatchesWhenSomeOfThemMayBeGoneFromTheProvider() throws Exception {
+        importSchedule(YESTERDAY, fixture(OLD), new Fixture(7060, 205, 206), OTHER);
+        importer.importSnapshots(leagues(YEAR, TODAY), schedule(YEAR, TODAY, 1, OTHER.json(),
+                new Fixture(7070, 207, 208).json().replace("\"id\":5", "\"id\":0")));
+        new FootballRequestJournal(source, true).importError("skipped_fixtures");
+
+        assertThat(skippedFixtures()).isEqualTo(JSON.readTree("{\"count\":1,\"matches\":[]}"));
+    }
+
+    private JsonNode skippedFixtures() throws Exception {
+        var body = MockMvcBuilders.webAppContextSetup(context).build()
+                .perform(get("/api/admin/seasons/api-football-2-2026/sync-status")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(UTF_8);
+        return JSON.readTree(body).path("skippedFixtures");
     }
 
     @Test

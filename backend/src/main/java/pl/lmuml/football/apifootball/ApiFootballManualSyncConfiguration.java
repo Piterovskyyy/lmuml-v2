@@ -77,9 +77,10 @@ class ApiFootballManualSyncConfiguration {
                 var fixtures = client.fetchFixtures(job.leagueId(), job.season());
                 var prepared = catalog.prepare(leagues, snapshot(job, Endpoint.FIXTURES, capturedAt, fixtures));
                 var skipped = new AtomicInteger();
-                if (queue.completeImport(job, () -> skipped.set(catalog.importPrepared(prepared).skipped()))
-                        && skipped.get() > 0) {
-                    client.recordImportError(ApiFootballCatalogImporter.SKIPPED_FIXTURES);
+                if (queue.completeImport(job, () -> skipped.set(catalog.importPrepared(prepared).skipped()))) {
+                    for (int i = 0; i < skipped.get(); i++) {
+                        client.recordImportError(ApiFootballCatalogImporter.SKIPPED_FIXTURES);
+                    }
                 }
             }
         }

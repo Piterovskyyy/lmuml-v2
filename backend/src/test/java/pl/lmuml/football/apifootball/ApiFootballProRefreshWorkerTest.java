@@ -260,7 +260,7 @@ class ApiFootballProRefreshWorkerTest {
     }
 
     @Test
-    void recordsOnceThatACatalogWasSavedWithoutSomeFixtures() {
+    void recordsEveryFixtureThatACatalogWasSavedWithout() {
         var leagues = payload("leagues", "id", """
                 {"league":{"id":2},"seasons":[{"year":2026}]}""");
         var schedule = payload("fixtures", "league", """
@@ -276,7 +276,7 @@ class ApiFootballProRefreshWorkerTest {
 
         worker.process();
 
-        verify(client).recordImportError("skipped_fixtures");
+        verify(client, times(2)).recordImportError("skipped_fixtures");
     }
 
     private static ApiFootballPayload payload(String endpoint, String leagueParameter, String item) {

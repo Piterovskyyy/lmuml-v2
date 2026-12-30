@@ -41,7 +41,8 @@ Wcześniej jeden mecz z błędnym polem odrzucał cały terminarz, więc zmiana 
 - Mecz z brakującym lub nieprawidłowym polem jest pomijany, a pozostałe się zapisują. Dotyczy to też meczu bez podanej ligi lub sezonu. Jeśli był już w katalogu, zostaje z ostatnimi dobrymi danymi. Wraca sam przy pierwszym imporcie, w którym dostawca poda go poprawnie.
 - Całą odpowiedź odrzucamy, gdy błędna jest ponad jedna dziesiąta meczów (jeden wolno pominąć zawsze) albo nie ma żadnego poprawnego. Powtórzony numer meczu oraz inna liga lub inny sezon niż w zapytaniu też odrzucają całość, bo podważają zakres odpowiedzi.
 - Gdy odpowiedź podaje dwie nazwy lub dwa herby jednej drużyny, zostaje pierwszy wariant.
-- Numery pominiętych meczów są w dzienniku serwera. W „Centrum API-Football” pojawia się zdarzenie „Pominięte mecze w terminarzu” z dopiskiem „Pozostałe zapisano”.
+- „Synchronizacja wyników” w panelu podaje, ile meczów pominął ostatni pełny import sezonu i co stanie się dalej. Komunikat znika po imporcie bez pominięć. Wymienia mecze z katalogu, których ten import nie potwierdził, o ile nie ma ich więcej niż pominiętych. Większa liczba oznacza, że niektórych dostawca już nie podaje, więc nie wiadomo, które pominięto.
+- Numery pominiętych meczów są w dzienniku serwera. W „Centrum API-Football” każdy ma zdarzenie „Pominięte mecze w terminarzu” z dopiskiem „Pozostałe zapisano”.
 
 ### Mecz pod nowym numerem
 
