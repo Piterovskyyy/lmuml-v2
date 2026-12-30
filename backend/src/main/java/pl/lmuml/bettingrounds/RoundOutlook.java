@@ -76,7 +76,8 @@ final class RoundOutlook {
                 saved.stream().filter(group -> group.roundId().equals(draftId)).toList(), championsLeague)) {
             obstacle = "Skład bloku zmienił się od zapisu szkicu. Usuń szkic, a pojawi się propozycja z aktualnych meczów.";
         } else if (matches.stream().noneMatch(Fixture::confirmed)) {
-            obstacle = "Żaden mecz nie ma jeszcze potwierdzonej godziny. Rundę zatwierdzisz, gdy terminarz poda choć jedną.";
+            obstacle = "Żaden mecz nie ma jeszcze potwierdzonej godziny. Rundę zatwierdzisz, gdy terminarz poda choć jedną. "
+                    + "Na razie nic nie trzeba robić.";
         }
         return new Proposal(draftId, number, blocks.stream().map(Group::key).toList(), firstKickoff(matches), obstacle);
     }
@@ -183,7 +184,8 @@ final class RoundOutlook {
             var gaps = gaps(stage, fixtures, saved);
             if (!gaps.isEmpty()) {
                 problems.add(new Problem(stage.label + ": tych meczów nie można jeszcze dodać do rundy. "
-                        + String.join(" ", gaps), soon(waiting)));
+                        + String.join(" ", gaps) + " Na razie nic nie trzeba robić: blok pojawi się, gdy dostawca uzupełni "
+                        + "terminarz.", soon(waiting)));
             }
         }
     }
@@ -200,7 +202,8 @@ final class RoundOutlook {
         }
         unknown.forEach((round, matches) -> problems.add(new Problem(
                 (round.isBlank() ? "Mecze bez nazwy etapu" : "Nieznana nazwa etapu „" + round + "”")
-                        + ", liczba meczów: " + matches.size() + ". Aplikacja nie doda ich do żadnej rundy.", soon(matches))));
+                        + ", liczba meczów: " + matches.size() + ". Aplikacja nie doda ich do żadnej rundy. "
+                        + "Jeśli to mecze Ligi Mistrzów, potrzebna jest poprawka w aplikacji.", soon(matches))));
     }
 
     /** The provider uses the bare name "Play-offs" for the last qualifying round, before the league phase. */
@@ -217,7 +220,8 @@ final class RoundOutlook {
         if (finals.isEmpty() || savedFinal != null && !savedFinal.matchIds().isEmpty()) return;
         if (finals.size() > 1) {
             problems.add(new Problem("W terminarzu jest kilka finałów: " + finals.stream().map(Fixture::teams)
-                    .collect(Collectors.joining(", ")) + ". Finał dodasz do rundy, gdy zostanie jeden.", soon(finals)));
+                    .collect(Collectors.joining(", ")) + ". Finał dodasz do rundy, gdy zostanie jeden. "
+                    + "Na razie nic nie trzeba robić.", soon(finals)));
             return;
         }
         if (savedFinal == null) return;
@@ -229,7 +233,8 @@ final class RoundOutlook {
         } else if (fixture.confirmed()) {
             problems.add(new Problem("Finału " + fixture.teams() + " nie ma jeszcze w rundzie " + number
                     + ". Dodaj go w „Zapisanych rundach” przed " + format(fixture.match().kickoffAt())
-                    + ", potem się nie da.", soon(finals)));
+                    + ", potem się nie da." + (fixture.listed() ? "" : " Ostatni terminarz go nie zawiera, więc najpierw "
+                    + "sprawdź, czy ten mecz jest aktualny."), soon(finals)));
         }
     }
 

@@ -68,7 +68,7 @@ function Proposal({
   const matchCount = groups.reduce((total, group) => total + group.matches.length, 0);
   const matches = polishCount(matchCount, "mecz", "mecze", "meczów");
   const deadline = proposal.firstKickoffAt
-    ? `Pierwszy mecz: ${formatKickoff(proposal.firstKickoffAt)}. Zatwierdź rundę przed tą godziną, potem nie da się jej opublikować.`
+    ? `Pierwszy mecz: ${formatKickoff(proposal.firstKickoffAt)}.${proposal.obstacle ? "" : " Zatwierdź rundę przed tą godziną, potem nie da się jej opublikować."}`
     : "";
   return (
     <>

@@ -12,6 +12,9 @@ class RoundProblemsTest {
     private static final String MATCHDAY_7 = "round:League Stage - 7";
     private static final String MATCHDAY_8 = "round:League Stage - 8";
     private static final String MATCHDAY_9 = "round:League Stage - 9";
+    private static final String NOTHING_TO_DO = " Na razie nic nie trzeba robić: blok pojawi się, gdy dostawca uzupełni terminarz.";
+    private static final String UNKNOWN_STAGE = "Aplikacja nie doda ich do żadnej rundy. Jeśli to mecze Ligi Mistrzów, "
+            + "potrzebna jest poprawka w aplikacji.";
     private static final String BEFORE_APPROVAL = " Po zatwierdzeniu nie da się dodać ani usunąć meczu. Jeśli do pierwszego "
             + "meczu jest czas, zwykle warto poczekać do jutrzejszego pobrania terminarza.";
 
@@ -110,17 +113,17 @@ class RoundProblemsTest {
                 .pairs("Semi-finals", 0, 1, "2027-04-27T19:00:00Z", "2027-05-04T19:00:00Z");
         season.match("Semi-finals", 2, 3, "2027-04-28T19:00:00Z", "NS");
         assertThat(season.problems()).containsExactly(new Problem("Półfinały: tych meczów nie można jeszcze dodać do rundy. "
-                + "Klub 2 – Klub 3: brakuje drugiego meczu.", false));
+                + "Klub 2 – Klub 3: brakuje drugiego meczu." + NOTHING_TO_DO, false));
         season.at("2027-04-23T12:00:00Z");
         assertThat(season.problems()).singleElement().matches(Problem::urgent);
 
         var second = season.match("Semi-finals", 2, 3, "2027-05-05T19:00:00Z", "NS");
-        assertThat(only(season)).endsWith("w obu meczach gospodarzem jest Klub 2.");
+        assertThat(only(season)).contains("w obu meczach gospodarzem jest Klub 2.");
         season.fixtures.remove(second);
         season.match("Semi-finals", 3, 2, null, "TBD");
-        assertThat(only(season)).endsWith("brakuje terminu meczu.");
+        assertThat(only(season)).contains("brakuje terminu meczu.");
         season.match("Semi-finals", 3, 2, "2027-05-05T19:00:00Z", "NS");
-        assertThat(only(season)).endsWith("meczów w terminarzu jest 3 zamiast 2.");
+        assertThat(only(season)).contains("meczów w terminarzu jest 3 zamiast 2.");
         season.pairs("Semi-finals", 2, 1, "2027-04-27T19:00:00Z", "2027-05-04T19:00:00Z");
         assertThat(only(season)).contains("Par w terminarzu: 3 zamiast 2.");
         season.at("2027-05-06T12:00:00Z").fixtures.removeIf(fixture -> fixture.match().kickoffAt() == null);
@@ -136,9 +139,9 @@ class RoundProblemsTest {
         season.match("League Stage", 2, 3, "2027-01-20T19:00:00Z", "FT");
         season.match("Play-offs", 4, 5, "2027-05-04T19:00:00Z", "NS");
         assertThat(season.problems()).containsExactly(
-                new Problem("Mecze bez nazwy etapu, liczba meczów: 1. Aplikacja nie doda ich do żadnej rundy.", false),
-                new Problem("Nieznana nazwa etapu „Play-offs”, liczba meczów: 1. Aplikacja nie doda ich do żadnej rundy.", false),
-                new Problem("Nieznana nazwa etapu „Semi-Finals”, liczba meczów: 2. Aplikacja nie doda ich do żadnej rundy.", true));
+                new Problem("Mecze bez nazwy etapu, liczba meczów: 1. " + UNKNOWN_STAGE, false),
+                new Problem("Nieznana nazwa etapu „Play-offs”, liczba meczów: 1. " + UNKNOWN_STAGE, false),
+                new Problem("Nieznana nazwa etapu „Semi-Finals”, liczba meczów: 2. " + UNKNOWN_STAGE, true));
     }
 
     @Test
@@ -158,9 +161,12 @@ class RoundProblemsTest {
 
         season.at("2027-06-01T12:00:00Z").match("Final", 0, 3, "2027-06-05T19:00:00Z", "NS");
         assertThat(only(season)).isEqualTo("W terminarzu jest kilka finałów: Klub 0 – Klub 2, Klub 0 – Klub 3. "
-                + "Finał dodasz do rundy, gdy zostanie jeden.");
+                + "Finał dodasz do rundy, gdy zostanie jeden. Na razie nic nie trzeba robić.");
         season.cancel(fixture);
         assertThat(only(season)).as("the cancelled one no longer counts").startsWith("Finału Klub 0 – Klub 3 nie ma jeszcze");
+        season.fixtures.removeIf(entry -> entry.providerStatus().equals("CANC"));
+        season.dropFromSchedule(season.fixtures.getLast());
+        assertThat(only(season)).endsWith("Ostatni terminarz go nie zawiera, więc najpierw sprawdź, czy ten mecz jest aktualny.");
     }
 
     @Test

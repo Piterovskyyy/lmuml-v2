@@ -52,6 +52,26 @@ class RoundReminderTest {
     }
 
     @Test
+    void doesNotAskToApproveARoundThatCannotBeApprovedYet() {
+        var undated = new SeasonSchedule("2027-01-18T07:00:00Z");
+        undated.match("League Stage - 7", 0, 1, "2027-01-19T20:00:00Z", "TBD");
+        var waiting = RoundReminder.content(plan(undated), undated.now).orElseThrow();
+        assertThat(waiting.subject()).isEqualTo("LMuML: rundy 1 nie da się jeszcze zatwierdzić");
+        assertThat(waiting.text()).isEqualTo("""
+                Runda 1: Faza ligowa · kolejka 7. Liczba meczów: 1.
+                Pierwszy mecz: 19.01.2027, 21:00.
+                Żaden mecz nie ma jeszcze potwierdzonej godziny. Rundę zatwierdzisz, gdy terminarz poda choć jedną. \
+                Na razie nic nie trzeba robić.""");
+
+        var changed = new SeasonSchedule("2027-01-18T07:00:00Z").league(7, "2027-01-19T20:00:00Z").draft(4, MATCHDAY_7);
+        changed.match("League Stage - 7", 0, 1, "2027-01-19T20:00:00Z", "NS");
+        var rebuild = RoundReminder.content(plan(changed), changed.now).orElseThrow();
+        assertThat(rebuild.subject()).isEqualTo("LMuML: rundy 4 nie da się jeszcze zatwierdzić");
+        assertThat(rebuild.text()).endsWith("Usuń szkic, a pojawi się propozycja z aktualnych meczów.")
+                .doesNotContain("Zatwierdź rundę");
+    }
+
+    @Test
     void remindsAboutUrgentProblemsOnly() {
         var season = new SeasonSchedule("2027-01-28T07:00:00Z").league(8, "2027-01-27T20:00:00Z").published(3, "round:League Stage - 8");
         assertThat(RoundReminder.content(plan(season), season.now)).isEmpty();
@@ -61,7 +81,8 @@ class RoundReminderTest {
         season.at("2027-04-25T07:00:00Z");
         var content = RoundReminder.content(plan(season), season.now).orElseThrow();
         assertThat(content.subject()).isEqualTo("LMuML: sprawdź rundy w panelu");
-        assertThat(content.text()).startsWith("Do sprawdzenia:\n- Nieznana nazwa etapu „Semi-Finals”");
+        assertThat(content.text()).startsWith("Do sprawdzenia:\n- Nieznana nazwa etapu „Semi-Finals”")
+                .endsWith("Jeśli to mecze Ligi Mistrzów, potrzebna jest poprawka w aplikacji.");
     }
 
     @Test

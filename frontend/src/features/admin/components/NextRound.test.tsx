@@ -211,6 +211,7 @@ it("explains a proposal that cannot be approved yet and a missing one", async ()
   const panel = await nextRound();
   expect(panel.getByText(/Przypomnienia e-mail są wyłączone/)).toBeInTheDocument();
   expect(panel.getByText(/potwierdzonej godziny/)).toBeInTheDocument();
+  expect(panel.getByText("Pierwszy mecz: 19.01.2027, 18:45.")).toBeInTheDocument();
   expect(panel.queryByRole("button")).not.toBeInTheDocument();
 
   current = workspace({
