@@ -2,8 +2,9 @@ import { Button } from "@/components/ui/button";
 import { MatchState } from "@/features/matches/model/match-status";
 import type { PlayerRanking } from "@/features/ranking/api/player-ranking";
 import { duelHash } from "@/lib/player-routes";
+import { polishCount } from "@/lib/polish-count";
 import type { RoundRecap } from "../api/round-recap";
-import { HomeStage, type HomeRound } from "../model/home-stage";
+import { awaitsPoints, HomeStage, type HomeRound } from "../model/home-stage";
 import {
   closestRival,
   distanceSentence,
@@ -29,18 +30,27 @@ export type PlayerHeaderProps = {
 function describeRound({ round, ranking, standing, recap }: PlayerHeaderProps) {
   if (!round || !standing) return [];
   const official = ranking?.entries.find((entry) => entry.isCurrentPlayer);
-  const summary = recap?.round.id === round.id ? recap.personal : null;
   const latest = ranking?.latestScoredRound?.id === round.id ? official?.latestRoundPoints : null;
+  // The server prepares a recap only once the whole round is counted.
+  const counted = recap?.round.id === round.id;
+  const summary = counted ? recap.personal : null;
+  const uncounted = counted ? [] : round.matches.filter(awaitsPoints);
+  const postponed = uncounted.filter(({ status }) => status.state === MatchState.Postponed);
+  const awaiting = uncounted.length - postponed.length;
+  const awaitingFinal = !counted && round.awaitingFinal;
+  const partial = uncounted.length > 0 || awaitingFinal;
   return [
     summary
       ? roundResultSentence(summary, standing.player.position)
-      : typeof latest === "number" && `Runda ${round.number} dała Ci ${points(latest)}.`,
-    ...round.matches
-      .filter(({ status }) => status.state === MatchState.Postponed)
-      .map(
-        ({ homeTeam, awayTeam }) =>
-          `Mecz ${homeTeam.name} – ${awayTeam.name} przełożono, nie jest jeszcze policzony.`,
-      ),
+      : typeof latest === "number" &&
+        `Runda ${round.number} dała Ci ${partial ? "na razie " : ""}${points(latest)}.`,
+    ...postponed.map(
+      ({ homeTeam, awayTeam }) =>
+        `Mecz ${homeTeam.name} – ${awayTeam.name} przełożono, nie jest jeszcze policzony.`,
+    ),
+    awaiting > 0 &&
+      `${polishCount(awaiting, "mecz czeka", "mecze czekają", "meczów czeka")} jeszcze na wynik.`,
+    awaitingFinal && "Do tej rundy dojdzie jeszcze finał.",
   ];
 }
 

@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { fetchPlayerPredictions, type ScoredPlayerPrediction } from "../api/player-predictions";
 import type { PublishedRounds } from "../api/published-rounds";
 import { canEditPrediction } from "./prediction-availability";
-import { hasCurrentPick } from "./use-round-predictions";
+import { readRoundDrafts } from "./round-draft-store";
+import { compareWithSaved } from "./use-round-predictions";
 
-export type OpenRound = { id: string; number: number; missing: number };
+export type OpenRound = { id: string; number: number; missing: number; unsaved: number };
 
 /**
- * Open rounds other than the shown one that still miss picks. A postponed match can keep an old
- * round closer than the new one, and the pages show only the closest round.
+ * Open rounds other than the shown one with missing or unsaved picks. A postponed match can keep
+ * an old round closer than the new one, and the pages show only the closest round.
  */
 export function useOtherOpenRounds(
   rounds: readonly PublishedRounds["rounds"][number][],
@@ -64,9 +65,15 @@ export function useOtherOpenRounds(
     () =>
       others.flatMap(({ id, number, matches }) => {
         const saved = picks?.request === request ? picks?.byRound[id] : undefined;
-        const missing = saved && matches.filter((match) => !hasCurrentPick(saved, match)).length;
-        return missing ? [{ id, number, missing }] : [];
+        if (!playerId || !saved) return [];
+        const { missing, unsaved } = compareWithSaved(
+          saved,
+          readRoundDrafts(playerId, id),
+          matches,
+        );
+        if (missing.length === 0 && unsaved.length === 0) return [];
+        return [{ id, number, missing: missing.length, unsaved: unsaved.length }];
       }),
-    [others, picks, request],
+    [others, picks, playerId, request],
   );
 }

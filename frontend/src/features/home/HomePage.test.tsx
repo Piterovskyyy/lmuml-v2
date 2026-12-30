@@ -20,7 +20,7 @@ import { mockWebSocket } from "@/test/mock-web-socket";
 import type { RoundRecap } from "./api/round-recap";
 import { HomePage } from "./HomePage";
 
-const { Finished, Live, Postponed } = MatchState;
+const { Awarded, Cancelled, Finished, Live, Postponed, Suspended } = MatchState;
 const latestScoredRound = { id: roundId(3), number: 3, name: "Runda 3" };
 const recap: RoundRecap = {
   round: latestScoredRound,
@@ -715,8 +715,48 @@ it("says which match is still missing from an unfinished round", async () => {
   });
   renderHome();
   expect(await title("Jesteś na 4. miejscu")).toBeVisible();
-  expect(screen.getByText(/Runda 3 dała Ci 9\spkt\. Mecz Inter – Milan przełożono/)).toBeVisible();
+  expect(
+    screen.getByText(/Runda 3 dała Ci na razie 9\spkt\. Mecz Inter – Milan przełożono/),
+  ).toBeVisible();
   expect((await region("Runda 2, podsumowanie")).getByText("Twój wynik")).toBeVisible();
+});
+
+describe("points of a round that is not over", () => {
+  const evening = "2026-10-20T19:00:00Z";
+  // The provider went silent before the kickoff, so the match never started here.
+  const silent = homeMatch(9, "Inter", evening);
+  const stopped = homeMatch(10, "Lyon", evening, Suspended, [1, 0]);
+  const unscored = homeMatch(11, "Porto", evening, Finished);
+  const cancelled = homeMatch(12, "Roma", evening, Cancelled);
+  const awarded = homeMatch(13, "Sporting", evening, Awarded, [3, 0]);
+
+  it.each([
+    { left: [silent], sentence: /na razie 9\spkt\. 1 mecz czeka jeszcze na wynik\. Teraz/ },
+    { left: [silent, stopped, unscored], sentence: /9\spkt\. 3 mecze czekają jeszcze na wynik\./ },
+    { left: [], awaitingFinal: true, sentence: /9\spkt\. Do tej rundy dojdzie jeszcze finał\./ },
+    { left: [cancelled, awarded], sentence: /Runda 3 dała Ci 9\spkt\. Teraz nie ma meczów/ },
+  ])("reads $sentence", async ({ left, awaitingFinal = false, sentence }) => {
+    serveHome({
+      rounds: [{ ...played, awaitingFinal, matches: [...played.matches, ...left] }],
+      ranking: { latestScoredRound },
+    });
+    renderHome();
+    expect(await title("Jesteś na 4. miejscu")).toBeVisible();
+    expect(screen.getByText(sentence)).toBeVisible();
+  });
+
+  it("is over once the server has summed the round up", async () => {
+    // The recap and the list of matches are read apart, so the list can be older.
+    serveHome({
+      rounds: [{ ...played, matches: [...played.matches, unscored] }],
+      ranking: { latestScoredRound },
+      recap,
+    });
+    renderHome();
+    expect(await title(/^4\. miejsce po rundzie\s3$/)).toBeVisible();
+    expect(screen.getByText(/Runda dała Ci 56\spkt/)).toBeVisible();
+    expect(screen.queryByText(/jeszcze na wynik/)).not.toBeInTheDocument();
+  });
 });
 
 it("welcomes a new player who has no place yet", async () => {

@@ -9,6 +9,7 @@ import {
 import { FieldSelect } from "@/components/ui/field-select";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import type { MatchStatistics } from "@/features/matches/api/match-statistics";
+import { useDialogHistory } from "@/lib/use-dialog-history";
 import { Performance as Stat, performanceLeaders } from "../model/performance-leaders";
 import type { TeamRecord, Venue } from "../model/team-statistics";
 import { decimal, percent, scopeLabel } from "../model/team-statistics-copy";
@@ -90,6 +91,7 @@ function LeaderList({
 
 export function PerformanceLeaders({ clubs, snapshots = empty, stage, venue, games }: Props) {
   const [chosen, setChosen] = useState<Stat>();
+  const { open, changeOpen, onCloseAutoFocus } = useDialogHistory();
   const rankings = useMemo(
     () =>
       categories
@@ -130,7 +132,7 @@ export function PerformanceLeaders({ clubs, snapshots = empty, stage, venue, gam
       </p>
       <LeaderList rows={rows.slice(0, previewSize)} metric={metric} max={max} />
       {rows.length > previewSize ? (
-        <Dialog>
+        <Dialog open={open} onOpenChange={changeOpen}>
           <DialogTrigger asChild>
             <button
               type="button"
@@ -140,7 +142,7 @@ export function PerformanceLeaders({ clubs, snapshots = empty, stage, venue, gam
               Pokaż ranking ({coverage})
             </button>
           </DialogTrigger>
-          <DialogContent className="leaders-dialog">
+          <DialogContent className="leaders-dialog" onCloseAutoFocus={onCloseAutoFocus}>
             <div>
               <DialogTitle>{label}</DialogTitle>
               <DialogDescription>

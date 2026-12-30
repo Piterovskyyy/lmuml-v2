@@ -6,12 +6,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { focusPageOnClose, useDialogHistory } from "@/lib/use-dialog-history";
+import { useDialogHistory } from "@/lib/use-dialog-history";
 import "./privacy-policy.css";
 
 /** Opens the policy over the page, so nothing typed in a form is lost. */
 export function PrivacyPolicy() {
-  const { open, changeOpen, openedAt } = useDialogHistory();
+  const { open, changeOpen, onCloseAutoFocus } = useDialogHistory();
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
@@ -20,12 +20,7 @@ export function PrivacyPolicy() {
           Polityka prywatności
         </Button>
       </DialogTrigger>
-      <DialogContent
-        className="player-privacy-dialog"
-        onCloseAutoFocus={(event) => {
-          if (openedAt.current !== window.location.hash) focusPageOnClose(event);
-        }}
-      >
+      <DialogContent className="player-privacy-dialog" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogTitle>Prywatność w LMuML</DialogTitle>
         <DialogDescription>Jak korzystamy z danych konta i typów.</DialogDescription>
         <div className="player-privacy-details">

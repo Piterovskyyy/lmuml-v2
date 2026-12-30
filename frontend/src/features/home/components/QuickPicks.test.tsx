@@ -336,6 +336,19 @@ describe.each(screens)("another open round on $name", ({ Page }) => {
     expect(reminder()).toBeNull();
   });
 
+  it("is named with a pick that is typed in but not saved", async () => {
+    serveHome({ rounds: [next, postponed], saved: saved(1, 2, 3, 4) });
+    window.history.replaceState(null, "", `#typy?round=${roundId(5)}`);
+    const editor = render(<PublishedPredictionsPage seasonCode={homeSeason} />);
+    type(await screen.findByRole("textbox", { name: /^Gole: Celtic, mecz Celtic/ }), "4");
+    editor.unmount();
+    window.history.replaceState(null, "", "#typy");
+
+    render(<Page seasonCode={homeSeason} />);
+    const link = await screen.findByRole("link", { name: "W rundzie 5 masz 1 niezapisany typ" });
+    expect(link).toHaveAttribute("href", `#typy?round=${roundId(5)}`);
+  });
+
   it("does not come or go above the fields while the player types", async () => {
     vi.useRealTimers();
     vi.useFakeTimers();

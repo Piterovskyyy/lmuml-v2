@@ -151,11 +151,9 @@ export function App() {
             )}
             {page === AppPage.Home && (
               <div data-page={page} id={MAIN_CONTENT_ID}>
-                <HomePage
-                  key={sessionVersion}
-                  seasonCode={seasonCode}
-                  seasonFallback={seasonFallback}
-                />
+                <DeferredContent key={sessionVersion} fallback={loadingPage}>
+                  <HomePage seasonCode={seasonCode} seasonFallback={seasonFallback} />
+                </DeferredContent>
               </div>
             )}
             {(showDemo || seasonCode) &&

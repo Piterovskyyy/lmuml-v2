@@ -12,7 +12,7 @@ const storedRoundDrafts = z.record(
     score: z.object({ home: draftGoals, away: draftGoals }),
   }),
 );
-type RoundDrafts = z.infer<typeof storedRoundDrafts>;
+export type RoundDrafts = z.infer<typeof storedRoundDrafts>;
 type DraftSnapshot = { raw: string | null; drafts: RoundDrafts };
 
 const emptyDrafts: RoundDrafts = {};
@@ -91,8 +91,13 @@ export function hasPlayerDrafts(playerId: string) {
   return playerDraftKeys(playerId).some((key) => Object.keys(readDrafts(key)).length > 0);
 }
 
+/** The drafts kept now. A view that has to follow their changes uses useRoundDrafts. */
+export function readRoundDrafts(playerId: string, roundId: string) {
+  return readDrafts(playerPrefix(playerId) + roundId);
+}
+
 export function hasMatchDraft(playerId: string, roundId: string, matchId: string) {
-  return matchId in readDrafts(playerPrefix(playerId) + roundId);
+  return matchId in readRoundDrafts(playerId, roundId);
 }
 
 export function clearPlayerDrafts(playerId: string) {

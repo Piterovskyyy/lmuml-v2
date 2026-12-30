@@ -47,7 +47,12 @@ export function useDialogHistory() {
     setOpen(next);
   }
 
-  return { open, changeOpen, openedAt };
+  /** Focus returns to the trigger, or to the page when another one opened under the dialog. */
+  function onCloseAutoFocus(event: Event) {
+    if (openedAt.current !== window.location.hash) focusPageOnClose(event);
+  }
+
+  return { open, changeOpen, openedAt, onCloseAutoFocus };
 }
 
 /** Use when a dialog closes because the page changed and its trigger is no longer visible. */
