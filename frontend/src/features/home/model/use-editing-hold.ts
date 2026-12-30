@@ -102,13 +102,15 @@ function useScrollWithLayout(
         for (const node of addedNodes) if (node instanceof Element) layout.observe(node);
     });
     cards.observe(page, { childList: true });
-    window.addEventListener("pointerdown", acceptPlace, { capture: true, passive: true });
+    const actions = ["pointerdown", "input"];
+    for (const action of actions) window.addEventListener(action, acceptPlace, { capture: true });
     style.setProperty("overflow-anchor", "none");
     keepHeight();
     return () => {
       layout.disconnect();
       cards.disconnect();
-      window.removeEventListener("pointerdown", acceptPlace, { capture: true });
+      for (const action of actions)
+        window.removeEventListener(action, acceptPlace, { capture: true });
       style.removeProperty("overflow-anchor");
       style.removeProperty("min-height");
     };
