@@ -7,6 +7,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useDialogHistory } from "@/lib/use-dialog-history";
 import { AccountField, fieldAria, type AccountFieldIssue } from "../account-field";
 import { AccountFieldError } from "./AccountFieldError";
 
@@ -17,6 +18,8 @@ export function PlayerPrivacyNotice({
   disabled: boolean;
   issue: AccountFieldIssue | null;
 }) {
+  const { open, changeOpen } = useDialogHistory();
+
   return (
     <div className="player-privacy-notice">
       <label>
@@ -29,7 +32,7 @@ export function PlayerPrivacyNotice({
         Potwierdzam zapoznanie się z polityką prywatności.
       </label>
       <AccountFieldError field={AccountField.PrivacyNotice} issue={issue} />
-      <Dialog>
+      <Dialog open={open} onOpenChange={changeOpen}>
         <DialogTrigger asChild>
           <Button type="button" variant="link" className="player-privacy-link">
             Polityka prywatności

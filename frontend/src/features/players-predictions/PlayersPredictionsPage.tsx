@@ -8,6 +8,7 @@ import { useMatchdayRefresh } from "@/features/matches/model/use-matchday-refres
 import { PORTFOLIO_SEASON_CODE } from "@/features/matches/model/season-selection";
 import { usePublishedRounds } from "@/features/predictions/api/use-published-rounds";
 import { IncompleteRoundsNotice } from "@/features/predictions/components/IncompleteRoundsNotice";
+import { canRevealPrediction } from "@/features/predictions/model/prediction-availability";
 import { predictionCopy } from "@/features/predictions/model/prediction-copy";
 import { commonCopy } from "@/lib/common-copy";
 import { normalizedSearch } from "@/lib/normalize-search";
@@ -70,7 +71,16 @@ export function PlayersPredictionsPage({
   const [query, setQuery] = useState("");
   const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
   const rounds = season?.rounds ?? [];
-  const round = rounds.find(({ id }) => id === selectedRoundId) ?? rounds[0];
+  // A round is published before its first match. Until then it has no picks to show.
+  // Checked when the rounds are read, so typing or opening a card cannot switch the round.
+  const latestStartedRound = useMemo(() => {
+    const now = Date.now();
+    return season?.rounds.find(({ matches }) =>
+      matches.some((match) => canRevealPrediction(match, now)),
+    );
+  }, [season]);
+  const selectedRound = rounds.find(({ id }) => id === selectedRoundId);
+  const round = selectedRound ?? latestStartedRound ?? rounds[0];
   const { current, reload: reloadPicks } = usePlayersPredictions(round?.id);
   const data = current?.data;
   const loading = current?.status === PlayersPredictionsReadStatus.Loading;
@@ -99,12 +109,15 @@ export function PlayersPredictionsPage({
     reloadPicks();
   }
 
+  // Without a chosen round the first kickoff of a later one changes the round on the page.
   const kickoffs = useMemo(
     () =>
-      round?.matches.flatMap((match) =>
-        match.kickoffAt && refreshStates.has(match.status.state) ? [match.kickoffAt] : [],
+      (selectedRound ? [selectedRound] : (season?.rounds ?? [])).flatMap(({ matches }) =>
+        matches.flatMap((match) =>
+          match.kickoffAt && refreshStates.has(match.status.state) ? [match.kickoffAt] : [],
+        ),
       ),
-    [round],
+    [season, selectedRound],
   );
   useMatchdayRefresh(kickoffs, refresh, {
     enabled: Boolean(data) && !loading,

@@ -1,5 +1,4 @@
 import { lazy, useEffect, useRef, type ReactElement } from "react";
-import { useMatchDialogHistory } from "../model/use-match-dialog-history";
 import { DeferredContent } from "@/components/DeferredContent";
 import { TeamCrest } from "@/components/football/TeamCrest";
 import {
@@ -10,6 +9,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { focusPageOnClose, useDialogHistory } from "@/lib/use-dialog-history";
 import type { FootballMatch } from "../api/season-matches";
 import {
   DISPLAY_TIME_ZONE,
@@ -70,7 +70,7 @@ export function MatchDetailsDialog({
       restoreFocus: () => void;
     }
 )) {
-  const { open: triggeredOpen, changeOpen, openedAt } = useMatchDialogHistory();
+  const { open: triggeredOpen, changeOpen, openedAt } = useDialogHistory();
   const trigger = useRef<HTMLButtonElement>(null);
   const open = Boolean(onClose) || triggeredOpen;
   const hasDetailsTabs = matchDetailStates.has(match.status.state);
@@ -108,10 +108,7 @@ export function MatchDetailsDialog({
             event.preventDefault();
             restoreFocus();
           } else if (openedAt.current !== window.location.hash || !trigger.current) {
-            event.preventDefault();
-            document
-              .querySelector<HTMLElement>("#main-content main")
-              ?.focus({ preventScroll: true });
+            focusPageOnClose(event);
           }
         }}
       >
