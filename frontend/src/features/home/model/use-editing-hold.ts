@@ -43,8 +43,9 @@ export function useEditingHold<Value>() {
 }
 
 /**
- * New results, a lost connection or a kickoff change the height of what is above the fields.
- * WebKit has no scroll anchoring, so scroll by the same distance before that layout is painted.
+ * New results, a lost connection or a kickoff change the height of what is above the fields,
+ * so scroll by the same distance before that layout is painted. Scroll anchoring does not help:
+ * WebKit has none, and Chrome jumps to the top when the first kickoff reorders the cards.
  */
 function useScrollWithLayout(
   active: boolean,
@@ -53,7 +54,9 @@ function useScrollWithLayout(
 ) {
   useLayoutEffect(() => {
     const page = card.current?.parentElement;
-    if (!active || !page || CSS.supports("overflow-anchor", "auto")) return;
+    if (!active || !page) return;
+    const { style } = document.documentElement;
+    style.setProperty("overflow-anchor", "none");
     // The place in the document does not depend on how far the player has scrolled.
     const measure = () => ({
       top: fields.current && fields.current.getBoundingClientRect().top + window.scrollY,
@@ -80,6 +83,9 @@ function useScrollWithLayout(
     });
     // On a wide screen a card can change its height without changing the height of the page.
     for (const part of [page, ...page.children]) observer.observe(part);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      style.removeProperty("overflow-anchor");
+    };
   }, [active, card, fields]);
 }
