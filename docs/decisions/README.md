@@ -19,6 +19,7 @@ ADR zapisuje istotny wybór, jego powód i konsekwencje. Dokument badawczy lub p
 | [0013](0013-season-result-websocket.md) | Aktualizacje wyników przez WebSocket | Przyjęty |
 | [0014](0014-season-catalog-cache.md) | Cache katalogu Rozgrywek w Redisie | Przyjęty |
 | [0015](0015-trial-goals.md) | Miejsce gracza po następnym golu liczy serwer | Przyjęty |
+| [0016](0016-shared-ranking-read.md) | Wspólny odczyt rankingu i podsumowania dla czekających graczy | Przyjęty |
 
 ## Wymagające uzgodnienia przed implementacją danego obszaru
 
