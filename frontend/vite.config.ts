@@ -22,6 +22,7 @@ export default defineConfig({
   preview: { host: "127.0.0.1", port: 4173, strictPort: true },
   build: {
     target: "es2022",
+    license: { fileName: "licenses/third-party.md" },
     rolldownOptions: {
       output: {
         codeSplitting: {

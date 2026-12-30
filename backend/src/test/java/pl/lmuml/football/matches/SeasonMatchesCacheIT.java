@@ -39,14 +39,14 @@ class SeasonMatchesCacheIT {
 
     @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
-            DockerImageName.parse("postgres:18.6-trixie@sha256:edb0c08dc33befd0262ab3b5cf1c4f3f8cfd8b09e88c05b45adee29d6761ddb6")
+            DockerImageName.parse("postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc")
                     .asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("lmuml_test").withUsername("test_admin")
             .withPassword("test-only-admin-password").withInitScript("db/test-app-role.sql");
 
     @Container
     static final GenericContainer<?> REDIS = new GenericContainer<>(
-            DockerImageName.parse("redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3"))
+            DockerImageName.parse("redis:8.10.5-alpine@sha256:2a58d42216369bf49c5054fd0c6dd01586c1805f84af3ec93a3bcb88f8d119cd"))
             .withExposedPorts(6379);
 
     @LocalServerPort
