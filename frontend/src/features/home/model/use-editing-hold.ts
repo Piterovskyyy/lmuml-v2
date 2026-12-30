@@ -60,13 +60,22 @@ function useScrollWithLayout(
       width: page.clientWidth,
     });
     let last = measure();
+    // At the edge of the page a part of the distance is left. When the content comes back,
+    // the page must not scroll by that part, unless the player has scrolled in the meantime.
+    let left = { distance: 0, at: window.scrollY };
     const observer = new ResizeObserver(() => {
       const next = measure();
+      const before = window.scrollY;
+      let distance = before === left.at ? left.distance : 0;
       // Turning the phone lays out everything again, and the browser picks the place itself.
       if (last.top !== null && next.top !== null && next.width === last.width) {
-        const moved = next.top - last.top;
-        if (moved) window.scrollBy({ top: moved, behavior: "instant" });
+        distance += next.top - last.top;
+        if (distance) window.scrollBy({ top: distance, behavior: "instant" });
+        distance -= window.scrollY - before;
+      } else {
+        distance = 0;
       }
+      left = { distance, at: window.scrollY };
       last = next;
     });
     // On a wide screen a card can change its height without changing the height of the page.
