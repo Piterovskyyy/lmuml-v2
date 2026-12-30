@@ -98,7 +98,12 @@ final class RoundOutlook {
                     + (anyPair ? "wszystkich meczów tego etapu. " : "żadnej pary. ")
                     + "Runda pojawi się tutaj, gdy będą wszystkie pary i oba mecze każdej z nich." + calendarStart(stage.round);
         }
-        if (groups.stream().anyMatch(group -> FINAL_KEY.equals(group.key()) && group.assignedRoundId() != null)) {
+        var savedFinal = savedFinal();
+        if (savedFinal != null && !savedFinal.matchIds().isEmpty()) {
+            return savedFinal.published() ? "Wszystkie rundy są zatwierdzone."
+                    : "Zostaje finał. Jest w szkicu, którego nie da się już opublikować. Usuń ten szkic, a finał pojawi się tutaj.";
+        }
+        if (savedFinal != null) {
             return "Zostaje finał. Ma już miejsce w zapisanej rundzie i dodasz go tam przyciskiem „Dodaj finał”, "
                     + "gdy terminarz poda drużyny i godzinę." + calendarStart(FINAL_ROUND);
         }
@@ -206,7 +211,7 @@ final class RoundOutlook {
 
     private void finalProblems(List<Problem> problems) {
         var finals = finals();
-        var savedFinal = saved.stream().filter(group -> FINAL_KEY.equals(group.key())).findFirst().orElse(null);
+        var savedFinal = savedFinal();
         if (finals.isEmpty() || savedFinal != null && !savedFinal.matchIds().isEmpty()) return;
         if (finals.size() > 1) {
             problems.add(new Problem("W terminarzu jest kilka finałów: " + finals.stream().map(Fixture::teams)
@@ -228,6 +233,10 @@ final class RoundOutlook {
 
     private List<Fixture> finals() {
         return fixtures.stream().filter(fixture -> FINAL_ROUND.equals(fixture.tournamentRound())).toList();
+    }
+
+    private SavedGroup savedFinal() {
+        return saved.stream().filter(group -> FINAL_KEY.equals(group.key())).findFirst().orElse(null);
     }
 
     private boolean finalStarted() {

@@ -119,6 +119,8 @@ class RoundOutlookTest {
 
         season.match("Final", 0, 2, "2027-06-05T19:00:00Z", "NS");
         assertThat(approveNext(season)).containsExactly("final");
+        assertThat(season.proposal()).isNull();
+        assertThat(season.outlook().noProposalReason()).isEqualTo("Wszystkie rundy są zatwierdzone.");
         season.at("2027-06-05T19:00:00Z");
         assertThat(season.outlook().noProposalReason()).startsWith("Finał już się rozpoczął");
     }
@@ -130,6 +132,18 @@ class RoundOutlookTest {
                 .published(9, "semi-final:first-leg", "semi-final:second-leg", "final");
         assertThat(season.proposal()).isNull();
         assertThat(season.outlook().noProposalReason()).contains("Dodaj finał");
+    }
+
+    @Test
+    void pointsToADraftThatHoldsTheFinalButCannotBePublished() {
+        var season = new SeasonSchedule("2027-04-20T12:00:00Z")
+                .pairs("Semi-finals", 0, 2, "2027-04-27T19:00:00Z", "2027-05-04T19:00:00Z")
+                .published(9, "semi-final:first-leg");
+        season.match("Final", 0, 2, "2027-06-05T19:00:00Z", "NS");
+        season.draft(10, "semi-final:second-leg", "final").at("2027-05-10T12:00:00Z");
+        assertThat(season.proposal()).isNull();
+        assertThat(season.outlook().noProposalReason()).isEqualTo("Zostaje finał. Jest w szkicu, którego nie da się już "
+                + "opublikować. Usuń ten szkic, a finał pojawi się tutaj.");
     }
 
     @Test
