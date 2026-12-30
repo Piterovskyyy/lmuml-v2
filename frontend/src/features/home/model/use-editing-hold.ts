@@ -56,35 +56,35 @@ function useScrollWithLayout(
   useLayoutEffect(() => {
     const page = card.current?.parentElement;
     if (!active || !page) return;
-    const root = document.documentElement;
-    root.style.setProperty("overflow-anchor", "none");
-
+    const { style } = document.documentElement;
     const measure = () =>
       fields.current && {
         top: fields.current.getBoundingClientRect().top,
         scrolled: window.scrollY,
         width: page.clientWidth,
-        height: root.scrollHeight,
       };
+    // The browser scrolls a page that gets shorter than the player has scrolled, even when the
+    // content comes back in the same frame. So the page keeps its height until the fields are in
+    // their place, and only the player or the app can scroll it in the meantime.
+    const keepHeight = () => {
+      style.minHeight = `${document.body.getBoundingClientRect().height}px`;
+    };
+
     let last = measure();
     let place = last?.top ?? 0;
     const keepPlace = () => {
       const next = measure();
-      // Turning the phone lays out everything again, and the browser picks the place itself.
-      if (!last || !next || next.width !== last.width) {
-        last = next;
+      if (last && next && next.width === last.width) {
+        if (next.scrolled !== last.scrolled) place = last.top - (next.scrolled - last.scrolled);
+        // At the edge of the page a part of the distance is left. The place stays the same, so
+        // the fields return to it with the content, unless the player scrolls in the meantime.
+        const distance = next.top - place;
+        if (Math.abs(distance) >= 1) window.scrollBy({ top: distance, behavior: "instant" });
+      } else {
+        // Turning the phone lays out everything again, and the browser picks the place itself.
         place = next?.top ?? 0;
-        return;
       }
-      const scrolled = next.scrolled - last.scrolled;
-      // When a page gets shorter than the player has scrolled, the browser moves it to its new end.
-      const atEnd = next.scrolled + window.innerHeight >= next.height - 1;
-      const byBrowser = scrolled < 0 && next.height < last.height && atEnd;
-      if (scrolled && !byBrowser) place = last.top - scrolled;
-      // At the edge of the page a part of the distance is left. The place stays the same, so the
-      // fields return to it with the content, unless the player scrolls in the meantime.
-      const distance = next.top - place;
-      if (Math.abs(distance) >= 1) window.scrollBy({ top: distance, behavior: "instant" });
+      keepHeight();
       last = measure();
     };
 
@@ -98,11 +98,14 @@ function useScrollWithLayout(
     });
     cards.observe(page, { childList: true });
     window.addEventListener("scroll", keepPlace, { passive: true });
+    style.setProperty("overflow-anchor", "none");
+    keepHeight();
     return () => {
       layout.disconnect();
       cards.disconnect();
       window.removeEventListener("scroll", keepPlace);
-      root.style.removeProperty("overflow-anchor");
+      style.removeProperty("overflow-anchor");
+      style.removeProperty("min-height");
     };
   }, [active, card, fields]);
 }
