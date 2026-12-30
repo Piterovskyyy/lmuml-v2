@@ -82,6 +82,8 @@ final class ApiFootballRenumberedFixtures {
                                     ApiFootballImportBatch batch) {
         var skipped = batch.skippedFixtures();
         var capturedAt = batch.fixtureSnapshot().capturedAt();
+        // The match is still listed under its own ID, only with invalid data.
+        if (replacementCancelled && skipped.contains(stored.providerId())) return true;
         if (stored.observedAt() == null || !stored.observedAt().isAfter(capturedAt.minus(LONGEST_WAIT))) return false;
         if (stored.observedAt().isAfter(capturedAt)) return true;
         if (listedAsCancelled) return false;

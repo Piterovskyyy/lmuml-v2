@@ -240,6 +240,23 @@ class ApiFootballRenumberedFixturesIT {
     }
 
     @Test
+    void aCancelledNumberNeverTakesAMatchWhosePresentNumberIsListedWithInvalidData() {
+        importSchedule(TODAY.minus(Duration.ofDays(3)), fixture(NEW), OTHER);
+        var before = matches();
+        var cancelled = fixture(OLD).withStatus("CANC");
+        var invalid = fixture(NEW).json().replace("\"id\":5", "\"id\":0");
+
+        var result = importer.importSnapshots(leagues(YEAR, TODAY),
+                schedule(YEAR, TODAY, 1, cancelled.json(), OTHER.json(), invalid));
+
+        assertThat(result.skipped()).isEqualTo(2);
+        assertThat(matches()).isEqualTo(before);
+        assertThat(statusOf(NEW)).isEqualTo("NS");
+        assertThat(importSchedule(LATER, cancelled, fixture(NEW), OTHER).skipped()).isZero();
+        assertThat(matches()).isEqualTo(before);
+    }
+
+    @Test
     void aCancelledNumberNeverAddsASecondMatch() {
         var cancelled = fixture(OLD).withStatus("CANC");
         importSchedule(YESTERDAY, cancelled, fixture(NEW), OTHER);
